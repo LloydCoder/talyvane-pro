@@ -101,8 +101,7 @@ final class AvailabilityReservationService
                  FROM booking_availability_holds h
                  INNER JOIN booking_availability_windows w ON w.id = h.availability_window_id
                  WHERE w.companion_profile_id = :profile
-                   AND h.status IN ('HELD', 'CONFIRMED')
-                   AND h.expires_at > :now
+                   AND (h.status = 'CONFIRMED' OR (h.status = 'HELD' AND h.expires_at > :now))
                    AND h.starts_at_utc < :requested_end
                    AND h.ends_at_utc > :requested_start
                  LIMIT 1 FOR UPDATE"
