@@ -19,6 +19,68 @@ final class MediaReviewService
     ) {
     }
 
+    /** @return list<array<string, string|int>>|null */
+    public function queue(string $reviewerSessionToken, int $limit = 25, ?int $now = null): ?array
+    {
+        $now ??= time();
+        $limit = max(1, min(50, $limit));
+        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+        if ($reviewer === null) {
+            return null;
+        }
+        $global = $this->authorization->allows(
+            $reviewer->userId,
+            'profile.media.review',
+            [],
+            $reviewer->authLevel
+        );
+        $sql = "SELECT a.id AS asset_id, a.scan_status, a.moderation_status, a.byte_size,
+                       a.width, a.height, p.slug, p.display_name, pm.alt_text, c.id AS case_id,
+                       c.assigned_reviewer_id, c.opened_at
+                FROM media_assets a
+                INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
+                INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
+                INNER JOIN profile_moderation_cases c ON c.revision_id=pm.revision_id
+                WHERE c.status IN ('OPEN', 'IN_REVIEW')
+                  AND a.retention_status='ACTIVE'
+                  AND a.moderation_status='PENDING'
+                  AND a.scan_status IN ('PENDING', 'CLEAN')";
+        if (!$global) {
+            $sql .= " AND c.assigned_reviewer_id=:reviewer";
+        }
+        $sql .= " ORDER BY c.opened_at ASC, a.created_at ASC LIMIT :limit";
+        $query = $this->pdo->prepare($sql);
+        if (!$global) {
+            $query->bindValue('reviewer', $reviewer->userId);
+        }
+        $query->bindValue('limit', $limit, PDO::PARAM_INT);
+        $query->execute();
+        $items = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!$this->authorization->allows(
+                $reviewer->userId,
+                'profile.media.review',
+                ['case_id' => (string) $row['case_id']],
+                $reviewer->authLevel
+            )) {
+                continue;
+            }
+            $items[] = [
+                'asset_id' => (string) $row['asset_id'],
+                'case_id' => (string) $row['case_id'],
+                'profile_slug' => (string) $row['slug'],
+                'display_name' => (string) $row['display_name'],
+                'alt_text' => (string) $row['alt_text'],
+                'scan_status' => (string) $row['scan_status'],
+                'moderation_status' => (string) $row['moderation_status'],
+                'byte_size' => (int) $row['byte_size'],
+                'width' => (int) $row['width'],
+                'height' => (int) $row['height'],
+            ];
+        }
+        return $items;
+    }
+
     public function recordScanResult(
         string $reviewerSessionToken,
         string $assetId,
