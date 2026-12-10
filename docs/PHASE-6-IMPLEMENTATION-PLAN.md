@@ -1,30 +1,70 @@
-# Phase 6 — Private Booking Requests and Concierge Operations
+# Phase 6 — Private Booking and Concierge Operations
 
 ## Objective
-Implement a private, auditable booking-request workflow and concierge operations layer. Phase 6 consumes the Phase 3 identity controls, Phase 4 profile eligibility and Phase 5 public discovery. It does not expose public booking or payment flows.
 
-## Design principles
-- A request is not a booking; an offer is not acceptance; companion acceptance is not confirmation.
-- Confirmation requires both sides' acknowledgements, live eligibility, approved jurisdiction, safeguarding clearance, a reserved availability window and a recorded policy acknowledgement.
-- A confirmed booking is not consent to intimacy or any other activity. Consent remains specific, ongoing and withdrawable.
-- No automatic matching, automatic acceptance or implied availability.
-- Private data is minimized, encrypted before persistence, object-authorized and excluded from public DTOs, logs and notifications.
+Deliver a private, auditable booking-request and concierge workflow on the cPanel-first PHP/MySQL modular monolith. Phase 6 consumes identity controls from Phase 3, profile/media eligibility from Phase 4 and public discovery from Phase 5. It introduces no public booking checkout or payment processing.
 
-## Workstreams and verified implementation
-1. **6.0 Domain/state machine — implemented.** Role-specific transitions, reason codes, confirmation gates, completion review and non-equivalence of booking and activity consent. Dedicated unit coverage is present.
-2. **6.1 Private enquiry intake — backend/API foundation implemented.** Authenticated draft creation and submission endpoints require a live client session, session-bound CSRF and same-origin Origin validation. Private JSON fields are allow-listed and encrypted before persistence with XChaCha20-Poly1305 and booking-ID associated data. A separate stable HMAC key supports idempotency across encryption-key rotation; duplicate-key recovery, changed-payload conflict detection and a per-client hourly limit are implemented. Client clarification responses merge into the encrypted payload, return the request to TRIAGED, and use their own retry-safe idempotency key. No rendered client portal exists yet.
-3. **6.2 Concierge triage — backend/API foundation implemented.** The queue exposes only bounded operational metadata, never client identifiers or private payloads. MFA-gated assignment, reassignment, triage and reason-coded clarification requests are implemented. Assignment ownership is enforced on offer creation and private concierge detail reads; an unrelated operator cannot take over or read an assigned request. No rendered concierge dashboard exists yet.
-4. **6.3 Offers/companion response — backend/API foundation implemented.** Offers are persisted in a separate history table. Only the assigned concierge can create an offer; only the selected, active, verified companion can accept or decline. Declines require a reason code. Offer expiry is bounded and idempotent, and cancellation closes outstanding offers. The companion read API intentionally omits client identifiers and private contact/itinerary details. No rendered companion portal exists yet.
-5. **6.4 Availability/confirmation — partial.** AvailabilityReservationService serializes reservation attempts on the companion profile row and rejects overlapping active holds. BookingConfirmationService locks the booking and hold in one transaction, revalidates active verified accounts, current age/identity assurance, published profile and publication consent, approved/allow-listed and matching jurisdiction, current media publication rights, companion acceptance, both participant policy acknowledgements and current safeguarding clearance, then atomically confirms the hold and booking and writes event/outbox rows. Direct repository confirmation/completion transitions are blocked. Still required: database-backed concurrent reservation/confirmation tests, availability-window management workflow, and rendered participant/concierge confirmation surfaces.
-6. **6.5 Portals/operations — read/write APIs implemented; rendered UIs outstanding.** Client booking list/detail, companion offer list/detail and concierge queue/detail APIs are present. Client and assigned-concierge private-detail reads decrypt only after object authorization and emit BOOKING_PRIVATE_PAYLOAD_READ security events. Companion projections do not contain client IDs or private payloads. POST operations require session CSRF and same-origin validation. No rendered client, companion or concierge portal, accessible forms, or visual audit timeline has been built.
-7. **6.6 Consent/safeguarding — backend/API foundation implemented.** Participant policy acknowledgement and MFA-gated safeguarding review services are exposed through protected routes. Confirmation requires both participants' current acknowledgement and a current CLEARED review by a safety reviewer. Activity-specific consent grant and participant-only withdrawal have authenticated CSRF-protected endpoints and append-only events. The activity-code allow-list is empty by default and must be populated only after policy/legal approval. Safeguarding escalation operations, rendered consent controls and additional end-to-end abuse-case tests remain outstanding.
-8. **6.7 Notifications — dispatcher implemented; operations remain gated.** State changes enqueue minimal messages transactionally. The dispatcher uses bounded claims, lease tokens, an allow-listed template catalog, bounded retry/backoff and terminal FAILED state. CLI commands are available for offer expiry and notification dispatch. Integration coverage verifies successful delivery, repeat dispatch and terminal retry failure. No cPanel cron schedule is configured, no provider-level idempotency exists, and delivery is at-least-once if transport acceptance succeeds but acknowledgement fails.
-9. **6.8 Privacy/retention — partial.** `PrivatePayloadCipher` implements versioned XChaCha20-Poly1305 authenticated encryption with booking-ID associated data and retained-old-key decryption. A separate stable HMAC fingerprint key preserves idempotency across encryption-key rotations. Client and assigned-concierge payload reads are audited without logging payload content. Deployment secret management, key-rotation worker/runbook, retention schedule and worker, erasure/legal-hold integration, access-review operations and DPIA/privacy approval remain outstanding.
+## Non-negotiable invariants
 
-## Schema
-The canonical booking-domain migration is database/migrations/20261210160000_create_private_booking_domain.php. Separate versioned migrations add activity-consent events, outbox claim leases, booking.manage permission and persisted booking offers. Integration teardown reverses these dependencies before the booking and identity tables. No parallel database.sql schema is introduced.
+- A private enquiry is not a booking. An offer is not acceptance. Companion acceptance is not confirmation.
+- Confirmation requires current participant eligibility, approved jurisdiction, policy acknowledgements from both participants, current safeguarding clearance and an atomically reserved availability window.
+- Booking confirmation never implies consent to intimacy or any other activity. Activity consent is separate, activity-specific, ongoing and withdrawable.
+- No automatic matching, acceptance or implied availability.
+- Exact contact and itinerary data are minimized, encrypted before persistence, decrypted only after object authorization and never included in public projections, logs or outbound notifications.
+- Booking routes remain disabled unless both booking feature flags are explicitly enabled. Jurisdiction and activity-code allow-lists fail closed when empty.
 
-MySQL DDL implicitly commits, so schema migrations declare non-transactional behavior. Runtime lifecycle changes use PDO transactions and row locking. A database-trigger append-only migration was removed after reproducing MySQL 8.4 error 1419 under the shared-host privilege model; application services append events, but database-level runtime privilege separation remains a hardening item. Availability overlap prevention has an atomic reservation service but still needs concurrent integration coverage.
+## Implementation status
 
-## Release gates
-All booking routes remain disabled unless both BOOKING_WORKFLOWS_ENABLED and CONCIERGE_OPERATIONS_ENABLED are explicitly enabled. The default activity allow-list is empty. No public booking route, rates, deposits, payment instructions, checkout, wallet/card capture or payment-provider integration exists. Still blocking Phase 6 code completion: rendered participant and concierge portals; availability management and database concurrency tests; retention/erasure and key-rotation operations; safeguarding escalation; cPanel cron/runbook and delivery alerting; and a complete regression audit of all Phase 0–5 code acceptance criteria. External launch gates remain legal classification/jurisdiction approval, safeguarding policy/training, DPIA/retention/legal review, provider due diligence, IP provenance and actual cPanel deployment certification.
+| Workstream | Code status | Evidence |
+|---|---|---|
+| 6.0 Domain and state machine | Implemented | Role-specific transitions, reason codes, no payment states, dedicated confirmation/completion coordinators and unit coverage |
+| 6.1 Private intake | Implemented | Authenticated client draft, submit, encrypted clarification, stable HMAC idempotency, duplicate-race recovery and per-client rate limit |
+| 6.2 Concierge operations | Implemented | MFA-gated queue, triage, assignment/reassignment, clarification, scoped private detail and state-valid actions |
+| 6.3 Offer lifecycle | Implemented | Persisted offers, companion-only accept/decline, expiry worker and cancellation handling |
+| 6.4 Availability and confirmation | Implemented | Companion-profile serialization, overlap rejection, availability-window lifecycle, temporary holds, atomic confirmation and database-backed concurrency test |
+| 6.5 Portals | Implemented | Client, companion, concierge and restricted safeguarding interfaces with accessible forms, status and audit timelines |
+| 6.6 Consent and safeguarding | Implemented | Separate participant activity consent, participant-only withdrawal, MFA-gated review, independent reviewer handoff, generic escalation notifications and confirmed-booking freeze |
+| 6.7 Notifications | Implemented | Transactional outbox, allow-listed templates, leased bounded dispatch, retry/dead-letter state, CLI worker and operational runbook |
+| 6.8 Privacy and retention | Implemented | Versioned payload encryption, independent stable fingerprint key, audited private reads, retention worker, key rotation worker and MFA-gated legal holds |
+
+## Security and lifecycle controls
+
+- Session rotation preserves MFA assurance and the original absolute session expiry.
+- Private POST routes require a live session, session-bound CSRF and same-origin Origin validation.
+- Concierge and safeguarding actions require the appropriate MFA-gated permission and booking-scoped authorization.
+- Confirmation and completion cannot be invoked through direct repository transitions.
+- BLOCKED/ESCALATE safeguarding decisions on a confirmed booking move it to DISPUTED. The reviewer who made the blocking/escalating decision cannot clear it. A second authorized reviewer is required.
+- A disputed booking can be completed only by its assigned concierge, after current independent safeguarding clearance and an explicit DISPUTE_RESOLVED decision. A dispute raised after completion cannot create a second completion.
+- Privacy holds have a per-booking ordered audit sequence and prevent private-payload erasure.
+- Maintenance batches use InnoDB row locking and SKIP LOCKED where concurrent workers may overlap.
+
+## Verification baseline
+
+Code tree 4c54d6189efdb49163fcf9411f6a46d4f6ce847a:
+- PHP 8.5: 133 passed, 0 failed.
+- PHP 8.6: 133 passed, 0 failed.
+- PHP lint and browser JavaScript syntax checks passed.
+- Application preflight, database connectivity and disabled-by-default route/asset smoke tests passed.
+- Security Analysis passed, including Semgrep PHP analysis and full-history secret scanning.
+
+This is an automated code verification snapshot, not proof of a live cPanel deployment or legal approval. Documentation closeout changes are being committed separately and will receive a fresh verification run.
+
+## Known residual constraints and release gates
+
+1. Booking feature flags remain false by default. The jurisdiction allow-list must be approved and configured before activation.
+2. Activity-specific consent codes remain empty until the exact activities and policy version are approved.
+3. The retention period must be set from an approved schedule; the worker fails closed if it is unset. The erasure hook purges eligible private booking payloads, not entire user accounts or every identity/safeguarding record.
+4. The cPanel cron entries in CPANEL-BOOKING-OPERATIONS.md are templates; they have not been installed on a live host.
+5. Native PHP mail delivery is at-least-once. A transport acceptance followed by a failed database acknowledgement can produce a duplicate. Provider-level idempotency is not available in the current mail adapter.
+6. Event ledgers are append-only through application services. Database-level UPDATE/DELETE privilege separation is still a deployment hardening task; MySQL trigger enforcement was removed after reproducing error 1419 under the shared-host privilege model.
+7. The repository currently uses the configured DB account for runtime and CLI migration work. Separate runtime/migration DB credentials remain a deployment hardening item.
+8. Full account erasure, comprehensive privacy-rights request orchestration, provider mail authentication, live backup/restore, production monitoring and cPanel deployment certification remain external or later-phase work.
+9. Legal classification, approved jurisdictions, DPIA/privacy review, retention/legal-hold policy, safeguarding training and IP provenance/assignment evidence require human sign-off.
+
+## Prior-phase baseline
+
+Phase 0 is a discovery/specification phase, not an application-code phase. Phase 1, Phase 2, Phase 3, Phase 4 and Phase 5 implementation PRs are merged to main. Main commit 8a39909403b67b9c90321c8ed20ccdfa81238a9f passed PHP CI and Security Analysis. Phase 3 WebAuthn/passkeys are explicitly documented as deferred; manual accessibility, IP/legal, media and live deployment gates remain distinct from code completion.
+
+## Phase transition
+
+Phase 6 code is ready for PR review based on the verification above. Phase 7 has not started. No Phase 7 charter or previously approved Phase 7 scope is present in this repository; do not infer a payments or other workstream without an approved scope.
