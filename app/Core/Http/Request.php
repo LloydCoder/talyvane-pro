@@ -22,7 +22,7 @@ final readonly class Request
         }
 
         $path = parse_url($uri, PHP_URL_PATH);
-        if (!is_string($path) || $path === '' || $path[0] !== '/' || str_contains($path, "\0") || str_contains($path, '\\\\')) {
+        if (!is_string($path) || $path === '' || $path[0] !== '/' || str_contains($path, "\0") || str_contains($path, '\\')) {
             throw new InvalidArgumentException('Invalid request path.');
         }
 
