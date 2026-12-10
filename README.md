@@ -19,6 +19,12 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 - [Phase 0 forensic research log](docs/PHASE-0-RESEARCH-LOG.md)
 - [Contributor and asset rights checklist](docs/CONTRIBUTOR-AND-ASSET-RIGHTS-CHECKLIST.md)
 
+## Phase 2 documentation
+
+- [Design system and public experience](docs/PHASE-2-DESIGN-SYSTEM.md)
+- [Benchmark research log](docs/PHASE-2-RESEARCH-LOG.md)
+- [Implementation log](docs/PHASE-2-IMPLEMENTATION-LOG.md)
+
 ## Phase 1 documentation
 
 - [Architecture decisions](docs/PHASE-1-ARCHITECTURE-DECISIONS.md)
