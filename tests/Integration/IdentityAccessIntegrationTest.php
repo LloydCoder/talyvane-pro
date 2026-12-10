@@ -93,6 +93,15 @@ return [
             if ($identity === null || $identity->userId !== $userId || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
                 throw new RuntimeException('Session authentication or session-bound CSRF verification failed.');
             }
+            $csrfNow = time();
+            $csrfTokenOne = $sessions->issueCsrfToken($grant->sessionToken, $csrfNow + 1);
+            $csrfTokenTwo = $sessions->issueCsrfToken($grant->sessionToken, $csrfNow + 2);
+            if (!is_string($csrfTokenOne) || !is_string($csrfTokenTwo)
+                || !$sessions->verifyCsrf($grant->sessionToken, $csrfTokenOne)
+                || !$sessions->verifyCsrf($grant->sessionToken, $csrfTokenTwo)
+                || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
+                throw new RuntimeException('A session must support multiple short-lived CSRF tokens without invalidating open tabs.');
+            }
 
             $accounts->requestPasswordReset($email);
             $resetToken = $notifier->resetTokens[0] ?? '';
@@ -523,6 +532,8 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            $csrfTokenMigration = require $migrationDirectory . '20261210290000_create_session_csrf_tokens.php';
+            $csrfTokenMigration->down($pdo);
             $outboxDeadLetterMigration = require $migrationDirectory . '20261210280000_add_booking_outbox_dead_letter_metadata.php';
             $outboxDeadLetterMigration->down($pdo);
             $privateRetentionMigration = require $migrationDirectory . '20261210270000_add_booking_private_retention_controls.php';
@@ -562,6 +573,7 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',
                 '20261210270000_add_booking_private_retention_controls',
                 '20261210250000_create_booking_completion_reviews',
