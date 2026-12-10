@@ -18,6 +18,7 @@ Build a secure identity, authentication, authorization and verification foundati
 - [x] CSRF token generator/constant-time verifier.
 - [x] Tests for correct/incorrect passwords, salted hashes, legacy rehash, token shape, token mismatch and malformed values.
 - [x] No database schema or public endpoints in this slice.
+- [ ] Benchmark Argon2id latency and memory pressure on the selected cPanel host before production.
 
 ### 3.2 — Account lifecycle and email ownership
 - [ ] Account repository and lifecycle service.
