@@ -14,6 +14,7 @@ final class BookingActivityConsentService
     public function __construct(
         private readonly PDO $pdo,
         private readonly BookingActivityConsentPolicy $policy,
+        private readonly array $approvedJurisdictions = [],
     ) {
     }
 
@@ -37,6 +38,37 @@ final class BookingActivityConsentService
                 $activityCode,
                 $policyVersion
             );
+            $eligibility = new BookingParticipantEligibility($this->pdo);
+            $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            $eligibility->assertVerifiedAdult((string) $booking['client_user_id']);
+            if (!is_string($booking['companion_profile_id'])) {
+                throw new DomainException('A confirmed booking must retain its selected companion profile.');
+            }
+            $profile = $this->pdo->prepare(
+                'SELECT owner_user_id, country_code, lifecycle_state, publication_consent_at,
+                        publication_consent_revoked_at, jurisdiction_status
+                 FROM companion_profiles WHERE id = :id FOR UPDATE'
+            );
+            $profile->execute(['id' => $booking['companion_profile_id']]);
+            $profileRow = $profile->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($profileRow)
+                || $profileRow['lifecycle_state'] !== 'PUBLISHED'
+                || $profileRow['publication_consent_at'] === null
+                || $profileRow['publication_consent_revoked_at'] !== null
+                || $profileRow['jurisdiction_status'] !== 'APPROVED'
+                || !hash_equals((string) $booking['jurisdiction_code'], (string) $profileRow['country_code'])) {
+                throw new DomainException('Current companion publication and jurisdiction eligibility are required.');
+            }
+            $eligibility->assertVerifiedAdult((string) $profileRow['owner_user_id']);
+            $clearance = $this->pdo->prepare(
+                "SELECT outcome FROM booking_safeguarding_reviews
+                 WHERE booking_id = :booking AND superseded_at IS NULL
+                 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE"
+            );
+            $clearance->execute(['booking' => $bookingId]);
+            if ($clearance->fetchColumn() !== 'CLEARED') {
+                throw new DomainException('A current safeguarding clearance is required for activity consent.');
+            }
 
             $latest = $this->pdo->prepare(
                 'SELECT event_type FROM booking_activity_consent_events
@@ -127,7 +159,7 @@ final class BookingActivityConsentService
     /** @return array<string, mixed> */
     private function lockBooking(string $bookingId): array
     {
-        $query = $this->pdo->prepare('SELECT id, client_user_id, companion_profile_id, status FROM booking_requests WHERE id = :id FOR UPDATE');
+        $query = $this->pdo->prepare('SELECT id, client_user_id, companion_profile_id, jurisdiction_code, status FROM booking_requests WHERE id = :id FOR UPDATE');
         $query->execute(['id' => $bookingId]);
         $booking = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($booking)) {
