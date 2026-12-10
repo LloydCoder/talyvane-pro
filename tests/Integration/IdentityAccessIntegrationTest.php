@@ -233,7 +233,7 @@ return [
             $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
             $eventId = 'evt_' . bin2hex(random_bytes(8));
             $timestamp = time();
-            $secret = 'provider-webhook-test-secret';
+            $secret = str_repeat('x', 32);
             $body = json_encode([
                 'case_id' => $providerCase,
                 'provider' => 'test-provider',
