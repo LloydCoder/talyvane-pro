@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Talyvane\Admin\Http;
 
+use Talyvane\Companion\Media\MediaPreviewService;
 use Talyvane\Companion\Media\MediaRenditionService;
 use Talyvane\Companion\Media\MediaReviewService;
 use Talyvane\Companion\Profile\ProfileBadgeService;
@@ -31,6 +32,7 @@ final class ProfileAdminHttpController
         private readonly MediaReviewService $mediaReview,
         private readonly MediaRenditionService $renditions,
         private readonly string $applicationUrl,
+        private readonly ?MediaPreviewService $mediaPreview = null,
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
@@ -40,6 +42,8 @@ final class ProfileAdminHttpController
     {
         $router->get('/admin/profile-queue', fn (Request $request): Response => $this->queuePage());
         $router->get('/admin/profile-queue/data', fn (Request $request): Response => $this->queueData());
+        $router->get('/admin/media-queue', fn (Request $request): Response => $this->mediaQueuePage());
+        $router->get('/admin/media/preview', fn (Request $request): Response => $this->mediaPreview());
         $router->post('/admin/profile/assign', fn (Request $request): Response => $this->assign());
         $router->post('/admin/profile/decision', fn (Request $request): Response => $this->decision());
         $router->post('/admin/profile/jurisdiction', fn (Request $request): Response => $this->jurisdiction());
@@ -101,6 +105,82 @@ final class ProfileAdminHttpController
             . '<p id="queue-status" role="status" aria-live="polite"></p>' . $rows . '</main></body></html>';
 
         return Response::html($html, 200, $this->privateHeaders());
+    }
+
+    private function mediaQueuePage(): Response
+    {
+        $token = $this->sessionToken();
+        if ($this->sessions->authenticate($token) === null) {
+            return Response::text('Authentication required.', 401, $this->privateHeaders());
+        }
+        $assets = $this->mediaReview->queue($token);
+        if ($assets === null) {
+            return Response::text('Access denied.', 403, $this->privateHeaders());
+        }
+
+        $rows = '';
+        foreach ($assets as $asset) {
+            $id = htmlspecialchars((string) $asset['asset_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $case = htmlspecialchars((string) $asset['case_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $name = htmlspecialchars((string) $asset['display_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $slug = htmlspecialchars((string) $asset['profile_slug'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $alt = htmlspecialchars((string) $asset['alt_text'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $state = htmlspecialchars((string) $asset['scan_status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $preview = '/admin/media/preview?asset_id=' . rawurlencode((string) $asset['asset_id']);
+            $rows .= '<article class="profile-case media-case"><div class="profile-case-heading"><div><h2>' . $name
+                . '</h2><p>' . $slug . ' · ' . $state . '</p></div></div>'
+                . '<img class="media-review-preview" src="' . $preview . '" alt="' . $alt . '" loading="lazy">'
+                . '<p>' . $alt . '</p><p class="portal-muted">' . (int) $asset['width'] . ' × ' . (int) $asset['height']
+                . ' px · ' . number_format((int) $asset['byte_size']) . ' bytes</p>';
+            if ($asset['scan_status'] === 'PENDING') {
+                $rows .= '<form class="media-review-form" action="/admin/media/scan" method="post">'
+                    . '<input type="hidden" name="asset_id" value="' . $id . '">'
+                    . '<input type="hidden" name="reason_code" value="MANUAL_IMAGE_INSPECTION">'
+                    . '<div class="portal-actions"><button name="result" value="CLEAN">Mark image inspection clean</button>'
+                    . '<button name="result" value="REJECTED" class="portal-danger">Reject image</button></div></form>';
+            } elseif ($asset['scan_status'] === 'CLEAN') {
+                $rows .= '<form class="media-approve-form" action="/admin/media/approve" method="post">'
+                    . '<input type="hidden" name="asset_id" value="' . $id . '">'
+                    . '<input type="hidden" name="reason_code" value="MEDIA_RIGHTS_AND_CONTENT_REVIEWED">'
+                    . '<button>Approve for public-profile use</button></form>';
+            }
+            $rows .= '</article>';
+        }
+        if ($rows === '') {
+            $rows = '<p class="empty-state">No media items are waiting for review.</p>';
+        }
+        $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex,nofollow"><title>Media review — Maison Privé</title>'
+            . '<link rel="stylesheet" href="/assets/css/admin.css"><script src="/assets/js/admin-media-queue.js" defer></script></head>'
+            . '<body><main class="admin-content profile-queue-page"><a href="/admin">← Administration overview</a>'
+            . '<p class="eyebrow">STAFF WORKSPACE</p><h1>Private media review</h1>'
+            . '<p>Images are private, re-encoded JPEGs. This is a manual content inspection workflow, not an antivirus scan service.</p>'
+            . '<p id="media-queue-status" role="status" aria-live="polite"></p>' . $rows . '</main></body></html>';
+        return Response::html($html, 200, $this->privateHeaders());
+    }
+
+    private function mediaPreview(): Response
+    {
+        if ($this->mediaPreview === null) {
+            return Response::text('Not found.', 404, $this->privateHeaders());
+        }
+        $assetId = $_GET['asset_id'] ?? '';
+        if (!is_string($assetId)) {
+            return Response::text('Not found.', 404, $this->privateHeaders());
+        }
+        $result = $this->mediaPreview->readForReviewer($this->sessionToken(), $assetId);
+        if ($result === null) {
+            return Response::text('Not found.', 404, $this->privateHeaders());
+        }
+        return new Response($result['body'], 200, [
+            'Content-Type' => $result['mime'],
+            'Content-Length' => (string) strlen($result['body']),
+            'Content-Disposition' => 'inline; filename="review.jpg"',
+            'Cache-Control' => 'no-store, private',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
     }
 
     private function queueData(): Response
