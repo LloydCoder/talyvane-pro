@@ -46,6 +46,7 @@ final class IdentityHttpController
         $router->post('/account/mfa/enroll', fn (Request $request): Response => $this->beginMfaEnrollment());
         $router->post('/account/mfa/confirm', fn (Request $request): Response => $this->confirmMfaEnrollment());
         $router->post('/account/logout', fn (Request $request): Response => $this->logout());
+        $router->post('/account/session/refresh-csrf', fn (Request $request): Response => $this->refreshSessionCsrf());
     }
 
     private function issueAnonymousCsrf(): Response
@@ -272,6 +273,28 @@ final class IdentityHttpController
             'reauthentication_required' => $identity->authLevel < 2,
             'recovery_codes' => $recoveryCodes,
             'recovery_codes_notice' => 'Save these codes securely. They are shown only once.',
+        ], 200, [
+            'Set-Cookie' => SessionCookie::issue($grant->sessionToken, $this->https),
+        ]);
+    }
+
+    private function refreshSessionCsrf(): Response
+    {
+        $oldToken = $this->sessionToken();
+        $identity = $this->sessions->authenticate($oldToken);
+        if ($identity === null || !$this->sameOrigin()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        try {
+            $grant = $this->sessions->rotate($oldToken, $identity->userId);
+        } catch (\\RuntimeException) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+
+        return $this->json([
+            'status' => 'SESSION_REFRESHED',
+            'csrf_token' => $grant->csrfToken,
         ], 200, [
             'Set-Cookie' => SessionCookie::issue($grant->sessionToken, $this->https),
         ]);

@@ -38,7 +38,8 @@ final class ProfileAdminHttpController
 
     public function register(Router $router): void
     {
-        $router->get('/admin/profile-queue', fn (Request $request): Response => $this->queue());
+        $router->get('/admin/profile-queue', fn (Request $request): Response => $this->queuePage());
+        $router->get('/admin/profile-queue/data', fn (Request $request): Response => $this->queueData());
         $router->post('/admin/profile/assign', fn (Request $request): Response => $this->assign());
         $router->post('/admin/profile/decision', fn (Request $request): Response => $this->decision());
         $router->post('/admin/profile/jurisdiction', fn (Request $request): Response => $this->jurisdiction());
@@ -49,6 +50,62 @@ final class ProfileAdminHttpController
         $router->post('/admin/media/scan', fn (Request $request): Response => $this->recordMediaScan());
         $router->post('/admin/media/approve', fn (Request $request): Response => $this->approveMedia());
         $router->post('/admin/media/rendition', fn (Request $request): Response => $this->createRendition());
+    }
+
+    private function queuePage(): Response
+    {
+        $token = $this->sessionToken();
+        if ($this->sessions->authenticate($token) === null) {
+            return Response::text('Authentication required.', 401, $this->privateHeaders());
+        }
+        $cases = $this->moderation->queue($token);
+        if ($cases === null) {
+            return Response::text('Access denied.', 403, $this->privateHeaders());
+        }
+
+        $rows = '';
+        foreach ($cases as $case) {
+            $caseId = htmlspecialchars((string) $case['case_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $slug = htmlspecialchars((string) $case['profile_slug'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $display = htmlspecialchars((string) $case['display_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $revision = htmlspecialchars((string) $case['revision_number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $status = htmlspecialchars((string) $case['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $rows .= '<article class="profile-case"><div class="profile-case-heading"><div><h2>' . $display
+                . '</h2><p>' . $slug . ' · Revision ' . $revision . '</p></div><span>' . $status . '</span></div>'
+                . '<form class="moderation-form" action="/admin/profile/decision" method="post">'
+                . '<input type="hidden" name="case_id" value="' . $caseId . '">'
+                . '<label>Reason code<input name="reason_code" value="REVIEW_COMPLETE" maxlength="64" required pattern="[A-Z0-9_]{3,64}"></label>'
+                . '<label>Private reviewer note<textarea name="private_note" rows="2" maxlength="2000"></textarea></label>'
+                . '<div class="portal-actions"><button name="decision" value="APPROVE">Approve revision</button>'
+                . '<button name="decision" value="REQUEST_CHANGES" class="portal-secondary">Request changes</button>'
+                . '<button name="decision" value="REJECT" class="portal-danger">Reject revision</button></div></form></article>';
+        }
+        if ($rows === '') {
+            $rows = '<p class="empty-state">No profile moderation cases are currently assigned to this account.</p>';
+        }
+
+        $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex,nofollow"><title>Profile moderation — Maison Privé</title>'
+            . '<link rel="stylesheet" href="/assets/css/admin.css"><script src="/assets/js/admin-profile-queue.js" defer></script></head>'
+            . '<body><main class="admin-content profile-queue-page"><a href="/admin">← Administration overview</a>'
+            . '<p class="eyebrow">STAFF WORKSPACE</p><h1>Profile moderation queue</h1>'
+            . '<p>Decisions apply to the submitted revision only. Publication remains a separate, gated operation.</p>'
+            . '<p id="queue-status" role="status" aria-live="polite"></p>' . $rows . '</main></body></html>';
+
+        return Response::html($html, 200, $this->privateHeaders());
+    }
+
+    private function queueData(): Response
+    {
+        $token = $this->sessionToken();
+        if ($this->sessions->authenticate($token) === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        $cases = $this->moderation->queue($token);
+        if ($cases === null) {
+            return $this->json(['status' => 'ACCESS_DENIED'], 403);
+        }
+        return $this->json(['status' => 'QUEUE_LOADED', 'cases' => $cases]);
     }
 
     private function queue(): Response
@@ -258,6 +315,12 @@ final class ProfileAdminHttpController
     }
 
     /** @param array<string, mixed> $payload */
+    /** @return array<string, string> */
+    private function privateHeaders(): array
+    {
+        return ['Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache', 'X-Robots-Tag' => 'noindex, nofollow'];
+    }
+
     private function json(array $payload, int $status = 200): Response
     {
         return new Response(

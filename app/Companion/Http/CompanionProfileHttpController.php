@@ -37,7 +37,8 @@ final class CompanionProfileHttpController
 
     public function register(Router $router): void
     {
-        $router->get('/companion/profile', fn (Request $request): Response => $this->show());
+        $router->get('/companion/profile', fn (Request $request): Response => $this->page());
+        $router->get('/companion/profile/data', fn (Request $request): Response => $this->show());
         $router->post('/companion/profile/create', fn (Request $request): Response => $this->create());
         $router->post('/companion/profile/save', fn (Request $request): Response => $this->save());
         $router->post('/companion/profile/submit', fn (Request $request): Response => $this->submit());
@@ -49,6 +50,55 @@ final class CompanionProfileHttpController
         $router->post('/companion/profile/media/rights/revoke', fn (Request $request): Response => $this->revokeMediaRights());
         $router->post('/companion/profile/media/attach', fn (Request $request): Response => $this->attachMedia());
         $router->post('/companion/profile/categories/request', fn (Request $request): Response => $this->requestCategory());
+    }
+
+    private function page(): Response
+    {
+        if ($this->sessions->authenticate($this->sessionToken()) === null) {
+            return Response::text('Authentication required.', 401, $this->privateHeaders());
+        }
+
+        $html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex,nofollow">'
+            . '<title>Companion profile — Maison Privé</title>'
+            . '<link rel="stylesheet" href="/assets/css/site.css">'
+            . '<link rel="stylesheet" href="/assets/css/companion-portal.css">'
+            . '<script src="/assets/js/companion-profile.js" defer></script></head><body>'
+            . '<main class="companion-portal"><a href="/" class="portal-brand">MAISON PRIVÉ</a>'
+            . '<p class="eyebrow">PRIVATE COMPANION PORTAL</p><h1>Your profile</h1>'
+            . '<p class="portal-intro">Manage your profile draft, publication permission and media rights. Nothing is public until every required review is complete.</p>'
+            . '<p id="portal-status" class="portal-status" role="status" aria-live="polite">Loading your profile…</p>'
+            . '<section class="portal-panel"><h2>Profile details</h2>'
+            . '<form id="profile-form">'
+            . '<input type="hidden" name="profile_id" id="profile-id">'
+            . '<label>Display name<input name="display_name" id="display-name" maxlength="100" required></label>'
+            . '<label>Headline<input name="headline" id="headline" maxlength="180"></label>'
+            . '<label>Biography<textarea name="biography" id="biography" rows="6" maxlength="4000"></textarea></label>'
+            . '<div class="portal-fields"><label>Broad region<input name="region_label" id="region-label" maxlength="100"></label>'
+            . '<label>Country code<input name="country_code" id="country-code" maxlength="2" pattern="[A-Za-z]{2}" required></label></div>'
+            . '<button type="submit" class="portal-primary">Save draft</button></form>'
+            . '<div class="portal-actions"><button type="button" id="submit-profile">Submit for review</button>'
+            . '<button type="button" id="withdraw-profile" class="portal-secondary">Withdraw profile</button></div>'
+            . '<p id="profile-state" class="portal-muted">Profile status: not loaded</p></section>'
+            . '<section class="portal-panel"><h2>Publication consent</h2>'
+            . '<p>Consent is separate from identity checks and can be withdrawn at any time. Withdrawal immediately blocks public profile delivery.</p>'
+            . '<div class="portal-actions"><button type="button" id="grant-consent">Grant publication consent</button>'
+            . '<button type="button" id="revoke-consent" class="portal-secondary">Withdraw consent</button></div></section>'
+            . '<section class="portal-panel"><h2>Profile media</h2>'
+            . '<p>Uploads are re-encoded, stored privately and quarantined. Public use requires a separate rights grant, review and approved rendition.</p>'
+            . '<form id="media-upload-form" enctype="multipart/form-data"><label>Image file<input type="file" name="media" accept="image/jpeg,image/png,image/webp" required></label>'
+            . '<button type="submit">Upload to private quarantine</button></form>'
+            . '<p id="media-asset-state" class="portal-muted">No new asset uploaded.</p>'
+            . '<label>Image alt text<input id="media-alt-text" maxlength="180"></label>'
+            . '<div class="portal-actions"><button type="button" id="grant-media-rights">Grant public-profile image permission</button>'
+            . '<button type="button" id="attach-media">Attach to submitted revision</button></div>'
+            . '<p class="portal-muted">The image will not be displayed publicly until staff review, rights checks, profile approval and publication eligibility are complete.</p></section>'
+            . '<section class="portal-panel"><h2>Category requests</h2>'
+            . '<p>Categories are reviewed before appearing on a public profile. Ask the concierge team for the available category list.</p></section>'
+            . '</main></body></html>';
+
+        return Response::html($html, 200, $this->privateHeaders());
     }
 
     private function show(): Response
@@ -321,6 +371,12 @@ final class CompanionProfileHttpController
             && strtolower($expected['host']) === strtolower($actual['host'])
             && $expectedPort === $actualPort
             && !isset($actual['user']) && !isset($actual['pass']);
+    }
+
+    /** @return array<string, string> */
+    private function privateHeaders(): array
+    {
+        return ['Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache', 'X-Robots-Tag' => 'noindex, nofollow'];
     }
 
     private function postString(string $key): ?string
