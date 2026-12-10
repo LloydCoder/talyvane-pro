@@ -9,6 +9,7 @@ use Talyvane\Identity\AccountLifecycleService;
 use Talyvane\Identity\AccountStatus;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\MfaAttemptThrottle;
 use Talyvane\Identity\SecurityEventRecorder;
 use Talyvane\Identity\Authorization\RoleAssignmentService;
 use Talyvane\Identity\Authorization\AuthorizationService;
@@ -201,6 +202,7 @@ return [
                 $sessions,
                 $mfa,
                 new LoginThrottle($pdo, $key),
+                new MfaAttemptThrottle($pdo),
                 new SecurityEventRecorder($pdo, $key)
             );
 
