@@ -58,6 +58,7 @@ final class BookingHttpController
     public function register(Router $router): void
     {
         $router->post('/account/csrf-token', fn (Request $request): Response => $this->issueCsrfToken($request));
+        $router->get('/account/booking-activity-codes', fn (Request $request): Response => $this->activityCodes($request));
         $router->get('/account/booking-portal', fn (Request $request): Response => $this->renderPortal('client'));
         $router->get('/companion/booking-portal', fn (Request $request): Response => $this->renderPortal('companion'));
         $router->get('/concierge/booking-portal', fn (Request $request): Response => $this->renderPortal('concierge'));
@@ -613,6 +614,15 @@ final class BookingHttpController
             return $this->json(['status' => 'CANCELLATION_NOT_AVAILABLE'], 409);
         }
         return $this->json(['status' => 'CANCELLED'], 202);
+    }
+
+    private function activityCodes(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        return $this->json(['items' => $this->activityConsent->allowedActivityCodes()]);
     }
 
     private function clientBookingList(Request $request): Response
