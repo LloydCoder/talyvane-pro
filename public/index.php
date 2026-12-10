@@ -11,6 +11,8 @@ use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingActivityConsentPolicy;
+use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
@@ -138,6 +140,11 @@ try {
                 $approvedJurisdictions,
                 $bookingPolicyVersion
             );
+            $activityCodes = array_values(array_filter(array_map(
+                static fn (string $code): string => strtoupper(trim($code)),
+                explode(',', Config::string('BOOKING_ALLOWED_ACTIVITY_CODES', ''))
+            )));
+            $activityPolicyVersion = Config::string('BOOKING_ACTIVITY_POLICY_VERSION', $bookingPolicyVersion);
             $payloadKeyring = [];
             foreach (explode(',', Config::string('BOOKING_PAYLOAD_KEYRING', '')) as $entry) {
                 if (trim($entry) === '') {
@@ -172,6 +179,8 @@ try {
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
                 new BookingOfferService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
                 new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
+                new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy($activityCodes)),
+                $activityPolicyVersion,
                 $applicationUrl
             ))->register($router);
         }
