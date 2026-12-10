@@ -4,7 +4,7 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 ## Project status
 
-Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation code-complete and CI/security verified; PR #2 is ready to merge. Phase 2 begins with the Maison Privé design system and responsive public-site foundation. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
+Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation code-complete and CI/security verified; PR #2 is ready to merge. Phase 2 — Maison Privé design system and responsive public-site foundation in progress on PR #3. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
 
 ## Phase 0 documentation
 
