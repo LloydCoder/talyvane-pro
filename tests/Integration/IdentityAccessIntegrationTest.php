@@ -94,7 +94,7 @@ return [
                 throw new RuntimeException('Password reset must revoke sessions and consume the reset token.');
             }
 
-            $mfa = new MfaService($pdo, $key);
+            $mfa = new MfaService($pdo, $key, $sessions);
             $otherUserId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
             $otherEmail = 'phase3-other-' . bin2hex(random_bytes(5)) . '@example.test';
             $otherAccount = $pdo->prepare(
@@ -154,7 +154,7 @@ return [
                 throw new RuntimeException('MFA enrollment must expire after five incorrect confirmation attempts.');
             }
             $authorization = new AuthorizationService($pdo);
-            $verification = new VerificationService($pdo, $authorization);
+            $verification = new VerificationService($pdo, $authorization, $sessions);
             $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
 
             $adminIds = [];
@@ -189,19 +189,30 @@ return [
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
 
-            $roleAssignments = new RoleAssignmentService($pdo, $authorization);
-            $roleAssignments->assign($adminIds[0], $userId, 'verification_reviewer', 'case', $caseId, 2, $adminIds[1], 2);
+            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
+            $adminActorSession = $sessions->create($adminIds[0], 2, now: $now + 45);
+            $secondAdminSession = $sessions->create($adminIds[1], 2, now: $now + 45);
+            $adminLowSession = $sessions->create($adminIds[0], 1, now: $now + 45);
+            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
 
             try {
-                $roleAssignments->assign($adminIds[0], $userId, 'super_admin', 'global', null, 2);
+                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken);
+                throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'permission denied')) {
+                    throw $exception;
+                }
+            }
+
+            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken);
+
+            try {
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null);
                 throw new RuntimeException('A high-impact role must require independent second approval.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'second approver')) {
                     throw $exception;
                 }
-            }
-            if ($mfa->disableTotp($userId, $enrollment['method_id'], 2, $now + 50)) {
-                throw new RuntimeException('A privileged user must retain at least one active MFA factor.');
             }
 
             $loginFlow = new AuthenticationService(
@@ -236,6 +247,21 @@ return [
                 throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
             }
 
+            $clientLowSession = $sessions->create($userId, 1, now: $now + 96);
+            $expires = gmdate('Y-m-d H:i:s', $now + 3600);
+            if ($verification->recordManualDecision($caseId, $clientLowSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 97)) {
+                throw new RuntimeException('A verification reviewer without MFA must not make a manual decision.');
+            }
+            if (!$verification->recordManualDecision($caseId, $rotatedSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 98)) {
+                throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
+            }
+            if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
+                throw new RuntimeException('A low-assurance session must not remove an MFA factor.');
+            }
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
+            }
+
             $rateLimit = new LoginThrottle($pdo, $key, 2, 900, 300);
             $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now);
             if ($rateLimit->isBlocked('unknown@example.test', '203.0.113.11', $now + 1)) {
@@ -258,13 +284,7 @@ return [
                 || $lifecycle->transition($userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
                 throw new RuntimeException('Account lifecycle transition validation failed.');
             }
-            $expires = gmdate('Y-m-d H:i:s', time() + 3600);
-            if ($verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time(), 1)) {
-                throw new RuntimeException('A verification reviewer without MFA must not make a manual decision.');
-            }
-            if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time(), 2)) {
-                throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
-            }
+
             if (!$verification->hasCurrentAgePass($userId)) {
                 throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
