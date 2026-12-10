@@ -95,6 +95,35 @@ final class ProfileModerationService
         return $items;
     }
 
+    /** @return list<array{user_id:string,email:string}>|null */
+    public function assignableReviewers(string $adminSessionToken, int $limit = 100, ?int $now = null): ?array
+    {
+        $now ??= time();
+        $admin = $this->sessions->authenticate($adminSessionToken, $now);
+        if ($admin === null || !$this->authorization->allows(
+            $admin->userId,
+            'profile.case.assign',
+            [],
+            $admin->authLevel
+        )) {
+            return null;
+        }
+        $limit = max(1, min(100, $limit));
+        $query = $this->pdo->prepare(
+            "SELECT u.id, u.email FROM users u
+             WHERE u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
+               AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+             ORDER BY u.email_normalized ASC LIMIT :limit"
+        );
+        $query->bindValue('limit', $limit, PDO::PARAM_INT);
+        $query->execute();
+        $reviewers = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $reviewers[] = ['user_id' => (string) $row['id'], 'email' => (string) $row['email']];
+        }
+        return $reviewers;
+    }
+
     public function suspendOrArchive(
         string $adminSessionToken,
         string $profileId,
