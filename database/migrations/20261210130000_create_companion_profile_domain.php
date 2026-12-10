@@ -38,7 +38,7 @@ return new class implements Migration {
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 profile_id CHAR(36) NOT NULL,
                 revision_number INT UNSIGNED NOT NULL,
-                snapshot_json JSON NOT NULL,
+                snapshot_json LONGTEXT NOT NULL,
                 content_hash CHAR(64) NOT NULL,
                 submitted_by CHAR(36) NOT NULL,
                 submitted_at DATETIME NOT NULL,
@@ -251,6 +251,7 @@ return new class implements Migration {
             ['profile.media.review', 'Review assigned companion media and rights metadata', 1],
             ['profile.badge.assign', 'Assign policy-governed editorial profile badges', 1],
             ['profile.publication.manage', 'Publish or unpublish eligible profile revisions', 1],
+            ['profile.case.assign', 'Assign companion profile moderation cases', 1],
         ];
         $insertPermission = $pdo->prepare(
             'INSERT INTO permissions (permission_key, description, requires_mfa)
@@ -278,7 +279,7 @@ return new class implements Migration {
         foreach (['profile.moderate', 'profile.media.review'] as $permission) {
             $link->execute(['role_slug' => 'profile_moderator', 'permission_key' => $permission]);
         }
-        foreach (['profile.moderate', 'profile.media.review', 'profile.badge.assign', 'profile.publication.manage'] as $permission) {
+        foreach (['profile.moderate', 'profile.media.review', 'profile.badge.assign', 'profile.publication.manage', 'profile.case.assign'] as $permission) {
             $link->execute(['role_slug' => 'super_admin', 'permission_key' => $permission]);
         }
     }
@@ -304,7 +305,7 @@ return new class implements Migration {
             $pdo->exec('DROP TABLE IF EXISTS ' . $table);
         }
 
-        foreach (['profile.moderate', 'profile.media.review', 'profile.badge.assign', 'profile.publication.manage'] as $permission) {
+        foreach (['profile.moderate', 'profile.media.review', 'profile.badge.assign', 'profile.publication.manage', 'profile.case.assign'] as $permission) {
             $delete = $pdo->prepare('DELETE FROM permissions WHERE permission_key = :permission');
             $delete->execute(['permission' => $permission]);
         }
