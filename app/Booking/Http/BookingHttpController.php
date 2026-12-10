@@ -85,6 +85,18 @@ final class BookingHttpController
             '/companion/offers/{offer_id}/respond',
             fn (Request $request): Response => $this->respondToOffer($request)
         );
+        $router->post(
+            '/account/bookings/{booking_id}/cancel',
+            fn (Request $request): Response => $this->cancelBooking($request, 'CLIENT')
+        );
+        $router->post(
+            '/companion/bookings/{booking_id}/cancel',
+            fn (Request $request): Response => $this->cancelBooking($request, 'COMPANION')
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/cancel',
+            fn (Request $request): Response => $this->cancelBooking($request, 'CONCIERGE')
+        );
         $router->get(
             '/concierge/bookings',
             fn (Request $request): Response => $this->conciergeQueue($request)
@@ -349,6 +361,34 @@ final class BookingHttpController
             return $this->json(['status' => 'OFFER_NOT_AVAILABLE'], 409);
         }
         return $this->json(['status' => 'RESPONSE_RECORDED'], 202);
+    }
+
+    private function cancelBooking(Request $request, string $actorRole): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $reasonCode = $this->postString('reason_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($reasonCode === null || preg_match('/\\A[A-Z0-9_]{3,64}\\z/D', strtoupper($reasonCode)) !== 1) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->bookings->transition(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $actorRole,
+                'CANCELLED',
+                ['reason_code' => strtoupper($reasonCode)],
+                $identity->authLevel
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'CANCELLATION_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'CANCELLED'], 202);
     }
 
     private function clientBookingList(Request $request): Response
