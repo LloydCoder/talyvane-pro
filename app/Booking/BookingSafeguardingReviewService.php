@@ -77,19 +77,25 @@ final class BookingSafeguardingReviewService
             throw new DomainException('Safeguarding review decision is invalid.');
         }
 
-        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
-        if ($reviewer === null || $reviewer->authLevel < 2
-            || !$this->authorization->allows(
-                $reviewer->userId,
-                'safety.case.manage',
-                ['booking_id' => $bookingId],
-                $reviewer->authLevel
-            )) {
-            throw new DomainException('An authorized MFA-authenticated safeguarding reviewer is required.');
-        }
-
         $this->pdo->beginTransaction();
         try {
+            // Keep the live session and MFA-gated permission check in the same
+            // transaction as the safeguarding decision.
+            $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+            if ($reviewer === null) {
+                $this->pdo->commit();
+                throw new DomainException('An authorized MFA-authenticated safeguarding reviewer is required.');
+            }
+            if ($reviewer->authLevel < 2
+                || !$this->authorization->allows(
+                    $reviewer->userId,
+                    'safety.case.manage',
+                    ['booking_id' => $bookingId],
+                    $reviewer->authLevel
+                )) {
+                throw new DomainException('An authorized MFA-authenticated safeguarding reviewer is required.');
+            }
+
             $bookingQuery = $this->pdo->prepare(
                 'SELECT status, client_user_id, companion_profile_id, assigned_concierge_user_id FROM booking_requests WHERE id = :id FOR UPDATE'
             );
