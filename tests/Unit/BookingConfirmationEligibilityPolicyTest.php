@@ -23,6 +23,7 @@ return [
             'profile_published' => true,
             'profile_consent_current' => true,
             'profile_jurisdiction_approved' => true,
+            'profile_media_rights_current' => true,
             'companion_acceptance_recorded' => true,
             'client_acknowledgement_recorded' => true,
             'companion_acknowledgement_recorded' => true,
