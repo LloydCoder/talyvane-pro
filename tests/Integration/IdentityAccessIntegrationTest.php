@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\AccountService;
+use Talyvane\Identity\AccountLifecycleService;
+use Talyvane\Identity\AccountStatus;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\SecurityEventRecorder;
 use Talyvane\Identity\Authorization\RoleAssignmentService;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\IdentityNotifier;
@@ -142,7 +145,8 @@ return [
                 $accounts,
                 $sessions,
                 $mfa,
-                new LoginThrottle($pdo, $key)
+                new LoginThrottle($pdo, $key),
+                new SecurityEventRecorder($pdo, $key)
             );
             $login = $loginFlow->login($email, 'new secure passphrase 2026', '203.0.113.10', null, $now + 60);
             if ($login->status !== 'MFA_REQUIRED' || $login->challengeToken === null) {
@@ -159,6 +163,29 @@ return [
             $authenticatedSession = $sessions->authenticate($completed->session->sessionToken, $now + 90);
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
+            }
+
+            $rateLimit = new LoginThrottle($pdo, $key, 2, 900, 300);
+            $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now);
+            if ($rateLimit->isBlocked('unknown@example.test', '203.0.113.11', $now + 1)) {
+                throw new RuntimeException('Login throttle blocked before the configured attempt threshold.');
+            }
+            $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now + 1);
+            if (!$rateLimit->isBlocked('unknown@example.test', '203.0.113.11', $now + 2)) {
+                throw new RuntimeException('Login throttle did not block after the configured attempt threshold.');
+            }
+            $rateLimit->clear('unknown@example.test', '203.0.113.11');
+
+            $lifecycle = new AccountLifecycleService($pdo, $sessions);
+            if (!$lifecycle->transition($userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
+                throw new RuntimeException('Active account should be suspendable through the lifecycle service.');
+            }
+            if ($sessions->authenticate($completed->session->sessionToken, $now + 101) !== null) {
+                throw new RuntimeException('Account suspension must revoke all active sessions.');
+            }
+            if (!$lifecycle->transition($userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
+                || $lifecycle->transition($userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
+                throw new RuntimeException('Account lifecycle transition validation failed.');
             }
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
             if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time())) {
