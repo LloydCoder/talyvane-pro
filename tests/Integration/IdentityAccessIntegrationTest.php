@@ -248,6 +248,13 @@ return [
             }
 
             $clientLowSession = $sessions->create($userId, 1, now: $now + 96);
+            $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
+            if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
+                throw new RuntimeException('Low-assurance session fixture did not authenticate at auth level 1.');
+            }
+            if ($authorization->allows($userId, 'verification.review', ['case_id' => $caseId], 1)) {
+                throw new RuntimeException('MFA-required verification permission was granted to auth level 1.');
+            }
             $expires = gmdate('Y-m-d H:i:s', $now + 3600);
             if ($verification->recordManualDecision($caseId, $clientLowSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 97)) {
                 throw new RuntimeException('A verification reviewer without MFA must not make a manual decision.');
