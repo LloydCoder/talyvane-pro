@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingActivityConsentService;
@@ -35,6 +36,7 @@ final class BookingHttpController
         private readonly AvailabilityReservationService $availability,
         private readonly BookingPolicyAcknowledgementService $acknowledgements,
         private readonly BookingConfirmationService $confirmation,
+        private readonly BookingCompletionService $completion,
         private readonly BookingSafeguardingReviewService $safeguarding,
         private readonly BookingOfferService $offers,
         private readonly BookingConciergeOperationsService $conciergeOperations,
@@ -74,6 +76,10 @@ final class BookingHttpController
         $router->post(
             '/concierge/bookings/{booking_id}/confirm',
             fn (Request $request): Response => $this->confirmBooking($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/complete',
+            fn (Request $request): Response => $this->completeBooking($request)
         );
         $router->post(
             '/concierge/bookings/{booking_id}/availability-holds',
@@ -292,6 +298,32 @@ final class BookingHttpController
             return $this->json(['status' => 'BOOKING_NOT_ELIGIBLE'], 409);
         }
         return $this->json(['status' => 'CONFIRMED'], 200);
+    }
+
+    private function completeBooking(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $reasonCode = $this->postString('reason_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($reasonCode === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $reviewId = $this->completion->complete(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $identity->authLevel,
+                strtoupper($reasonCode)
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'COMPLETION_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['completion_review_id' => $reviewId, 'status' => 'COMPLETED'], 200);
     }
 
     private function createAvailabilityHold(Request $request): Response
