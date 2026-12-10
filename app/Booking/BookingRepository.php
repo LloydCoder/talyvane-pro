@@ -301,12 +301,15 @@ final class BookingRepository
                 return;
             }
         }
-        if ($actorRole === 'CONCIERGE' && $this->authorization->allows(
-            $actorUserId,
-            'booking.manage',
-            ['owner_id' => (string) $booking['client_user_id']],
-            $authLevel
-        )) {
+        if ($actorRole === 'CONCIERGE'
+            && is_string($booking['assigned_concierge_user_id'])
+            && hash_equals($actorUserId, $booking['assigned_concierge_user_id'])
+            && $this->authorization->allows(
+                $actorUserId,
+                'booking.manage',
+                ['owner_id' => (string) $booking['client_user_id']],
+                $authLevel
+            )) {
             return;
         }
         throw new DomainException('Actor is not authorized for this booking request.');
