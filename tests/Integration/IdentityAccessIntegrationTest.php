@@ -324,7 +324,7 @@ return [
             }
 
             try {
-                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 90);
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 94);
                 throw new RuntimeException('A high-impact role must require independent second approval.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'second approver')) {
