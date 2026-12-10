@@ -58,17 +58,20 @@ final class ProfilePublicationService
             $media = $this->pdo->prepare(
                 "SELECT COUNT(*) AS total,
                         SUM(CASE WHEN a.scan_status='CLEAN' AND a.moderation_status='APPROVED'
+                            AND pm.approved_at IS NOT NULL AND mr.subject_user_id=:owner
                             AND mr.revoked_at IS NULL AND (mr.expires_at IS NULL OR mr.expires_at > :now)
+                            AND JSON_CONTAINS(mr.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                             AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id
                                 AND rd.revoked_at IS NULL AND rd.rendition_type='PUBLIC')
                             THEN 1 ELSE 0 END) AS eligible
                  FROM companion_profile_media pm
                  INNER JOIN media_assets a ON a.id=pm.asset_id
                  INNER JOIN media_rights_grants mr ON mr.id=pm.rights_grant_id
-                 WHERE pm.profile_id=:profile AND pm.revision_id=:revision AND pm.approved_at IS NOT NULL"
+                 WHERE pm.profile_id=:profile AND pm.revision_id=:revision"
             );
             $media->execute([
                 'now' => gmdate('Y-m-d H:i:s', $now),
+                'owner' => $profile['owner_user_id'],
                 'profile' => $profileId,
                 'revision' => $profile['current_revision_id'],
             ]);
