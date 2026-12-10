@@ -7,7 +7,6 @@ $escape = static fn (string $value): string => htmlspecialchars(
     ENT_QUOTES | ENT_SUBSTITUTE,
     'UTF-8'
 );
-$isHome = $name === 'home';
 $isServices = $name === 'services';
 ?>
 <!doctype html>
