@@ -106,6 +106,19 @@ final class PublicProfileQueryService
         );
         $scalar['media'] = $items;
 
+        $badges = $this->pdo->prepare(
+            "SELECT b.label FROM companion_profile_badges pb
+             INNER JOIN profile_badges b ON b.id=pb.badge_id AND b.is_active=1
+             WHERE pb.profile_id=(SELECT id FROM companion_profiles WHERE slug=:slug)
+               AND pb.revoked_at IS NULL AND (pb.expires_at IS NULL OR pb.expires_at > :badge_now)
+             ORDER BY b.badge_key"
+        );
+        $badges->execute(['slug' => $slug, 'badge_now' => $timestamp]);
+        $scalar['badges'] = ['Verified'];
+        foreach ($badges->fetchAll() as $badge) {
+            $scalar['badges'][] = (string) $badge['label'];
+        }
+
         return $scalar;
     }
 }
