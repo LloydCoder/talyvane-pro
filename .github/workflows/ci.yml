@@ -52,7 +52,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: pdo_mysql, fileinfo, mbstring
+          extensions: pdo_mysql, fileinfo, mbstring, argon2
           coverage: none
       - name: Generate ephemeral test application key
         run: echo "APP_KEY=$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
