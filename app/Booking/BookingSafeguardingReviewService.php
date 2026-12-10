@@ -16,6 +16,7 @@ final class BookingSafeguardingReviewService
         private readonly PDO $pdo,
         private readonly SessionService $sessions,
         private readonly AuthorizationService $authorization,
+        private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
     ) {
     }
 
@@ -182,6 +183,25 @@ final class BookingSafeguardingReviewService
                 'reason' => $reasonCode,
                 'reviewed' => $timestamp,
             ]);
+            $fromState = (string) $booking['status'];
+            $toState = $fromState;
+            if (in_array($outcome, ['BLOCKED', 'ESCALATE'], true) && $fromState === 'CONFIRMED') {
+                $toState = $this->stateMachine->transition(
+                    $fromState,
+                    'DISPUTED',
+                    'SAFETY',
+                    ['reason_code' => $reasonCode]
+                );
+                $freeze = $this->pdo->prepare(
+                    "UPDATE booking_requests SET status = 'DISPUTED', updated_at = :updated
+                     WHERE id = :id AND status = 'CONFIRMED'"
+                );
+                $freeze->execute(['updated' => $timestamp, 'id' => $bookingId]);
+                if ($freeze->rowCount() !== 1) {
+                    throw new DomainException('Confirmed booking changed during safeguarding escalation.');
+                }
+            }
+
             $sequenceQuery = $this->pdo->prepare(
                 'SELECT COALESCE(MAX(sequence_number), 0) + 1
                  FROM booking_events WHERE booking_id = :booking'
@@ -198,13 +218,36 @@ final class BookingSafeguardingReviewService
             $event->execute([
                 'booking' => $bookingId,
                 'sequence' => $sequenceNumber,
-                'from_state' => (string) $booking['status'],
-                'to_state' => (string) $booking['status'],
+                'from_state' => $fromState,
+                'to_state' => $toState,
                 'actor' => $reviewer->userId,
                 'reason' => $reasonCode,
                 'context' => json_encode(['review_id' => $reviewId, 'outcome' => $outcome], JSON_THROW_ON_ERROR),
                 'occurred' => $timestamp,
             ]);
+
+            if ($toState !== $fromState) {
+                $participantRecipients = array_values(array_unique(array_filter([
+                    (string) $booking['client_user_id'],
+                    is_string($companionOwner) ? $companionOwner : null,
+                ], static fn ($recipient): bool => is_string($recipient) && $recipient !== '')));
+                $participantNotice = $this->pdo->prepare(
+                    "INSERT INTO booking_notification_outbox
+                     (booking_id, event_sequence, recipient_user_id, channel, template_key, payload_json,
+                      status, attempts, available_at, created_at)
+                     VALUES (:booking, :sequence, :recipient, 'EMAIL', 'booking.status_updated',
+                             JSON_OBJECT(), 'PENDING', 0, :available, :created)"
+                );
+                foreach ($participantRecipients as $recipientId) {
+                    $participantNotice->execute([
+                        'booking' => $bookingId,
+                        'sequence' => $sequenceNumber,
+                        'recipient' => $recipientId,
+                        'available' => $timestamp,
+                        'created' => $timestamp,
+                    ]);
+                }
+            }
 
             if ($independentReviewers !== []) {
                 $notification = $this->pdo->prepare(
