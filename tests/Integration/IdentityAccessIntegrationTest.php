@@ -525,6 +525,8 @@ return [
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
             $outboxLeaseMigration = require $migrationDirectory . '20261210200000_add_booking_outbox_claim_leases.php';
             $outboxLeaseMigration->down($pdo);
+            $bookingOfferMigration = require $migrationDirectory . '20261210230000_create_booking_offers.php';
+            $bookingOfferMigration->down($pdo);
             $bookingPermissionMigration = require $migrationDirectory . '20261210220000_add_booking_manage_permission.php';
             $bookingPermissionMigration->down($pdo);
             $activityConsentMigration = require $migrationDirectory . '20261210190000_create_booking_activity_consent_events.php';
@@ -554,6 +556,7 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210230000_create_booking_offers',
                 '20261210200000_add_booking_outbox_claim_leases',
                 '20261210220000_add_booking_manage_permission',
                 '20261210190000_create_booking_activity_consent_events',
