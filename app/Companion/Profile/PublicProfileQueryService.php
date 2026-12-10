@@ -35,10 +35,12 @@ final class PublicProfileQueryService
                AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
                AND r.moderation_status='APPROVED'
                AND EXISTS (SELECT 1 FROM verification_cases v
-                   WHERE v.user_id=p.owner_user_id AND v.verification_type='AGE'
+                   WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
+                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :age_now)
                AND EXISTS (SELECT 1 FROM verification_cases v
-                   WHERE v.user_id=p.owner_user_id AND v.verification_type='IDENTITY'
+                   WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
+                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );
@@ -74,11 +76,12 @@ final class PublicProfileQueryService
                AND pm.revision_id=(SELECT current_revision_id FROM companion_profiles WHERE slug=:slug2)
                AND pm.approved_at IS NOT NULL
                AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
+               AND g.subject_user_id=(SELECT owner_user_id FROM companion_profiles WHERE slug=:slug3)
                AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :media_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY pm.is_cover DESC, pm.sort_order ASC"
         );
-        $media->execute(['slug' => $slug, 'slug2' => $slug, 'media_now' => $timestamp]);
+        $media->execute(['slug' => $slug, 'slug2' => $slug, 'slug3' => $slug, 'media_now' => $timestamp]);
         $items = [];
         foreach ($media->fetchAll() as $item) {
             $items[] = [
