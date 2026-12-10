@@ -30,6 +30,7 @@ final class SecurityHeaders
     public static function apply(?bool $isHttps = null): void
     {
         $https = $isHttps ?? (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && strtolower((string) $_SERVER['HTTPS']) !== 'off');
+        header_remove('X-Powered-By');
         foreach (self::forRequest($https) as $name => $value) {
             header($name . ': ' . $value, true);
         }
