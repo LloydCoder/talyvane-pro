@@ -825,6 +825,15 @@ return [
         if (!$wrongCompleterRejected) {
             throw new RuntimeException('Only the assigned concierge may complete a booking.');
         }
+        $unresolvedDisputeRejected = false;
+        try {
+            $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED');
+        } catch (DomainException $exception) {
+            $unresolvedDisputeRejected = str_contains($exception->getMessage(), 'DISPUTE_RESOLVED');
+        }
+        if (!$unresolvedDisputeRejected) {
+            throw new RuntimeException('A disputed booking must require an explicit dispute-resolution decision before completion.');
+        }
         $completionReviewId = $completion->complete($acceptedBookingId, $conciergeId, 2, 'DISPUTE_RESOLVED');
         if (!hash_equals($completionReviewId, $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED'))) {
             throw new RuntimeException('Completion retries must return the original review without duplicate events.');
