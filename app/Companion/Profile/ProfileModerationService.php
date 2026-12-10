@@ -113,6 +113,13 @@ final class ProfileModerationService
             "SELECT u.id, u.email FROM users u
              WHERE u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
                AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+               AND EXISTS (
+                   SELECT 1 FROM user_roles ur
+                   INNER JOIN roles r ON r.id=ur.role_id
+                   WHERE ur.user_id=u.id AND ur.scope_type='global'
+                     AND r.role_slug IN ('super_admin', 'security_administrator',
+                         'verification_reviewer', 'safety_reviewer', 'content_editor', 'support_operator')
+               )
              ORDER BY u.email_normalized ASC LIMIT :limit"
         );
         $query->bindValue('limit', $limit, PDO::PARAM_INT);
@@ -256,7 +263,14 @@ final class ProfileModerationService
             $reviewer = $this->pdo->prepare(
                 "SELECT u.id FROM users u WHERE u.id=:id AND u.status='ACTIVE'
                  AND u.email_verified_at IS NOT NULL
-                 AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')"
+                 AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+                 AND EXISTS (
+                     SELECT 1 FROM user_roles ur
+                     INNER JOIN roles r ON r.id=ur.role_id
+                     WHERE ur.user_id=u.id AND ur.scope_type='global'
+                       AND r.role_slug IN ('super_admin', 'security_administrator',
+                           'verification_reviewer', 'safety_reviewer', 'content_editor', 'support_operator')
+                 )"
             );
             $reviewer->execute(['id' => $reviewerUserId]);
             if (!is_string($reviewer->fetchColumn())) {
