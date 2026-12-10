@@ -212,3 +212,17 @@ These names are conceptual. Before migrations: complete ERD, data dictionary, fi
 - Age assurance and identity proofing are separate, server-verified, auditable and fail-closed.
 - No raw verification evidence is exposed or retained without explicit approved design.
 - Positive and negative tests, migration tests, Semgrep, Gitleaks and cPanel runtime checks pass.
+
+## Implemented service boundary — Phase 3
+
+The following code is now present on the Phase 3 implementation branch:
+- AccountService, AccountLifecycleService, AuthenticationService, LoginThrottle and BootstrapAdminService.
+- SessionService, SessionPolicy, SessionCookie, SessionGrant and SessionIdentity.
+- MfaService and RFC 6238 Totp.
+- AuthorizationService, AuthorizationPolicy and dual-control RoleAssignmentService.
+- VerificationService, VerificationPolicy and HmacWebhookVerifier.
+- IdentityHttpController provides registration, verification, password recovery, login, MFA and logout endpoints. They are registered only when IDENTITY_PUBLIC_ENDPOINTS_ENABLED=true; the repository default is false.
+
+The implementation stores no raw session token, verification token, password-reset token, MFA recovery code, raw identity document or biometric template. The MFA secret is encrypted using AES-256-GCM with a key derived from APP_KEY.
+
+This is an engineering implementation, not an authorization to launch. The operating entity, jurisdictions, verification vendor, privacy assessment, actual cPanel runtime, mail delivery and passkey support remain external gates.
