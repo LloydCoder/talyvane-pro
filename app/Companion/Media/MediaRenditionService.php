@@ -54,6 +54,7 @@ final class MediaRenditionService
             "SELECT id FROM media_rights_grants
              WHERE asset_id=:asset AND revoked_at IS NULL
                AND (expires_at IS NULL OR expires_at > :now)
+               AND purpose='PROFILE_PUBLICATION'
                AND JSON_CONTAINS(channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY granted_at DESC LIMIT 1"
         );
