@@ -28,7 +28,7 @@ final class MediaRenditionService
         }
 
         $query = $this->pdo->prepare(
-            "SELECT a.storage_key, a.scan_status, a.moderation_status, a.retention_status
+            "SELECT a.storage_key, a.content_sha256, a.byte_size, a.scan_status, a.moderation_status, a.retention_status
              FROM media_assets a
              WHERE a.id=:id LIMIT 1"
         );
@@ -83,6 +83,12 @@ final class MediaRenditionService
         if (!is_string($realRoot) || !is_string($realSource)
             || !str_starts_with($realSource, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)
             || !is_file($realSource)) {
+            return null;
+        }
+        $sourceSize = filesize($realSource);
+        $sourceHash = hash_file('sha256', $realSource);
+        if (!is_int($sourceSize) || $sourceSize !== (int) $asset['byte_size']
+            || !is_string($sourceHash) || !hash_equals((string) $asset['content_sha256'], $sourceHash)) {
             return null;
         }
 
