@@ -1,16 +1,17 @@
 # Phase 6 — Implementation Log
 
-## Status
-Started on branch phase-6/booking-concierge (Issue #9), based on Phase 5 merge commit 805ad3f357dacf0b4b909952774646b0ef9331b1.
+## Existing 6.0 work
+The initial pure PHP booking state machine was implemented and its transition policy covers client, companion, concierge and system roles. The state machine requires reason codes for decline/cancellation/dispute, enforces confirmation gates and completion review, rejects payment states, and explicitly does not imply activity-specific consent.
 
-## Initial TDD slice — role-aware booking state machine
-- Added nine unit tests before implementation. The red run on commit e01a5e88365eae0a4a1b3b8e861eb45cb76c5e6a failed as expected because BookingStateMachine did not yet exist.
-- Implemented app/Booking/BookingStateMachine.php on commit cd88b6baabc299736dff8e6a38eba33e65a1bd4d.
-- The state machine enforces role-specific transitions, rejects unknown/payment states, requires reason codes for decline/cancel/dispute, requires all participant/identity/jurisdiction/profile/availability/safeguarding/policy gates before confirmation, and requires concierge completion review.
-- The policy is deliberately pure and non-persistent. The next slice must persist state changes and append transition events atomically in a database transaction.
+## Current repository changes
+- Added tests/Unit/BookingStateMachineTest.php to cover state vocabulary, client authority, companion response, all confirmation gates, completion review, mandatory reason codes, expiry, invalid transitions and consent separation.
+- Added database/migrations/20261210160000_create_private_booking_domain.php with InnoDB tables for private booking requests, transition event ledger, idempotency, availability windows/holds, policy acknowledgements, safeguarding reviews and transactional notification outbox.
+- Added app/Booking/BookingRepository.php with transactional draft creation, active/verified client check, caller-encrypted payload storage, idempotency record, initial event, row-locked transitions, role/resource authorization and append-only transition events.
+- The repository requires concierge permission booking.manage through the existing authorization service. Companion actions are tied to the owner of the selected companion profile.
+- The private payload must be encrypted by an upstream service. No encryption implementation is claimed by this commit.
 
-## Boundaries
-- No public booking route, payment state, pricing, checkout or payment integration.
-- Confirmation is not activity-specific consent.
-- Booking and concierge features remain disabled by default until legal, privacy, safeguarding and operations approval.
-- The initial implementation passed PHP 8.5 and PHP 8.6 CI with 98 tests and 0 failures. Application preflight, DB connectivity, route/asset smoke checks, Semgrep and full-history Gitleaks also passed on commit 562ec2e423cb958ef6ba1a0a41e8fdd1fa4821ea.
+## Verification
+An earlier test run on commit bd1a7d11d48ba07786df355f0f5ae08186306b7e exposed one incorrect test expectation: the companion decline transition correctly requires a reason code. The test was corrected in commit dd71ba8fa97351d09cf8ab67910ca508f0610bff. PHP CI and Security Analysis for the subsequent schema/repository commits must be checked before claiming a pass.
+
+## Remaining work
+This is not Phase 6 completion. Offer creation/expiry, secure confirmation-gate derivation, availability locking and overlap prevention, client/companion/concierge HTTP workflows and views, outbox dispatch, consent withdrawal, safeguarding escalation, encryption/key rotation, retention and erasure integration, and end-to-end concurrency/authorization tests remain.
