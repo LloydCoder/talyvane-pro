@@ -31,7 +31,7 @@ final class MediaPreviewService
         }
 
         $query = $this->pdo->prepare(
-            "SELECT a.storage_key, a.byte_size, a.detected_mime, c.id AS case_id
+            "SELECT a.storage_key, a.byte_size, a.detected_mime, a.content_sha256, c.id AS case_id
              FROM media_assets a
              INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id AND g.subject_user_id=a.uploader_user_id
@@ -46,7 +46,7 @@ final class MediaPreviewService
         );
         $query->execute(['asset' => $assetId, 'rights_now' => gmdate('Y-m-d H:i:s', $now)]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg'
+        if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg' || !is_string($row['content_sha256'])
             || !$this->authorization->allows(
                 $reviewer->userId,
                 'profile.media.review',
@@ -69,7 +69,8 @@ final class MediaPreviewService
             return null;
         }
         $body = file_get_contents($path);
-        if (!is_string($body) || strlen($body) !== $size) {
+        if (!is_string($body) || strlen($body) !== $size
+            || !hash_equals((string) $row['content_sha256'], hash('sha256', $body))) {
             return null;
         }
 
