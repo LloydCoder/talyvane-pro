@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Booking\BookingRepository;
+use Talyvane\Booking\BookingPrivacyRetentionService;
 use Talyvane\Identity\Authorization\AuthorizationService;
 
 if (getenv('DB_HOST') === false) {
@@ -56,7 +57,7 @@ return [
         }
 
         $columns = $pdo->query('SHOW COLUMNS FROM booking_requests')->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['private_payload_ciphertext', 'private_payload_key_version', 'client_user_id', 'status'] as $column) {
+        foreach (['private_payload_ciphertext', 'private_payload_key_version', 'private_payload_purged_at', 'privacy_hold_at', 'client_user_id', 'status'] as $column) {
             if (!in_array($column, $columns, true)) {
                 throw new RuntimeException('Booking request schema is missing column: ' . $column);
             }
@@ -167,6 +168,51 @@ return [
         }
         if (!$rateLimited) {
             throw new RuntimeException('Private enquiry intake must enforce the per-client hourly rate limit.');
+        }
+        $secondBooking = $pdo->prepare(
+            'SELECT id FROM booking_requests WHERE client_user_id = :user AND id <> :first ORDER BY id LIMIT 1'
+        );
+        $secondBooking->execute(['user' => $clientId, 'first' => $firstId]);
+        $secondBookingId = (string) $secondBooking->fetchColumn();
+        $thirdBooking = $pdo->prepare(
+            'SELECT id FROM booking_requests WHERE client_user_id = :user AND id NOT IN (:first, :second) ORDER BY id LIMIT 1'
+        );
+        $thirdBooking->execute(['user' => $clientId, 'first' => $firstId, 'second' => $secondBookingId]);
+        $thirdBookingId = (string) $thirdBooking->fetchColumn();
+        $pdo->prepare(
+            'UPDATE booking_requests SET created_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)
+             WHERE id = :id'
+        )->execute(['id' => $firstId]);
+        $retention = new BookingPrivacyRetentionService($pdo, 1);
+        if ($retention->purgeDue(10) !== 1) {
+            throw new RuntimeException('Retention worker must purge only payloads beyond the configured retention period.');
+        }
+        $purged = $pdo->prepare(
+            'SELECT private_payload_ciphertext, private_payload_key_version, private_payload_purged_at
+             FROM booking_requests WHERE id = :id'
+        );
+        $purged->execute(['id' => $firstId]);
+        $purgedRow = $purged->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($purgedRow) || $purgedRow['private_payload_ciphertext'] !== null
+            || $purgedRow['private_payload_key_version'] !== null || $purgedRow['private_payload_purged_at'] === null) {
+            throw new RuntimeException('Retention must erase ciphertext and key metadata while preserving a purge audit timestamp.');
+        }
+        $pdo->prepare(
+            'UPDATE booking_requests SET private_payload_ciphertext = \'hold-ciphertext\',
+             private_payload_key_version = \'v1\', privacy_hold_at = UTC_TIMESTAMP()
+             WHERE id = :id'
+        )->execute(['id' => $thirdBookingId]);
+        $pdo->prepare(
+            'UPDATE booking_requests SET private_payload_ciphertext = \'erase-ciphertext\',
+             private_payload_key_version = \'v1\' WHERE id = :id'
+        )->execute(['id' => $secondBookingId]);
+        if ($retention->purgeForUser($clientId) !== 1) {
+            throw new RuntimeException('Erasure must purge eligible private payloads while preserving records under legal hold.');
+        }
+        $holdPayload = $pdo->prepare('SELECT private_payload_ciphertext FROM booking_requests WHERE id = :id');
+        $holdPayload->execute(['id' => $thirdBookingId]);
+        if ($holdPayload->fetchColumn() !== 'hold-ciphertext') {
+            throw new RuntimeException('An active legal hold must prevent private-payload erasure.');
         }
 
         foreach (['CONFIRMED', 'COMPLETED'] as $protectedState) {
