@@ -15,6 +15,7 @@ final class BookingConfirmationService
         private readonly PDO $pdo,
         private readonly AuthorizationService $authorization,
         private readonly BookingConfirmationEligibilityPolicy $eligibility,
+        private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
     ) {
     }
 
@@ -47,6 +48,13 @@ final class BookingConfirmationService
             if (!is_string($booking['assigned_concierge_user_id'])
                 || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
                 throw new DomainException('Only the assigned concierge may confirm this booking.');
+            }
+            if ($booking['status'] === 'CONFIRMED') {
+                $this->pdo->commit();
+                return;
+            }
+            if ($booking['status'] !== 'ACCEPTED') {
+                throw new DomainException('Only an accepted booking can be confirmed.');
             }
 
             $profileQuery = $this->pdo->prepare(
@@ -188,6 +196,20 @@ final class BookingConfirmationService
                 'safeguarding_clear' => $safeguardingClear,
             ];
             $this->eligibility->assertEligible($facts);
+            $this->stateMachine->transition('ACCEPTED', 'CONFIRMED', 'CONCIERGE', [
+                'client_age_verified' => $clientAge,
+                'companion_age_verified' => $companionAge,
+                'client_identity_verified' => $clientIdentity,
+                'companion_identity_verified' => $companionIdentity,
+                'jurisdiction_approved' => true,
+                'profile_eligible' => $profilePublished && $profileConsentCurrent
+                    && $profileJurisdictionApproved && $profileMediaRightsCurrent,
+                'companion_acceptance_recorded' => $companionAccepted,
+                'client_acknowledgement_recorded' => $clientAcknowledged,
+                'availability_reserved' => $holdActive,
+                'safeguarding_clear' => $safeguardingClear,
+                'policy_acknowledged' => $clientAcknowledged && $companionAcknowledged,
+            ]);
 
             if (!is_array($hold)) {
                 throw new DomainException('A live availability hold is required.');
