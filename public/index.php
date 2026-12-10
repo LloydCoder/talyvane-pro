@@ -11,6 +11,9 @@ use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingRepository;
+use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
@@ -133,8 +136,30 @@ try {
                 $approvedJurisdictions,
                 $bookingPolicyVersion
             );
+            $payloadKeyring = [];
+            foreach (explode(',', Config::string('BOOKING_PAYLOAD_KEYRING', '')) as $entry) {
+                if (trim($entry) === '') {
+                    continue;
+                }
+                $parts = explode(':', trim($entry), 2);
+                if (count($parts) !== 2) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $decodedKey = base64_decode($parts[1], true);
+                if (!is_string($decodedKey) || strlen($decodedKey) !== 32) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $payloadKeyring[$parts[0]] = $decodedKey;
+            }
+            $payloadCipher = new PrivatePayloadCipher(
+                $payloadKeyring,
+                Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', '')
+            );
+            $bookingRepository = new BookingRepository($pdo, $authorization);
             (new BookingHttpController(
                 $sessions,
+                new BookingIntakeService($pdo, $sessions, $bookingRepository, $payloadCipher),
+                $bookingRepository,
                 new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
                 new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
