@@ -36,7 +36,7 @@ final class PublicProfileQueryService
                AND r.moderation_status='APPROVED'
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :age_now)
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
