@@ -80,7 +80,7 @@ return [
             throw new RuntimeException('Assigned concierge clarification must move the request into NEEDS_INFORMATION.');
         }
 
-        $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $pdo): array {
+        $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $operations, $pdo): array {
             $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
             $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
             $operations->triage($bookingId, $conciergeId, 2);
