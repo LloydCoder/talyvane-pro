@@ -27,14 +27,14 @@
     control.addEventListener('click', action);
     return control;
   };
-  const field = (labelText, name, type = 'text', value = '') => {
+  const field = (labelText, name, type = 'text', value = '', required = true) => {
     const wrapper = element('label', 'field');
     wrapper.append(element('span', 'field-label', labelText));
     const input = element('input', 'field-input');
     input.name = name;
     input.type = type;
     input.value = value;
-    input.required = true;
+    input.required = required;
     wrapper.append(input);
     return { wrapper, input };
   };
@@ -80,8 +80,8 @@
     csrfToken = data.csrf_token;
     return csrfToken;
   };
-  const api = async (path, method = 'GET', values = null) => {
-    const headers = { 'Accept': 'application/json' };
+  const api = async (path, method = 'GET', values = null, extraHeaders = {}) => {
+    const headers = Object.assign({ 'Accept': 'application/json' }, extraHeaders);
     const options = { method, credentials: 'same-origin', cache: 'no-store', headers };
     if (method !== 'GET') {
       headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
@@ -97,6 +97,12 @@
       throw new Error(data.status ? String(data.status).replaceAll('_', ' ').toLowerCase() : 'The request could not be completed.');
     }
     return data;
+  };
+  const idempotencyKey = () => {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    const bytes = new Uint8Array(24);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
   };
   const utcValue = value => {
     if (!value) return '';
@@ -135,12 +141,49 @@
 
   async function loadClient() {
     setStatus('Loading your booking requests…');
-    const data = await api('/account/bookings');
+    clear(actionsHost);
     clear(itemsHost);
+    clear(detailHost);
+    detailHost.hidden = true;
+    const codes = await api('/account/booking-activity-codes');
+    const allowedActivityCodes = Array.isArray(codes.items) ? codes.items : [];
+
+    const serviceCode = field('Service code', 'service_code', 'text', 'CUSTOM_REQUEST');
+    const jurisdiction = field('Jurisdiction country code (ISO alpha-2)', 'jurisdiction_code', 'text', '');
+    const timezone = field('IANA timezone', 'timezone_name', 'text', 'Africa/Lagos');
+    const contactName = field('Contact name', 'contact_name');
+    const contactEmail = field('Contact email', 'contact_email', 'email');
+    const contactPhone = field('Contact phone (optional)', 'contact_phone', 'tel', '', false);
+    const itinerary = field('General itinerary or timing (optional)', 'itinerary', 'text', '', false);
+    const requirements = field('Special requirements (optional)', 'special_requirements', 'text', '', false);
+    actionsHost.append(form('Create a private enquiry draft', [
+      serviceCode, jurisdiction, timezone, contactName, contactEmail, contactPhone, itinerary, requirements
+    ], 'Save private draft', values => runAction(async () => {
+      const privatePayload = {};
+      for (const key of ['contact_name', 'contact_email', 'contact_phone', 'itinerary', 'special_requirements']) {
+        if (typeof values[key] === 'string' && values[key].trim() !== '') privatePayload[key] = values[key].trim();
+      }
+      await api('/account/bookings', 'POST', {
+        service_code: values.service_code.trim().toUpperCase(),
+        jurisdiction_code: values.jurisdiction_code.trim().toUpperCase(),
+        timezone_name: values.timezone_name.trim(),
+        private_payload: JSON.stringify(privatePayload)
+      }, { 'Idempotency-Key': idempotencyKey() });
+      await loadClient();
+    }, 'Private enquiry draft saved. It has not been submitted or confirmed.')));
+    actionsHost.append(element('p', 'record-meta', 'Do not include payment details or an exact meeting address in this initial enquiry. A saved draft is not a booking.'));
+
+    const data = await api('/account/bookings');
     for (const booking of data.items || []) {
       const card = recordCard(booking.service_code || 'Booking request', booking.status);
       const meta = element('p', 'record-meta', booking.jurisdiction_code + ' · ' + (booking.created_at || ''));
       card.append(meta);
+      if (booking.status === 'DRAFT') {
+        card.append(button('Submit enquiry', () => runAction(async () => {
+          await api('/account/bookings/' + encodeURIComponent(booking.id) + '/submit', 'POST', {});
+          await loadClient();
+        }, 'Enquiry submitted for concierge review.')));
+      }
       card.append(button('View private details', async () => {
         try {
           const detail = await api('/account/bookings/' + encodeURIComponent(booking.id));
@@ -169,16 +212,35 @@
             () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/policy-acknowledgement', 'POST', {}),
             'Policy acknowledgement recorded.'
           )));
-          actions.append(button('Cancel request', () => runAction(
-            () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/cancel', 'POST', { reason_code: 'CLIENT_CHANGED_MIND' }),
-            'Cancellation submitted.'
-          ), 'button-danger'));
+          if (['DRAFT', 'SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION', 'OFFERED', 'ACCEPTED', 'CONFIRMED'].includes(booking.status)) {
+            actions.append(button('Cancel request', () => runAction(async () => {
+              await api('/account/bookings/' + encodeURIComponent(booking.id) + '/cancel', 'POST', { reason_code: 'CLIENT_CHANGED_MIND' });
+              await loadClient();
+            }, 'Cancellation submitted.'), 'button-danger'));
+          }
           detailHost.append(actions);
-          const consentCode = field('Activity code from the current policy', 'activity_code');
-          detailHost.append(form('Grant activity-specific consent', [consentCode], 'Record consent', values => runAction(
-            () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/activity-consent', 'POST', values),
-            'Consent grant recorded. Booking alone does not imply activity consent.'
-          )));
+
+          if (booking.status === 'NEEDS_INFORMATION') {
+            const clarification = field('Additional information requested by the concierge', 'clarification_response');
+            detailHost.append(form('Respond to clarification request', [clarification], 'Send clarification', values => runAction(async () => {
+              await api('/account/bookings/' + encodeURIComponent(booking.id) + '/information', 'POST', {
+                private_payload: JSON.stringify({ clarification_response: values.clarification_response.trim() })
+              }, { 'Idempotency-Key': idempotencyKey() });
+              await loadClient();
+            }, 'Clarification submitted. The request has returned to concierge triage.')));
+          }
+
+          if (booking.status === 'CONFIRMED' && allowedActivityCodes.length > 0) {
+            const activity = selectField('Specific activity covered by this consent', 'activity_code',
+              allowedActivityCodes.map(code => [code, code.replaceAll('_', ' ').toLowerCase()]));
+            detailHost.append(form('Grant separate activity-specific consent', [activity], 'Record consent', values => runAction(
+              () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/activity-consent', 'POST', values),
+              'Consent grant recorded. It remains specific and withdrawable.'
+            )));
+          } else if (booking.status === 'CONFIRMED') {
+            detailHost.append(element('p', 'record-meta', 'No activity-specific consent categories are currently configured. Booking confirmation does not imply consent to any activity.'));
+          }
+
           const history = await api('/account/bookings/' + encodeURIComponent(booking.id) + '/activity-consents');
           detailHost.append(element('h3', 'form-title', 'Your consent history'));
           for (const consent of history.items || []) {
@@ -197,7 +259,7 @@
       }));
       itemsHost.append(card);
     }
-    setStatus((data.items || []).length ? 'Your private booking requests are shown below.' : 'No booking requests are available.');
+    setStatus((data.items || []).length ? 'Your private booking requests are shown below.' : 'No booking requests are available yet.');
   }
 
   async function loadCompanion() {
