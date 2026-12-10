@@ -72,6 +72,43 @@ return [
         if (!$hasSequenceGuard) {
             throw new RuntimeException('Booking event ledger must enforce unique sequence numbers per request.');
         }
+        $triggerRows = $pdo->query(
+            "SHOW TRIGGERS WHERE `Trigger` IN (
+                'booking_events_reject_update', 'booking_events_reject_delete',
+                'booking_activity_consent_reject_update', 'booking_activity_consent_reject_delete'
+            )"
+        )->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (count($triggerRows) !== 4) {
+            throw new RuntimeException('Booking and activity-consent audit ledgers must reject UPDATE and DELETE.');
+        }
+        $appendOnlyConsent = $pdo->prepare(
+            "INSERT INTO booking_activity_consent_events
+             (consent_id, booking_id, actor_user_id, activity_code, event_type, policy_version, occurred_at)
+             VALUES (:consent, :booking, :actor, 'COMPANIONSHIP', 'GRANTED', 'schema-test', UTC_TIMESTAMP())"
+        );
+        $appendOnlyConsent->execute([
+            'consent' => '00000000-0000-4000-8000-000000000111',
+            'booking' => $firstId,
+            'actor' => $clientId,
+        ]);
+        $consentUpdateRejected = false;
+        try {
+            $pdo->exec("UPDATE booking_activity_consent_events SET event_type = 'WITHDRAWN' WHERE consent_id = '00000000-0000-4000-8000-000000000111'");
+        } catch (PDOException) {
+            $consentUpdateRejected = true;
+        }
+        if (!$consentUpdateRejected) {
+            throw new RuntimeException('Activity consent events must not be mutable.');
+        }
+        $consentDeleteRejected = false;
+        try {
+            $pdo->exec("DELETE FROM booking_activity_consent_events WHERE consent_id = '00000000-0000-4000-8000-000000000111'");
+        } catch (PDOException) {
+            $consentDeleteRejected = true;
+        }
+        if (!$consentDeleteRejected) {
+            throw new RuntimeException('Activity consent events must not be deletable.');
+        }
 
         $consentColumns = $pdo->query('SHOW COLUMNS FROM booking_activity_consent_events')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['consent_id', 'booking_id', 'actor_user_id', 'activity_code', 'event_type', 'policy_version', 'occurred_at'] as $column) {
