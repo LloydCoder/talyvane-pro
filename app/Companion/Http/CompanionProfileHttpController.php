@@ -262,7 +262,7 @@ final class CompanionProfileHttpController
                 $this->currentUserId(),
                 'PROFILE_PUBLICATION',
                 ['PUBLIC_PROFILE'],
-                $this->postString('evidence_reference')
+                null
             );
             return $this->json(['status' => 'MEDIA_RIGHTS_GRANTED', 'grant_id' => $grantId], 201);
         } catch (RuntimeException) {
