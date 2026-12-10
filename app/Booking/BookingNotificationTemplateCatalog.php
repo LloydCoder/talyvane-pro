@@ -28,6 +28,10 @@ final class BookingNotificationTemplateCatalog
                 'subject' => 'A private enquiry offer has expired',
                 'body' => "A private enquiry offer has expired. Sign in through the official website if you need further assistance.",
             ],
+            'booking.safeguarding_review_required' => [
+                'subject' => 'A restricted safeguarding review requires attention',
+                'body' => "A restricted safeguarding case requires independent review. Sign in through the official safeguarding portal to review the case. Do not reply with personal or case details.",
+            ],
             default => throw new DomainException('Booking notification template is not approved.'),
         };
     }
