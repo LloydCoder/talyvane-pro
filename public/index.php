@@ -151,9 +151,14 @@ try {
                 }
                 $payloadKeyring[$parts[0]] = $decodedKey;
             }
+            $fingerprintKey = base64_decode(Config::string('BOOKING_PAYLOAD_FINGERPRINT_KEY', ''), true);
+            if (!is_string($fingerprintKey) || strlen($fingerprintKey) !== 32) {
+                throw new RuntimeException('Booking payload fingerprint key configuration is invalid.');
+            }
             $payloadCipher = new PrivatePayloadCipher(
                 $payloadKeyring,
-                Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', '')
+                Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''),
+                $fingerprintKey
             );
             $bookingRepository = new BookingRepository($pdo, $authorization);
             (new BookingHttpController(
