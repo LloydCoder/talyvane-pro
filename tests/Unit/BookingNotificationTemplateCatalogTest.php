@@ -22,4 +22,16 @@ return [
         }
         throw new RuntimeException('Unknown booking notification templates must be rejected.');
     },
+
+    'all approved booking notification templates contain only fixed generic content' => static function (): void {
+        $catalog = new BookingNotificationTemplateCatalog();
+        foreach (['booking.request_received', 'booking.status_updated', 'booking.offer_available', 'booking.offer_expired'] as $key) {
+            $message = $catalog->render($key);
+            if (!is_string($message['subject']) || !is_string($message['body'])
+                || str_contains(strtolower($message['body']), 'http://')
+                || str_contains(strtolower($message['body']), 'https://')) {
+                throw new RuntimeException('Notification template must not embed user-controlled URLs or payload fields.');
+            }
+        }
+    },
 ];
