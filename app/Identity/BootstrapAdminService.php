@@ -23,7 +23,7 @@ final class BootstrapAdminService
         if (
             strlen($email) > 254
             || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || strlen($password) < 16
+            || (preg_match_all('/./us', $password) ?: strlen($password)) < 16
             || strlen($password) > 1024
         ) {
             throw new RuntimeException('A valid email and a password of at least 16 bytes are required.');
