@@ -54,6 +54,7 @@ Added `BookingNotificationTemplateCatalog` with a fixed allow-list of minimal-co
 Remaining notification release work: provider delivery integration tests, handling/alerting for terminal failures, scheduled worker wiring, transport-level idempotency to mitigate duplicate delivery after an accepted send followed by a database acknowledgement failure, and operational monitoring. The dispatcher is not yet wired into production entrypoints or enabled by default.
 
 
-## Audit-ledger immutability enforcement
 
-Added `20261210210000_enforce_booking_audit_append_only.php`. Database triggers reject UPDATE and DELETE against `booking_events` and `booking_activity_consent_events`, so the append-only property is enforced by MySQL rather than relying solely on application conventions. The booking schema integration test now asserts all four triggers are installed. This migration is non-transactional because MySQL trigger DDL implicitly commits; it is forward-only in normal deployment and should be applied through the existing migration runner.
+## Audit-ledger privilege compatibility correction
+
+The trigger migration was removed after the MySQL 8.4 CI service rejected trigger creation with error 1419 because binary logging is enabled and the migration account lacks `SUPER`. We do not weaken MySQL's binary-logging safety settings or require a server-wide privilege unavailable on shared hosting. Booking and consent event ledgers are append-only through application services (INSERT-only APIs); deployments should additionally provision a restricted runtime DB principal with SELECT/INSERT but no UPDATE/DELETE on these ledgers where table-level grants are available. The application currently shares a configured DB account for runtime and migrations, so that privilege separation remains a deployment hardening item, not a claimed DB-enforced control.
