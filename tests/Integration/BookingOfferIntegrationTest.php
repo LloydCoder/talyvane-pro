@@ -105,6 +105,68 @@ return [
                      UTC_TIMESTAMP(), 'APPROVED', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
         );
         $profile->execute(['id' => $profileId, 'owner' => $companionId, 'slug' => 'offer-' . bin2hex(random_bytes(5))]);
+        $revisionId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $snapshotJson = json_encode(['display_name' => 'Test Companion', 'country_code' => 'NG'], JSON_THROW_ON_ERROR);
+        $pdo->prepare(
+            "INSERT INTO companion_profile_revisions
+             (id, profile_id, revision_number, snapshot_json, content_hash, submitted_by, submitted_at, moderation_status)
+             VALUES (:id, :profile, 1, :snapshot, :hash, :submitter, UTC_TIMESTAMP(), 'APPROVED')"
+        )->execute([
+            'id' => $revisionId,
+            'profile' => $profileId,
+            'snapshot' => $snapshotJson,
+            'hash' => hash('sha256', $snapshotJson),
+            'submitter' => $companionId,
+        ]);
+        $pdo->prepare('UPDATE companion_profiles SET current_revision_id = :revision WHERE id = :profile')
+            ->execute(['revision' => $revisionId, 'profile' => $profileId]);
+        $assetId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $assetHash = hash('sha256', 'booking-test-image');
+        $pdo->prepare(
+            "INSERT INTO media_assets
+             (id, uploader_user_id, storage_key, content_sha256, detected_mime, byte_size, width, height,
+              scan_status, moderation_status, retention_status, created_at, scanned_at)
+             VALUES (:id, :uploader, :storage, :hash, 'image/jpeg', 2048, 1200, 1600,
+                     'CLEAN', 'APPROVED', 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        )->execute([
+            'id' => $assetId,
+            'uploader' => $companionId,
+            'storage' => 'integration/' . bin2hex(random_bytes(12)) . '.jpg',
+            'hash' => $assetHash,
+        ]);
+        $rightsGrantId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO media_rights_grants
+             (id, asset_id, subject_user_id, granted_by, purpose, channels_json, granted_at)
+             VALUES (:id, :asset, :subject, :grantor, 'PROFILE_PUBLICATION', JSON_ARRAY('PUBLIC_PROFILE'), UTC_TIMESTAMP())"
+        )->execute([
+            'id' => $rightsGrantId,
+            'asset' => $assetId,
+            'subject' => $companionId,
+            'grantor' => $companionId,
+        ]);
+        $pdo->prepare(
+            "INSERT INTO media_renditions
+             (id, asset_id, rendition_key, rendition_type, detected_mime, content_sha256,
+              byte_size, width, height, created_at)
+             VALUES (:id, :asset, :key, 'PUBLIC', 'image/jpeg', :hash, 2048, 1200, 1600, UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'asset' => $assetId,
+            'key' => 'integration/rendition-' . bin2hex(random_bytes(12)) . '.jpg',
+            'hash' => $assetHash,
+        ]);
+        $pdo->prepare(
+            "INSERT INTO companion_profile_media
+             (id, profile_id, revision_id, asset_id, rights_grant_id, alt_text, approved_at, created_at)
+             VALUES (:id, :profile, :revision, :asset, :rights, 'Test profile image', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'profile' => $profileId,
+            'revision' => $revisionId,
+            'asset' => $assetId,
+            'rights' => $rightsGrantId,
+        ]);
 
         $queueBookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', 'QUEUE_' . bin2hex(random_bytes(4)));
         $repository->transition($queueBookingId, $clientId, 'CLIENT', 'SUBMITTED');
