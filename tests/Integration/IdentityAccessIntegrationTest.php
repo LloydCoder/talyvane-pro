@@ -564,6 +564,8 @@ return [
             $bookingPermissionMigration->down($pdo);
             $activityConsentMigration = require $migrationDirectory . '20261210190000_create_booking_activity_consent_events.php';
             $activityConsentMigration->down($pdo);
+            $privacyHoldMigration = require $migrationDirectory . '20261210310000_create_booking_privacy_hold_events.php';
+            $privacyHoldMigration->down($pdo);
             $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
             $bookingMigration->down($pdo);
             $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
@@ -596,6 +598,7 @@ return [
                 '20261210230000_create_booking_offers',
                 '20261210200000_add_booking_outbox_claim_leases',
                 '20261210220000_add_booking_manage_permission',
+                '20261210310000_create_booking_privacy_hold_events',
                 '20261210190000_create_booking_activity_consent_events',
                 '20261210160000_create_private_booking_domain',
                 '20261210140000_verification_operations',
