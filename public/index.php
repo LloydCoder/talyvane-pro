@@ -12,6 +12,7 @@ use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
 use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingConfirmationService;
@@ -168,6 +169,7 @@ try {
                 new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
                 new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
+                new BookingOfferService($pdo, $authorization),
                 $applicationUrl
             ))->register($router);
         }
