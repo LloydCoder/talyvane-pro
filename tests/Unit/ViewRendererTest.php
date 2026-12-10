@@ -25,6 +25,10 @@ return [
                 throw new RuntimeException('Homepage missing required markup: ' . $needle);
             }
         }
+
+        if (preg_match('/(?:\\$|€|£)\\s?\\d/', $html) === 1 || stripos($html, 'payment link') !== false) {
+            throw new RuntimeException('Homepage must not expose public pricing or payment instructions.');
+        }
     },
     'renders all nine approved service categories without public commercial terms' => static function (): void {
         $html = html_entity_decode((new ViewRenderer())->render('services'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
