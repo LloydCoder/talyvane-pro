@@ -38,6 +38,7 @@ return [
         $profileMigration->up($pdo);
 
         $userIds = [];
+        $stage = 'migration setup';
         try {
             $insertUser = $pdo->prepare(
                 "INSERT INTO users
@@ -73,6 +74,7 @@ return [
             $ownerSession = $sessions->create($userIds[0]);
             $otherSession = $sessions->create($userIds[1]);
             $profiles = new CompanionProfileService($pdo, $sessions, $authorization);
+            $stage = 'reject unsafe profile content';
             try {
                 $profiles->createDraft($ownerSession->sessionToken, [
                     'display_name' => 'Test Companion',
@@ -87,6 +89,7 @@ return [
                     throw $exception;
                 }
             }
+            $stage = 'create owner draft';
             $profileId = $profiles->createDraft($ownerSession->sessionToken, [
                 'display_name' => 'Test Companion',
                 'headline' => 'A private profile draft',
@@ -95,6 +98,7 @@ return [
                 'country_code' => 'NG',
             ]);
 
+            $stage = 'enforce cross-account isolation';
             if ($profiles->ownedProfile($otherSession->sessionToken, $profileId) !== null) {
                 throw new RuntimeException('A different companion account must not read another profile.');
             }
@@ -111,6 +115,7 @@ return [
                 throw new RuntimeException('A different companion account must not submit another profile.');
             }
 
+            $stage = 'save owner draft';
             if (!$profiles->saveDraft($ownerSession->sessionToken, $profileId, [
                 'display_name' => 'Test Companion Updated',
                 'headline' => 'Updated profile headline',
@@ -121,6 +126,7 @@ return [
                 throw new RuntimeException('The owner should be able to update their own draft.');
             }
 
+            $stage = 'submit immutable revision';
             $revisionId = $profiles->submit($ownerSession->sessionToken, $profileId);
             if (!is_string($revisionId)) {
                 throw new RuntimeException('The owner should be able to submit their own profile.');
@@ -151,10 +157,12 @@ return [
                 throw new RuntimeException('Every submitted revision must create a moderation case.');
             }
 
+            $stage = 'publication consent';
             $consent = new ProfileConsentService($pdo, $sessions, $authorization);
             if ($consent->grant($ownerSession->sessionToken, $profileId, 'unknown-consent-version')) {
                 throw new RuntimeException('Unknown publication-consent document versions must be rejected.');
             }
+            $stage = 'regrant consent and revoke media rights';
             if (!$consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
                 throw new RuntimeException('The current publication-consent version should be recorded.');
             }
@@ -163,6 +171,7 @@ return [
                 throw new RuntimeException('Publication consent must be revocable once and repeated revocation must be rejected.');
             }
 
+            $stage = 'create media asset fixture';
             $assetId = '00000000-0000-4000-9000-000000000001';
             $asset = $pdo->prepare(
                 "INSERT INTO media_assets
@@ -176,6 +185,7 @@ return [
                 'key' => 'test-assets/' . $assetId . '.jpg',
                 'hash' => str_repeat('a', 64),
             ]);
+            $stage = 'grant media rights';
             $rights = new MediaRightsService($pdo, $sessions, $authorization);
             $grantId = $rights->grant(
                 $ownerSession->sessionToken,
@@ -184,6 +194,7 @@ return [
                 'PROFILE_PUBLICATION',
                 ['PUBLIC_PROFILE']
             );
+            $stage = 'attach licensed media';
             $media = new ProfileMediaService($pdo, $sessions, $authorization);
             $associationId = $media->attach(
                 $ownerSession->sessionToken,
@@ -229,6 +240,8 @@ return [
             if ((int) $unpublish->fetchColumn() !== 1) {
                 throw new RuntimeException('Media-rights revocation must append a publication unpublish event.');
             }
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Profile integration stage [' . $stage . ']: ' . $exception->getMessage(), 0, $exception);
         } finally {
             $profileMigration->down($pdo);
             $identityMigration->down($pdo);
