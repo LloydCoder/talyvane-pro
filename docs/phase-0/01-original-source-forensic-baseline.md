@@ -104,6 +104,6 @@ The audit must now distinguish: (a) the underlying foundation template, reported
 - [ ] Verify staging deployment with authorised access.
 - [ ] Produce a file-level reuse/exclusion decision.
 
-## 8. Initial conclusion
+## 9. Initial conclusion
 
-The original repository is a mature and actively modified platform, not merely a starter template. It contains useful **functional reference evidence**, but no source-code, asset, data, brand or commercial reuse permission has been established. Talyvane Pro remains an independent implementation. Until the IP chain is documented, source files and inherited assets are excluded from reuse.
+The original repository is a mature and actively modified platform, not merely a starter template. The project owner asserts ownership of the customised deliverables and wants them considered for reuse. Talyvane Pro can therefore evaluate those deliverables through a file-level provenance audit rather than treating all custom work as excluded. The foundation template, third-party material, original brand/trade dress, likeness rights and personal-data permissions remain separate clearance questions. No blanket source redistribution or white-label right is inferred from the owner declaration alone.
