@@ -138,7 +138,7 @@ final class ProfilePublicationService
         $query = $this->pdo->prepare(
             'SELECT status, expires_at FROM verification_cases
              WHERE user_id=:user AND verification_type=:type
-             ORDER BY created_at DESC LIMIT 1'
+             ORDER BY created_at DESC, id DESC LIMIT 1'
         );
         $query->execute(['user' => $userId, 'type' => $type]);
         $row = $query->fetch();
