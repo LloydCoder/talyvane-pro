@@ -5,9 +5,9 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 ## Project status
 
 - Phase 0 — engineering discovery and requirements baseline closed.
-- Phase 1 — engineering foundation merged to `main` in PR #2; PHP 8.5/8.6 CI, MySQL integration and security analysis passed.
-- Phase 2 — Maison Privé design system and responsive public-site foundation implemented on PR #3; final refinements and CI verification in progress.
-- Phase 3 — identity, authentication, authorization and verification architecture follows Phase 2.
+- Phase 1 — engineering foundation merged to `main` in PR #2.
+- Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3; 34 tests passed on PHP 8.5 and 8.6, MySQL 8.4 integration and security scans passed.
+- Phase 3 — identity, authentication, authorization and verification foundation in progress on `phase-3/identity-access-foundation`.
 
 This is an independent implementation. No historical V-Prive source or assets have been imported.
 
@@ -39,6 +39,17 @@ This is an independent implementation. No historical V-Prive source or assets ha
 - [Benchmark research log](docs/PHASE-2-RESEARCH-LOG.md)
 - [Accessibility and performance baseline](docs/PHASE-2-ACCESSIBILITY-PERFORMANCE.md)
 - [Implementation log](docs/PHASE-2-IMPLEMENTATION-LOG.md)
+
+## Phase 3 documentation
+
+- [Identity and access architecture](docs/PHASE-3-IDENTITY-ACCESS-ARCHITECTURE.md)
+- [Threat model](docs/PHASE-3-THREAT-MODEL.md)
+- [Role and permission matrix](docs/PHASE-3-RBAC-MATRIX.md)
+- [Verification state machines](docs/PHASE-3-VERIFICATION-STATE-MACHINES.md)
+- [Research log](docs/PHASE-3-RESEARCH-LOG.md)
+- [Implementation plan](docs/PHASE-3-IMPLEMENTATION-PLAN.md)
+- [Architecture decisions](docs/PHASE-3-DECISIONS.md)
+- [Implementation log](docs/PHASE-3-IMPLEMENTATION-LOG.md)
 
 ## Ownership and third-party materials
 
