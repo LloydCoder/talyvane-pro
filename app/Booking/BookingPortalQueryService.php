@@ -106,8 +106,8 @@ final class BookingPortalQueryService
         $query->execute(['id' => $bookingId]);
         $booking = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($booking)
-            || (is_string($booking['assigned_concierge_user_id'])
-                && !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id']))
+            || !is_string($booking['assigned_concierge_user_id'])
+            || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])
             || !$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
