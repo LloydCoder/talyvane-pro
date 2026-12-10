@@ -523,10 +523,16 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
-            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
-            $verificationOperationsMigration->down($pdo);
+            $auditTriggerMigration = require $migrationDirectory . '20261210210000_enforce_booking_audit_append_only.php';
+            $auditTriggerMigration->down($pdo);
+            $outboxLeaseMigration = require $migrationDirectory . '20261210200000_add_booking_outbox_claim_leases.php';
+            $outboxLeaseMigration->down($pdo);
+            $activityConsentMigration = require $migrationDirectory . '20261210190000_create_booking_activity_consent_events.php';
+            $activityConsentMigration->down($pdo);
             $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
             $bookingMigration->down($pdo);
+            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
+            $verificationOperationsMigration->down($pdo);
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
             $profileMigration->down($pdo);
 
@@ -548,6 +554,9 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210210000_enforce_booking_audit_append_only',
+                '20261210200000_add_booking_outbox_claim_leases',
+                '20261210190000_create_booking_activity_consent_events',
                 '20261210160000_create_private_booking_domain',
                 '20261210140000_verification_operations',
                 '20261210130000_create_companion_profile_domain',
