@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 1 code is complete and verified on branch phase-1/engineering-foundation at commit ff5ae858c59770719a85007e4e6174fd926058f8. PR #2 is ready to merge. This is not a cPanel production certification or legal/IP clearance.
+Phase 1 code is complete and verified on branch phase-1/engineering-foundation at commit a5ac2cf14b308b61db4a48d4a89326473a4969a6. PR #2 is ready to merge. This is not a cPanel production certification or legal/IP clearance.
 
 ## Implemented
 
@@ -21,10 +21,10 @@ Phase 1 code is complete and verified on branch phase-1/engineering-foundation a
 
 ## Verification evidence
 
-- PHP CI run #48508706857: PHP 8.5 and PHP 8.6 passed; 22 tests passed, 0 failed on each lane. The MySQL 8.4 migration integration test verified one-time application, repeat-run idempotency, ledger status and rejection of a changed applied-migration checksum.
+- PHP CI run #48509530037: PHP 8.5 and PHP 8.6 passed; 26 tests passed, 0 failed on each lane. The MySQL 8.4 migration integration test verified one-time application, repeat-run idempotency, ledger status and rejection of a changed applied-migration checksum.
 - The same CI run passed all 11 preflight checks, including PHP/extensions, environment/debug mode, application key, HTTPS URL, database configuration and private writable storage.
 - Database connectivity check returned healthy.
-- Security Analysis run #48508706834: Semgrep PHP analysis passed and Gitleaks full-history scan passed.
+- Security Analysis run #48509530132: Semgrep PHP analysis passed and Gitleaks full-history scan passed.
 - PHP lint passed, including the CLI entrypoint.
 
 ## Deliberate exclusions
