@@ -120,6 +120,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/request-information)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/availability-holds)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/complete)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/safety/bookings/00000000-0000-4000-8000-000000000000/review)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/profiles/00000000-0000-4000-8000-000000000000/availability-windows)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companion/profiles/00000000-0000-4000-8000-000000000000/availability-windows)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/availability-windows/00000000-0000-4000-8000-000000000000/close)" = "404"
