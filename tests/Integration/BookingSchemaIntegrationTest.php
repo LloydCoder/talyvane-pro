@@ -92,7 +92,7 @@ return [
             }
         }
         $privacyHoldColumns = $pdo->query('SHOW COLUMNS FROM booking_privacy_hold_events')->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['id', 'booking_id', 'actor_user_id', 'event_type', 'reason_code', 'occurred_at'] as $column) {
+        foreach (['id', 'booking_id', 'sequence_number', 'actor_user_id', 'event_type', 'reason_code', 'occurred_at'] as $column) {
             if (!in_array($column, $privacyHoldColumns, true)) {
                 throw new RuntimeException('Privacy hold audit schema is missing column: ' . $column);
             }
