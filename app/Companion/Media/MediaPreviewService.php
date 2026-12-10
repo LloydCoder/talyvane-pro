@@ -34,13 +34,17 @@ final class MediaPreviewService
             "SELECT a.storage_key, a.byte_size, a.detected_mime, c.id AS case_id
              FROM media_assets a
              INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
+             INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id AND g.subject_user_id=a.uploader_user_id
              INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
              INNER JOIN profile_moderation_cases c ON c.revision_id=pm.revision_id
              WHERE a.id=:asset AND a.retention_status='ACTIVE'
                AND c.status IN ('OPEN', 'IN_REVIEW')
+               AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+               AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
+               AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY c.opened_at DESC LIMIT 1"
         );
-        $query->execute(['asset' => $assetId]);
+        $query->execute(['asset' => $assetId, 'rights_now' => gmdate('Y-m-d H:i:s', $now)]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg'
             || !$this->authorization->allows(
