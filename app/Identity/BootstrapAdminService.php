@@ -8,6 +8,7 @@ use PDO;
 use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\Security\PasswordPolicy;
 
 final class BootstrapAdminService
 {
@@ -23,11 +24,12 @@ final class BootstrapAdminService
         if (
             strlen($email) > 254
             || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-            || (preg_match_all('/./us', $password) ?: strlen($password)) < 16
-            || strlen($password) > 1024
+            || $password === ''
         ) {
             throw new RuntimeException('A valid email and a password of at least 16 bytes are required.');
         }
+
+        PasswordPolicy::assertValid($password, 16);
 
         $this->pdo->beginTransaction();
         try {
