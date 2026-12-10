@@ -33,7 +33,7 @@ final class BookingPrivacyRetentionService
                    AND privacy_hold_at IS NULL
                    AND status IN ('COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')
                    AND COALESCE(requested_end_at, created_at) <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {$this->retentionDays} DAY)
-                 ORDER BY created_at, id LIMIT {$limit}"
+                 ORDER BY created_at, id LIMIT {$limit} FOR UPDATE SKIP LOCKED"
             );
             $ids = $query->fetchAll(PDO::FETCH_COLUMN);
             $count = 0;
