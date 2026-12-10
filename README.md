@@ -4,7 +4,12 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 ## Project status
 
-Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation code-complete and CI/security verified; PR #2 is ready to merge. Phase 2 — Maison Privé design system and responsive public-site foundation in progress on PR #3. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
+- Phase 0 — engineering discovery and requirements baseline closed.
+- Phase 1 — engineering foundation merged to `main` in PR #2; PHP 8.5/8.6 CI, MySQL integration and security analysis passed.
+- Phase 2 — Maison Privé design system and responsive public-site foundation implemented on PR #3; final refinements and CI verification in progress.
+- Phase 3 — identity, authentication, authorization and verification architecture follows Phase 2.
+
+This is an independent implementation. No historical V-Prive source or assets have been imported.
 
 ## Phase 0 documentation
 
@@ -19,13 +24,6 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 - [Phase 0 forensic research log](docs/PHASE-0-RESEARCH-LOG.md)
 - [Contributor and asset rights checklist](docs/CONTRIBUTOR-AND-ASSET-RIGHTS-CHECKLIST.md)
 
-## Phase 2 documentation
-
-- [Design system and public experience](docs/PHASE-2-DESIGN-SYSTEM.md)
-- [Benchmark research log](docs/PHASE-2-RESEARCH-LOG.md)
-- [Accessibility and performance baseline](docs/PHASE-2-ACCESSIBILITY-PERFORMANCE.md)
-- [Implementation log](docs/PHASE-2-IMPLEMENTATION-LOG.md)
-
 ## Phase 1 documentation
 
 - [Architecture decisions](docs/PHASE-1-ARCHITECTURE-DECISIONS.md)
@@ -34,6 +32,13 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 - [Exit checklist](docs/PHASE-1-EXIT-CHECKLIST.md)
 - [Security operations](docs/PHASE-1-SECURITY-OPERATIONS.md)
 - [Implementation plan](docs/PHASE-1-IMPLEMENTATION-PLAN.md)
+
+## Phase 2 documentation
+
+- [Design system and public experience](docs/PHASE-2-DESIGN-SYSTEM.md)
+- [Benchmark research log](docs/PHASE-2-RESEARCH-LOG.md)
+- [Accessibility and performance baseline](docs/PHASE-2-ACCESSIBILITY-PERFORMANCE.md)
+- [Implementation log](docs/PHASE-2-IMPLEMENTATION-LOG.md)
 
 ## Ownership and third-party materials
 
@@ -47,7 +52,7 @@ PHP-first modular monolith; MySQL/MariaDB; Apache/cPanel shared-hosting compatib
 
 ## Development checks
 
-Run make verify to lint PHP files and execute unit and integration tests. Use make preflight and the database CLI commands described in the operations guide. The foundation has no runtime Composer dependencies.
+Run `make verify` to lint PHP files and execute unit and integration tests. Use `make preflight` and the database CLI commands described in the operations guide. The production runtime has no Composer dependencies.
 
 ## Important release gates
 
