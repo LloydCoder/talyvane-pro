@@ -86,6 +86,16 @@ final class AvailabilityReservationService
 
 
 
+            $existingHold = $this->pdo->prepare(
+                "SELECT id FROM booking_availability_holds
+                 WHERE booking_id = :booking AND status = 'HELD' AND expires_at > UTC_TIMESTAMP()
+                 LIMIT 1 FOR UPDATE"
+            );
+            $existingHold->execute(['booking' => $bookingId]);
+            if ($existingHold->fetchColumn() !== false) {
+                throw new DomainException('A booking may have only one active availability hold.');
+            }
+
             $overlap = $this->pdo->prepare(
                 "SELECT h.id
                  FROM booking_availability_holds h
