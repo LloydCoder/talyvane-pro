@@ -66,6 +66,34 @@ final class PublicProfileQueryService
             'published_at' => $row['published_at'],
         ]);
 
+        $mediaGate = $this->pdo->prepare(
+            "SELECT COUNT(*) AS total,
+                    SUM(CASE WHEN a.scan_status='CLEAN' AND a.moderation_status='APPROVED'
+                        AND a.retention_status='ACTIVE' AND pm.approved_at IS NOT NULL
+                        AND a.uploader_user_id=p.owner_user_id
+                        AND g.subject_user_id=p.owner_user_id AND g.purpose='PROFILE_PUBLICATION'
+                        AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :rights_expiry)
+                        AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
+                        AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id
+                            AND rd.revoked_at IS NULL AND rd.rendition_type='PUBLIC')
+                        THEN 1 ELSE 0 END) AS eligible
+             FROM companion_profile_media pm
+             INNER JOIN companion_profiles p ON p.id=pm.profile_id
+             INNER JOIN media_assets a ON a.id=pm.asset_id
+             INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
+             WHERE pm.profile_id=(SELECT id FROM companion_profiles WHERE slug=:profile_slug)
+               AND pm.revision_id=(SELECT current_revision_id FROM companion_profiles WHERE slug=:revision_slug)"
+        );
+        $mediaGate->execute([
+            'rights_expiry' => $timestamp,
+            'profile_slug' => $slug,
+            'revision_slug' => $slug,
+        ]);
+        $gate = $mediaGate->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($gate) || (int) $gate['total'] < 1 || (int) $gate['total'] !== (int) $gate['eligible']) {
+            return null;
+        }
+
         $media = $this->pdo->prepare(
             "SELECT pm.alt_text, rd.id AS rendition_id
              FROM companion_profile_media pm
