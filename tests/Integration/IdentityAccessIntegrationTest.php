@@ -196,35 +196,38 @@ return [
             }
 
             $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
-            $body = '{"event":"age.check.completed","result":"passed"}';
             $eventId = 'evt_' . bin2hex(random_bytes(8));
             $timestamp = time();
             $secret = 'provider-webhook-test-secret';
+            $body = json_encode([
+                'case_id' => $providerCase,
+                'provider' => 'test-provider',
+                'event_id' => $eventId,
+                'status' => 'PASSED',
+                'assurance_level' => 'AGE_18_PLUS',
+                'expires_at' => $expires,
+            ], JSON_THROW_ON_ERROR);
             $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
-            if (!HmacWebhookVerifier::verify($body, 't=' . $timestamp . ',v1=' . $signature, $secret, $timestamp)) {
+            $signatureHeader = 't=' . $timestamp . ',v1=' . $signature;
+            if (!HmacWebhookVerifier::verify($body, $signatureHeader, $secret, $timestamp)) {
                 throw new RuntimeException('Provider webhook signature should verify.');
             }
-            $payloadHash = hash('sha256', $body);
-            if (!$verification->applyVerifiedProviderResult(
+            if (!$verification->applyProviderWebhook(
                 $providerCase,
                 'test-provider',
-                $eventId,
-                'PASSED',
-                'AGE_18_PLUS',
-                $expires,
-                $payloadHash,
+                $body,
+                $signatureHeader,
+                $secret,
                 $timestamp
             )) {
                 throw new RuntimeException('A verified, unexpired provider result was not applied.');
             }
-            if ($verification->applyVerifiedProviderResult(
+            if ($verification->applyProviderWebhook(
                 $providerCase,
                 'test-provider',
-                $eventId,
-                'PASSED',
-                'AGE_18_PLUS',
-                $expires,
-                $payloadHash,
+                $body,
+                $signatureHeader,
+                $secret,
                 $timestamp
             )) {
                 throw new RuntimeException('Provider webhook replay must be rejected.');
