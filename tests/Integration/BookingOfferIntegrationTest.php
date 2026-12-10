@@ -685,6 +685,11 @@ return [
         if ((int) $privateReadAudit->fetchColumn() !== 2) {
             throw new RuntimeException('Every decrypted private booking detail read must be audited.');
         }
+        $conciergeDetailWithHold = $portals->conciergeDetail($conciergeId, 2, $acceptedBookingId);
+        if (!is_array($conciergeDetailWithHold['availability_hold'])
+            || !hash_equals($holdId, (string) $conciergeDetailWithHold['availability_hold']['id'])) {
+            throw new RuntimeException('Assigned concierge detail must expose only the active hold metadata needed for safe release.');
+        }
 
         $consentId = $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
         $wrongConsentActorRejected = false;
