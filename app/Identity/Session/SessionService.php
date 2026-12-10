@@ -146,23 +146,91 @@ final class SessionService
 
     public function verifyCsrf(string $sessionToken, string $submittedToken): bool
     {
-        if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $sessionToken) !== 1) {
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $sessionToken) !== 1
+            || preg_match('/\\A[a-f0-9]{64}\\z/D', $submittedToken) !== 1) {
             return false;
         }
-
         $statement = $this->pdo->prepare(
-            "SELECT s.csrf_hash FROM auth_sessions s
+            "SELECT s.id, s.csrf_hash FROM auth_sessions s
              INNER JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = :token_hash AND s.revoked_at IS NULL
                AND s.expires_at > UTC_TIMESTAMP() AND u.status = 'ACTIVE'
                AND u.email_verified_at IS NOT NULL"
         );
         $statement->execute(['token_hash' => hash('sha256', $sessionToken)]);
-        $stored = $statement->fetchColumn();
+        $session = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($session)) {
+            return false;
+        }
+        $submittedHash = hash('sha256', $submittedToken);
+        if (is_string($session['csrf_hash']) && hash_equals($session['csrf_hash'], $submittedHash)) {
+            return true;
+        }
+        $additional = $this->pdo->prepare(
+            'SELECT 1 FROM auth_session_csrf_tokens
+             WHERE session_id = :session AND token_hash = :hash AND expires_at > UTC_TIMESTAMP()
+             LIMIT 1'
+        );
+        $additional->execute(['session' => $session['id'], 'hash' => $submittedHash]);
+        return $additional->fetchColumn() !== false;
+    }
 
-        return is_string($stored)
-            && preg_match('/\A[a-f0-9]{64}\z/D', $submittedToken) === 1
-            && hash_equals($stored, hash('sha256', $submittedToken));
+    public function issueCsrfToken(string $sessionToken, ?int $now = null): ?string
+    {
+        $identity = $this->authenticate($sessionToken, $now);
+        if ($identity === null) {
+            return null;
+        }
+        $now ??= time();
+        $this->pdo->beginTransaction();
+        try {
+            $sessionQuery = $this->pdo->prepare(
+                'SELECT id FROM auth_sessions
+                 WHERE token_hash = :token_hash AND revoked_at IS NULL AND expires_at > :now
+                 LIMIT 1 FOR UPDATE'
+            );
+            $sessionQuery->execute([
+                'token_hash' => hash('sha256', $sessionToken),
+                'now' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            $sessionId = $sessionQuery->fetchColumn();
+            if (!is_string($sessionId)) {
+                $this->pdo->rollBack();
+                return null;
+            }
+            $this->pdo->prepare(
+                'DELETE FROM auth_session_csrf_tokens
+                 WHERE session_id = :session AND expires_at <= UTC_TIMESTAMP()'
+            )->execute(['session' => $sessionId]);
+            $token = CsrfToken::generate();
+            $createdAt = gmdate('Y-m-d H:i:s', $now);
+            $insert = $this->pdo->prepare(
+                'INSERT INTO auth_session_csrf_tokens (session_id, token_hash, expires_at, created_at)
+                 VALUES (:session, :hash, DATE_ADD(:created, INTERVAL 30 MINUTE), :created_at)'
+            );
+            $insert->execute([
+                'session' => $sessionId,
+                'hash' => hash('sha256', $token),
+                'created' => $createdAt,
+                'created_at' => $createdAt,
+            ]);
+            $this->pdo->prepare(
+                'DELETE FROM auth_session_csrf_tokens
+                 WHERE session_id = :session_a AND id NOT IN (
+                     SELECT id FROM (
+                         SELECT id FROM auth_session_csrf_tokens
+                         WHERE session_id = :session_b ORDER BY id DESC LIMIT 10
+                     ) AS retained_tokens
+                 )'
+            )->execute(['session_a' => $sessionId, 'session_b' => $sessionId]);
+            $this->pdo->commit();
+            return $token;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function revoke(string $token, ?int $now = null): void
