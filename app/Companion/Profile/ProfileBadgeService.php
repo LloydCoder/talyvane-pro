@@ -41,7 +41,18 @@ final class ProfileBadgeService
             return false;
         }
 
-        $insert = $this->pdo->prepare(
+        $this->pdo->beginTransaction();
+        try {
+            $revokePrevious = $this->pdo->prepare(
+                'UPDATE companion_profile_badges pb INNER JOIN profile_badges b ON b.id=pb.badge_id
+                 SET pb.revoked_at=:revoked WHERE pb.profile_id=:profile AND b.badge_key=:badge AND pb.revoked_at IS NULL'
+            );
+            $revokePrevious->execute([
+                'revoked' => gmdate('Y-m-d H:i:s', $now),
+                'profile' => $profileId,
+                'badge' => $badgeKey,
+            ]);
+            $insert = $this->pdo->prepare(
             'INSERT INTO companion_profile_badges (profile_id, badge_id, assigned_by, assigned_at, expires_at, reason_code)
              SELECT :profile, b.id, :actor, :assigned, :expires, :reason
              FROM profile_badges b
@@ -58,7 +69,15 @@ final class ProfileBadgeService
             'badge' => $badgeKey,
         ]);
 
-        return $insert->rowCount() === 1;
+            $inserted = $insert->rowCount() === 1;
+            $this->pdo->commit();
+            return $inserted;
+        } catch (\\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function revoke(string $adminSessionToken, string $profileId, string $badgeKey, ?int $now = null): bool
