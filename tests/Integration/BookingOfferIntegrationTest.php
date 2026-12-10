@@ -295,6 +295,45 @@ return [
         if ($consentHistory->fetchColumn() !== 'WITHDRAWN') {
             throw new RuntimeException('Activity consent withdrawal must be recorded as a separate event.');
         }
+        $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        )->execute(['user' => $clientId]);
+        $staleConsentRejected = false;
+        try {
+            $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
+        } catch (DomainException) {
+            $staleConsentRejected = true;
+        }
+        if (!$staleConsentRejected) {
+            throw new RuntimeException('Activity consent must revalidate current age assurance.');
+        }
+        $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        )->execute(['user' => $clientId]);
+        $pdo->prepare(
+            "UPDATE booking_safeguarding_reviews SET superseded_at = UTC_TIMESTAMP()
+             WHERE booking_id = :booking AND superseded_at IS NULL"
+        )->execute(['booking' => $acceptedBookingId]);
+        $pdo->prepare(
+            "INSERT INTO booking_safeguarding_reviews
+             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
+             VALUES (:id, :booking, :reviewer, 'BLOCKED', 'TEST_BLOCK', UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'booking' => $acceptedBookingId,
+            'reviewer' => $conciergeId,
+        ]);
+        $blockedConsentRejected = false;
+        try {
+            $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
+        } catch (DomainException) {
+            $blockedConsentRejected = true;
+        }
+        if (!$blockedConsentRejected) {
+            throw new RuntimeException('Activity consent must be blocked by a non-cleared safeguarding decision.');
+        }
 
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
         $expire = $pdo->prepare('UPDATE booking_offers SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id');
