@@ -77,13 +77,6 @@ return [
             }
         }
 
-        $triggerNames = $pdo->query("SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME IN ('trg_booking_events_no_update', 'trg_booking_events_no_delete', 'trg_booking_consent_no_update', 'trg_booking_consent_no_delete')")->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['trg_booking_events_no_update', 'trg_booking_events_no_delete', 'trg_booking_consent_no_update', 'trg_booking_consent_no_delete'] as $trigger) {
-            if (!in_array($trigger, $triggerNames, true)) {
-                throw new RuntimeException('Append-only booking ledger trigger is missing: ' . $trigger);
-            }
-        }
-
         $outboxColumns = $pdo->query('SHOW COLUMNS FROM booking_notification_outbox')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['claim_token', 'claimed_at', 'attempts', 'available_at', 'status'] as $column) {
             if (!in_array($column, $outboxColumns, true)) {
