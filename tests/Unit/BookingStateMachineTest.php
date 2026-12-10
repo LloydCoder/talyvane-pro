@@ -48,7 +48,14 @@ return [
             'jurisdiction_approved', 'profile_eligible',
             'companion_acceptance_recorded', 'client_acknowledgement_recorded',
             'availability_reserved', 'safeguarding_clear', 'policy_acknowledged',
-        ];
+        
+    'booking lifecycle never introduces a payment state' => static function (): void {
+        $machine = new BookingStateMachine();
+        if (in_array('PAID', $machine->states(), true)) {
+            throw new RuntimeException('Phase 6 must not introduce payment states.');
+        }
+    },
+];
         $complete = array_fill_keys($gates, true);
         if (!$machine->canTransition('ACCEPTED', 'CONFIRMED', 'CONCIERGE', $complete)) {
             throw new RuntimeException('All confirmation gates should permit confirmation.');
