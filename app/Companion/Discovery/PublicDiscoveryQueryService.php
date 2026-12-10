@@ -130,7 +130,7 @@ final class PublicDiscoveryQueryService
         [$where, $parameters] = $this->eligibilityWhere($filters, $now);
         $limit = max(1, min(5000, $limit));
         $query = $this->pdo->prepare(
-            "SELECT p.slug FROM companion_profiles p
+            "SELECT p.slug, r.snapshot_json, r.content_hash FROM companion_profiles p
              INNER JOIN users u ON u.id=p.owner_user_id
              INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id
              WHERE {$where}
@@ -197,10 +197,8 @@ final class PublicDiscoveryQueryService
 
         if ($filters->query !== '') {
             $search = '%' . addcslashes($filters->query, '\\%_') . '%';
-            $conditions[] = '(p.display_name LIKE :search_name OR p.headline LIKE :search_headline OR p.biography LIKE :search_biography)';
-            $parameters['search_name'] = $search;
-            $parameters['search_headline'] = $search;
-            $parameters['search_biography'] = $search;
+            $conditions[] = '(r.snapshot_json LIKE :search_snapshot)';
+            $parameters['search_snapshot'] = $search;
         }
         if ($filters->category !== null) {
             $conditions[] = "EXISTS (SELECT 1 FROM companion_profile_categories pc
