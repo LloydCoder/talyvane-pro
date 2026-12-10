@@ -93,6 +93,14 @@ return new class implements Migration {
                 blocked_until DATETIME NULL,
                 KEY idx_auth_rate_limits_blocked (blocked_until)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE auth_mfa_rate_limits (
+                user_id CHAR(36) NOT NULL PRIMARY KEY,
+                attempts INT UNSIGNED NOT NULL DEFAULT 0,
+                window_started_at DATETIME NOT NULL,
+                blocked_until DATETIME NULL,
+                KEY idx_auth_mfa_rate_limits_blocked (blocked_until),
+                CONSTRAINT fk_auth_mfa_rate_limits_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE auth_challenges (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 user_id CHAR(36) NOT NULL,
@@ -275,6 +283,7 @@ return new class implements Migration {
             'mfa_recovery_codes',
             'mfa_methods',
             'auth_challenges',
+            'auth_mfa_rate_limits',
             'auth_rate_limits',
             'auth_sessions',
             'user_roles',
