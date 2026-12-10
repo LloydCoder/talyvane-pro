@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\\Core\\Http\\Request;
+use Talyvane\\Core\\Http\\Response;
+use Talyvane\\Core\\Http\\Router;
+
+return [
+    'dispatches a registered GET route' => static function (): void {
+        $router = new Router();
+        $router->get('/health', static fn (Request $request): Response => Response::text('ok'));
+        $response = $router->dispatch(Request::create('GET', '/health'));
+        if ($response->status() !== 200 || $response->body() !== 'ok') {
+            throw new RuntimeException('Expected the registered route to return HTTP 200 and body "ok".');
+        }
+    },
+    'returns 404 for an unknown route' => static function (): void {
+        $response = (new Router())->dispatch(Request::create('GET', '/missing'));
+        if ($response->status() !== 404) {
+            throw new RuntimeException('Expected an unknown route to return HTTP 404.');
+        }
+    },
+    'returns 405 and Allow for a known path with unsupported method' => static function (): void {
+        $router = new Router();
+        $router->get('/health', static fn (Request $request): Response => Response::text('ok'));
+        $response = $router->dispatch(Request::create('POST', '/health'));
+        if ($response->status() !== 405 || ($response->headers()['Allow'] ?? '') !== 'GET') {
+            throw new RuntimeException('Expected HTTP 405 with an Allow: GET header.');
+        }
+    },
+    'rejects duplicate method and path registrations' => static function (): void {
+        $router = new Router();
+        $handler = static fn (Request $request): Response => Response::text('ok');
+        $router->get('/health', $handler);
+        try {
+            $router->get('/health', $handler);
+        } catch (InvalidArgumentException) {
+            return;
+        }
+        throw new RuntimeException('Expected duplicate route registration to throw InvalidArgumentException.');
+    },
+];
