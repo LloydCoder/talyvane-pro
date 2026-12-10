@@ -49,11 +49,18 @@ final class BookingOfferService
             }
 
             $profileQuery = $this->pdo->prepare(
-                'SELECT id, owner_user_id FROM companion_profiles WHERE id = :id FOR UPDATE'
+                'SELECT id, owner_user_id, lifecycle_state, publication_consent_at,
+                        publication_consent_revoked_at, jurisdiction_status
+                 FROM companion_profiles WHERE id = :id FOR UPDATE'
             );
             $profileQuery->execute(['id' => $companionProfileId]);
             $profile = $profileQuery->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($profile) || hash_equals((string) $booking['client_user_id'], (string) $profile['owner_user_id'])) {
+            if (!is_array($profile)
+                || hash_equals((string) $booking['client_user_id'], (string) $profile['owner_user_id'])
+                || $profile['lifecycle_state'] !== 'PUBLISHED'
+                || $profile['publication_consent_at'] === null
+                || $profile['publication_consent_revoked_at'] !== null
+                || $profile['jurisdiction_status'] !== 'APPROVED') {
                 throw new DomainException('Selected companion profile is unavailable.');
             }
 
@@ -116,12 +123,11 @@ final class BookingOfferService
         try {
             $offerQuery = $this->pdo->prepare(
                 'SELECT id, booking_id, companion_profile_id, status, expires_at
-                 FROM booking_offers WHERE id = :id FOR UPDATE'
+                 FROM booking_offers WHERE id = :id AND expires_at > UTC_TIMESTAMP() FOR UPDATE'
             );
             $offerQuery->execute(['id' => $offerId]);
             $offer = $offerQuery->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($offer) || $offer['status'] !== 'OPEN'
-                || strtotime((string) $offer['expires_at'] . ' UTC') <= time()) {
+            if (!is_array($offer) || $offer['status'] !== 'OPEN') {
                 throw new DomainException('Offer is unavailable or has expired.');
             }
 
@@ -228,6 +234,17 @@ final class BookingOfferService
                     'offer_id' => (string) $offer['id'],
                 ], $now);
                 $this->enqueue((string) $offer['booking_id'], $sequence, (string) $booking['client_user_id'], 'booking.offer_expired', $now);
+                $ownerQuery = $this->pdo->prepare(
+                    'SELECT cp.owner_user_id FROM companion_profiles cp
+                     INNER JOIN booking_offers bo ON bo.companion_profile_id = cp.id
+                     WHERE bo.id = :offer LIMIT 1'
+                );
+                $ownerQuery->execute(['offer' => $offer['id']]);
+                $companionOwner = $ownerQuery->fetchColumn();
+                if (is_string($companionOwner) && $companionOwner !== ''
+                    && !hash_equals((string) $booking['client_user_id'], $companionOwner)) {
+                    $this->enqueue((string) $offer['booking_id'], $sequence, $companionOwner, 'booking.offer_expired', $now);
+                }
                 ++$count;
             }
             $this->pdo->commit();
