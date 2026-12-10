@@ -159,8 +159,8 @@ final class BookingAvailabilityWindowService
             }
             $holds = $this->pdo->prepare(
                 "SELECT 1 FROM booking_availability_holds
-                 WHERE availability_window_id = :window AND status IN ('HELD', 'CONFIRMED')
-                   AND expires_at > UTC_TIMESTAMP()
+                 WHERE availability_window_id = :window
+                   AND (status = 'CONFIRMED' OR (status = 'HELD' AND expires_at > UTC_TIMESTAMP()))
                  LIMIT 1 FOR UPDATE"
             );
             $holds->execute(['window' => $windowId]);
