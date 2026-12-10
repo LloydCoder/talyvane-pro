@@ -49,7 +49,7 @@ final class ProfileModerationService
         }
         $query = $this->pdo->prepare(
             "SELECT c.id, c.profile_id, c.revision_id, c.status, c.opened_at,
-                    c.assigned_reviewer_id, p.slug, p.display_name, r.revision_number
+                    c.assigned_reviewer_id, p.slug, p.display_name, r.revision_number, r.snapshot_json
              FROM profile_moderation_cases c
              INNER JOIN companion_profiles p ON p.id=c.profile_id
              INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
@@ -71,10 +71,20 @@ final class ProfileModerationService
             if (!$global && $row['assigned_reviewer_id'] !== $reviewer->userId) {
                 continue;
             }
+            $snapshot = is_string($row['snapshot_json'])
+                ? json_decode($row['snapshot_json'], true)
+                : null;
+            if (!is_array($snapshot)) {
+                continue;
+            }
             $items[] = [
                 'case_id' => (string) $row['id'],
                 'profile_slug' => (string) $row['slug'],
-                'display_name' => (string) $row['display_name'],
+                'display_name' => (string) ($snapshot['display_name'] ?? $row['display_name']),
+                'headline' => is_string($snapshot['headline'] ?? null) ? (string) $snapshot['headline'] : '',
+                'biography' => is_string($snapshot['biography'] ?? null) ? (string) $snapshot['biography'] : '',
+                'region_label' => is_string($snapshot['region_label'] ?? null) ? (string) $snapshot['region_label'] : '',
+                'country_code' => is_string($snapshot['country_code'] ?? null) ? (string) $snapshot['country_code'] : '',
                 'revision_number' => (string) $row['revision_number'],
                 'status' => (string) $row['status'],
                 'opened_at' => (string) $row['opened_at'],
