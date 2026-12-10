@@ -30,7 +30,7 @@ final class ProfileAdminHttpController
         private readonly ProfileCategoryService $categories,
         private readonly MediaReviewService $mediaReview,
         private readonly MediaRenditionService $renditions,
-        string $applicationUrl,
+        private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
@@ -57,7 +57,11 @@ final class ProfileAdminHttpController
         if ($this->sessions->authenticate($token) === null) {
             return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
-        return $this->json(['status' => 'QUEUE_LOADED', 'cases' => $this->moderation->queue($token)]);
+        $cases = $this->moderation->queue($token);
+        if ($cases === null) {
+            return $this->json(['status' => 'ACCESS_DENIED'], 403);
+        }
+        return $this->json(['status' => 'QUEUE_LOADED', 'cases' => $cases]);
     }
 
     private function assign(): Response

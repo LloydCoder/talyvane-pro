@@ -29,7 +29,7 @@ final class CompanionProfileHttpController
         private readonly MediaRightsService $mediaRights,
         private readonly ProfileMediaService $profileMedia,
         private readonly SessionService $sessions,
-        string $applicationUrl,
+        private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';

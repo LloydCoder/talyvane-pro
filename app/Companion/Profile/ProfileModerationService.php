@@ -21,7 +21,7 @@ final class ProfileModerationService
     }
 
     /** @return list<array<string, string|null>> */
-    public function queue(string $reviewerSessionToken, int $limit = 25, ?int $now = null): array
+    public function queue(string $reviewerSessionToken, int $limit = 25, ?int $now = null): ?array
     {
         $now ??= time();
         $limit = max(1, min(50, $limit));
@@ -35,6 +35,18 @@ final class ProfileModerationService
             [],
             $reviewer->authLevel
         );
+        if (!$global) {
+            $scopes = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM user_roles ur
+                 INNER JOIN roles r ON r.id=ur.role_id
+                 WHERE ur.user_id=:user AND r.role_slug='profile_moderator'
+                   AND ur.scope_type='case' AND ur.scope_id IS NOT NULL"
+            );
+            $scopes->execute(['user' => $reviewer->userId]);
+            if ((int) $scopes->fetchColumn() < 1) {
+                return null;
+            }
+        }
         $query = $this->pdo->prepare(
             "SELECT c.id, c.profile_id, c.revision_id, c.status, c.opened_at,
                     c.assigned_reviewer_id, p.slug, p.display_name, r.revision_number
@@ -97,7 +109,11 @@ final class ProfileModerationService
                 return false;
             }
 
-            $reviewer = $this->pdo->prepare("SELECT id FROM users WHERE id=:id AND status='ACTIVE' AND email_verified_at IS NOT NULL");
+            $reviewer = $this->pdo->prepare(
+                "SELECT u.id FROM users u WHERE u.id=:id AND u.status='ACTIVE'
+                 AND u.email_verified_at IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')"
+            );
             $reviewer->execute(['id' => $reviewerUserId]);
             if (!is_string($reviewer->fetchColumn())) {
                 $this->pdo->rollBack();
