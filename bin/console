@@ -7,6 +7,8 @@ use Talyvane\Core\Database\DatabaseHealthCheck;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Core\Database\PdoConnectionFactory;
 use Talyvane\Core\Support\Preflight;
+use Talyvane\Identity\BootstrapAdminService;
+use Talyvane\Identity\Security\PasswordHasher;
 require dirname(__DIR__).'/app/Core/Autoload.php';
 Environment::load(dirname(__DIR__).'/.env');
 $command=$argv[1]??'help';$root=dirname(__DIR__);
