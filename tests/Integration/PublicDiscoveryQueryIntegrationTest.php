@@ -150,7 +150,7 @@ return [
             if ($listing['total'] !== 1 || count($listing['items']) !== 1
                 || $listing['items'][0]['slug'] !== $slug
                 || $listing['items'][0]['category'] !== 'DINNER_DATES') {
-                throw new RuntimeException('Public discovery must return the eligible profile and its approved category.');
+                throw new RuntimeException('Public discovery must return the eligible profile and its approved category: ' . json_encode($listing, JSON_THROW_ON_ERROR));
             }
             if (str_contains(json_encode($listing, JSON_THROW_ON_ERROR), 'phase-five-private-sentinel')
                 || $discovery->search(PublicDiscoveryFilters::fromQuery(['q' => 'phase-five-private-sentinel']), $now)['total'] !== 0) {
