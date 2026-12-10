@@ -172,6 +172,33 @@ final class SessionService
         $this->pdo->beginTransaction();
 
         try {
+            if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $oldToken) !== 1) {
+                throw new RuntimeException('An active session is required for rotation.');
+            }
+
+            $current = $this->pdo->prepare(
+                'SELECT user_id, UNIX_TIMESTAMP(created_at) AS created_at,
+                        UNIX_TIMESTAMP(last_activity_at) AS last_activity_at,
+                        UNIX_TIMESTAMP(expires_at) AS expires_at,
+                        UNIX_TIMESTAMP(revoked_at) AS revoked_at
+                 FROM auth_sessions WHERE token_hash = :token_hash FOR UPDATE'
+            );
+            $current->execute(['token_hash' => hash('sha256', $oldToken)]);
+            $row = $current->fetch();
+            if (
+                !is_array($row)
+                || !hash_equals((string) $row['user_id'], $userId)
+                || (int) $row['expires_at'] <= $now
+                || !$this->policy->isValid(
+                    (int) $row['created_at'],
+                    (int) $row['last_activity_at'],
+                    $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
+                    $now
+                )
+            ) {
+                throw new RuntimeException('An active matching session is required for rotation.');
+            }
+
             $this->revoke($oldToken, $now);
             $grant = $this->create($userId, $authLevel, now: $now);
             $this->pdo->commit();
