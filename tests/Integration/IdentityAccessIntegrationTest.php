@@ -113,7 +113,11 @@ return [
             $authorization = new AuthorizationService($pdo);
             $verification = new VerificationService($pdo, $authorization);
             $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
-            $authorization->assignRole($userId, 'verification_reviewer', 'case', $caseId);
+            $assign = $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 SELECT :user_id, id, 'case', :scope_id FROM roles WHERE role_slug = 'verification_reviewer'"
+            );
+            $assign->execute(['user_id' => $userId, 'scope_id' => $caseId]);
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
             if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time())) {
                 throw new RuntimeException('Assigned MFA-authenticated reviewer should be able to complete a case.');
