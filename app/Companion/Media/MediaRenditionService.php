@@ -63,6 +63,17 @@ final class MediaRenditionService
             return null;
         }
 
+        $existing = $this->pdo->prepare(
+            "SELECT id FROM media_renditions
+             WHERE asset_id=:asset AND rendition_type='PUBLIC' AND revoked_at IS NULL
+             ORDER BY created_at DESC LIMIT 1"
+        );
+        $existing->execute(['asset' => $assetId]);
+        $existingId = $existing->fetchColumn();
+        if (is_string($existingId)) {
+            return $existingId;
+        }
+
         if (!function_exists('imagecreatefromjpeg') || !function_exists('imagejpeg')) {
             return null;
         }
@@ -104,20 +115,22 @@ final class MediaRenditionService
         }
         @chmod($destination, 0600);
         $size = filesize($destination);
-        if (!is_int($size) || $size < 1) {
+        $digest = hash_file('sha256', $destination);
+        if (!is_int($size) || $size < 1 || !is_string($digest)) {
             @unlink($destination);
             return null;
         }
 
         $insert = $this->pdo->prepare(
             "INSERT INTO media_renditions
-                (id, asset_id, rendition_key, rendition_type, detected_mime, byte_size, width, height, created_at)
-             VALUES (:id, :asset, :key, 'PUBLIC', 'image/jpeg', :bytes, :width, :height, :created)"
+                (id, asset_id, rendition_key, rendition_type, detected_mime, content_sha256, byte_size, width, height, created_at)
+             VALUES (:id, :asset, :key, 'PUBLIC', 'image/jpeg', :hash, :bytes, :width, :height, :created)"
         );
         $insert->execute([
             'id' => $id,
             'asset' => $assetId,
             'key' => $key,
+            'hash' => $digest,
             'bytes' => $size,
             'width' => $targetWidth,
             'height' => $targetHeight,
