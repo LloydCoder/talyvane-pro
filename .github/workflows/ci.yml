@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: PHP \${{ matrix.php }}
+    name: PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -51,7 +51,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: \${{ matrix.php }}
+          php-version: ${{ matrix.php }}
           extensions: pdo_mysql, fileinfo, mbstring
           coverage: none
       - name: Generate ephemeral test application key
