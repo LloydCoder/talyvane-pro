@@ -46,11 +46,26 @@ final class BookingSafeguardingReviewService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT status FROM booking_requests WHERE id = :id FOR UPDATE'
+                'SELECT status, client_user_id, companion_profile_id, assigned_concierge_user_id FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
-            if ($bookingQuery->fetchColumn() !== 'ACCEPTED') {
+            $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($booking) || $booking['status'] !== 'ACCEPTED') {
                 throw new DomainException('Safeguarding review is only available for an accepted booking request.');
+            }
+            $companionOwner = null;
+            if (is_string($booking['companion_profile_id'])) {
+                $ownerQuery = $this->pdo->prepare(
+                    'SELECT owner_user_id FROM companion_profiles WHERE id = :profile LIMIT 1 FOR UPDATE'
+                );
+                $ownerQuery->execute(['profile' => $booking['companion_profile_id']]);
+                $companionOwner = $ownerQuery->fetchColumn();
+            }
+            if (hash_equals((string) $booking['client_user_id'], $reviewer->userId)
+                || (is_string($companionOwner) && hash_equals($companionOwner, $reviewer->userId))
+                || (is_string($booking['assigned_concierge_user_id'])
+                    && hash_equals($booking['assigned_concierge_user_id'], $reviewer->userId))) {
+                throw new DomainException('Safeguarding review must be performed by an independent reviewer.');
             }
 
             $timestamp = gmdate('Y-m-d H:i:s', $now);
@@ -74,6 +89,26 @@ final class BookingSafeguardingReviewService
                 'outcome' => $outcome,
                 'reason' => $reasonCode,
                 'reviewed' => $timestamp,
+            ]);
+            $sequenceQuery = $this->pdo->prepare(
+                'SELECT COALESCE(MAX(sequence_number), 0) + 1
+                 FROM booking_events WHERE booking_id = :booking'
+            );
+            $sequenceQuery->execute(['booking' => $bookingId]);
+            $event = $this->pdo->prepare(
+                'INSERT INTO booking_events
+                 (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
+                  reason_code, context_json, occurred_at)
+                 VALUES (:booking, :sequence, \'ACCEPTED\', \'ACCEPTED\', :actor, \'SAFETY\',
+                         :reason, :context, :occurred)'
+            );
+            $event->execute([
+                'booking' => $bookingId,
+                'sequence' => (int) $sequenceQuery->fetchColumn(),
+                'actor' => $reviewer->userId,
+                'reason' => $reasonCode,
+                'context' => json_encode(['review_id' => $reviewId, 'outcome' => $outcome], JSON_THROW_ON_ERROR),
+                'occurred' => $timestamp,
             ]);
             $this->pdo->commit();
             return $reviewId;
