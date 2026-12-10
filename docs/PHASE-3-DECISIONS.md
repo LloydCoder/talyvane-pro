@@ -15,3 +15,7 @@
 13. Public activation. Identity endpoints are feature-flagged off by default. Code completion does not equal legal approval or permission to launch.
 14. Deletion. Account deletion state can be requested, but irreversible erasure is reserved for the privacy/retention phase after legal holds and dependent records are considered.
 15. Mail transport. A native PHP mail adapter is a baseline only. Production sender authentication, delivery monitoring and bounce processing remain deployment requirements.
+
+16. Privileged assurance is server-derived. AAL2-style application sessions can only be issued by consuming a recent, single-use MFA challenge proof; generic session creation is level 1 and rotation preserves the prior level.
+17. Sensitive authorization services accept server-side session tokens, not caller-supplied actor IDs or MFA levels. High-impact role changes require two distinct live MFA sessions.
+18. TOTP encryption uses a domain-separated HKDF-derived key and AES-256-GCM associated data bound to both account and factor IDs; referrer policy is `no-referrer` to protect one-time identity links.
