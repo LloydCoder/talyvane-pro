@@ -22,6 +22,7 @@ use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\AvailabilityReservationService;
+use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
 use Talyvane\Booking\Http\BookingHttpController;
@@ -178,6 +179,7 @@ try {
                 new BookingIntakeService($pdo, $sessions, $bookingRepository, $payloadCipher),
                 $bookingRepository,
                 new AvailabilityReservationService($pdo, $authorization),
+                new BookingAvailabilityWindowService($pdo, $sessions, $approvedJurisdictions),
                 new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
                 new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
                 new BookingCompletionService($pdo, $authorization),
