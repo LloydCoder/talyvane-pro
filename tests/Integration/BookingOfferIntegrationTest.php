@@ -28,8 +28,8 @@ return [
         (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
         $authorization = new AuthorizationService($pdo);
         $repository = new BookingRepository($pdo, $authorization);
-        $offers = new BookingOfferService($pdo, $authorization);
-        $operations = new BookingConciergeOperationsService($pdo, $authorization);
+        $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
+        $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $sessions = new SessionService($pdo);
         $clientSession = $sessions->create($clientId);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
@@ -57,6 +57,21 @@ return [
         $companionId = $makeUser('offer-companion', 'companion');
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
+
+        $verifyParticipant = static function (string $userId) use ($pdo): void {
+            $insert = $pdo->prepare(
+                "INSERT INTO verification_cases
+                 (id, user_id, verification_type, status, provider, assurance_level, expires_at, created_at, updated_at)
+                 VALUES (:id, :user, :type, 'PASSED', 'integration-test', 'HIGH',
+                         DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            foreach (['AGE', 'IDENTITY'] as $type) {
+                $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+                $insert->execute(['id' => $id, 'user' => $userId, 'type' => $type]);
+            }
+        };
+        $verifyParticipant($clientId);
+        $verifyParticipant($companionId);
         $profileId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
         $profile = $pdo->prepare(
             "INSERT INTO companion_profiles
