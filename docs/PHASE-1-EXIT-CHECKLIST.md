@@ -1,8 +1,8 @@
 # Phase 1 Exit Checklist
 
-Phase 1 is the engineering foundation only. It does not include business-domain features or production certification.
+Phase 1 code implementation is complete and verified. It is the engineering foundation only; it is not a production deployment or legal/IP certification.
 
-## Implemented in the Phase 1 branch
+## Code and CI — complete
 
 - [x] PHP 8.5 baseline and PHP 8.6 forward CI matrix.
 - [x] Dependency-free autoloader, HTTP request/response/router primitives.
@@ -17,21 +17,22 @@ Phase 1 is the engineering foundation only. It does not include business-domain 
 - [x] Root fallback access-deny rules and private-directory deny rules.
 - [x] PHP CI with MySQL 8.4 integration service.
 - [x] Semgrep PHP static analysis and Gitleaks full-history scanning workflows.
-- [x] Native unit tests and database-backed migration integration test.
+- [x] 22 unit/integration tests pass on PHP 8.5 and PHP 8.6.
+- [x] All preflight checks and database connectivity check pass in CI.
 - [x] cPanel deployment and operational guidance.
 
-## External gates not verifiable from this code branch
+## External release gates — still required
 
-- [ ] Select and inspect the actual cPanel host; verify Apache version, PHP handler, PHP 8.5 availability, PDO MySQL, Fileinfo, OpenSSL, MySQL/MariaDB version, document-root control and .htaccess overrides.
-- [ ] Run the documented HTTPS and private-path smoke tests on that host.
-- [ ] Configure GitHub main-branch ruleset: require PRs, require the PHP 8.5 and 8.6 CI checks, Semgrep and Gitleaks, resolve review conversations, block force pushes and deletions.
+- [ ] Inspect actual cPanel host: Apache version, PHP handler, PHP 8.5 availability, PDO MySQL, Fileinfo, OpenSSL, MySQL/MariaDB version, document-root control and .htaccess overrides.
+- [ ] Run documented HTTPS and private-path smoke tests on that host.
+- [ ] Configure GitHub main-branch ruleset: require PRs, require PHP 8.5/8.6 CI, Semgrep and Gitleaks, resolve review conversations, block force pushes and deletions.
 - [ ] Enable repository secret-scanning alerts and push protection in GitHub Settings.
 - [ ] Confirm private vulnerability reporting is enabled.
 - [ ] Record a successful database backup and restore test.
-- [ ] Complete IP provenance and written contributor assignment review before any commercial redistribution.
+- [ ] Complete IP provenance and written contributor assignment review before commercial redistribution.
 
 ## Scope deliberately excluded
 
 No user accounts, authentication, sessions, profiles, identity checks, client or companion portals, services CMS, search, bookings, enquiries, payment processing, admin dashboards, customer data, or business-domain database tables are implemented in Phase 1.
 
-The phase may be called code-complete after CI and security scans pass. It must not be described as production-deployed or host-certified until the external gates above are evidenced.
+Phase 2 may begin after PR #2 is merged. The external gates above remain mandatory before production deployment or commercial distribution.
