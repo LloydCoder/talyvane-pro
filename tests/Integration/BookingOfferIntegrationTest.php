@@ -251,7 +251,7 @@ return [
         $pdo->prepare(
             "INSERT INTO booking_availability_windows
              (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
-             VALUES (:id, :profile, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+             VALUES (:id, :profile, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 5 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
         )->execute(['id' => $availabilityWindowId, 'profile' => $profileId]);
         $holdId = $availability->hold(
