@@ -112,6 +112,54 @@ final class BookingSafeguardingReviewService
                 throw new DomainException('Safeguarding review must be performed by an independent reviewer.');
             }
 
+            $currentReviewQuery = $this->pdo->prepare(
+                'SELECT reviewer_user_id, outcome FROM booking_safeguarding_reviews
+                 WHERE booking_id = :booking AND superseded_at IS NULL
+                 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE'
+            );
+            $currentReviewQuery->execute(['booking' => $bookingId]);
+            $currentReview = $currentReviewQuery->fetch(PDO::FETCH_ASSOC);
+            if (is_array($currentReview)
+                && in_array($currentReview['outcome'], ['BLOCKED', 'ESCALATE'], true)
+                && hash_equals((string) $currentReview['reviewer_user_id'], $reviewer->userId)) {
+                throw new DomainException('A blocked or escalated safeguarding decision requires a different reviewer.');
+            }
+
+            $independentReviewers = [];
+            if (in_array($outcome, ['BLOCKED', 'ESCALATE'], true)) {
+                $reviewerQuery = $this->pdo->prepare(
+                    "SELECT DISTINCT u.id
+                     FROM users u
+                     INNER JOIN user_roles ur ON ur.user_id = u.id
+                     INNER JOIN roles r ON r.id = ur.role_id
+                     WHERE u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                       AND r.role_slug = 'safety_reviewer' AND r.is_active = 1
+                     ORDER BY u.id"
+                );
+                $reviewerQuery->execute();
+                foreach ($reviewerQuery->fetchAll(PDO::FETCH_COLUMN) as $candidateId) {
+                    if (!is_string($candidateId)
+                        || hash_equals($candidateId, $reviewer->userId)
+                        || hash_equals($candidateId, (string) $booking['client_user_id'])
+                        || (is_string($companionOwner) && hash_equals($candidateId, $companionOwner))
+                        || (is_string($booking['assigned_concierge_user_id'])
+                            && hash_equals($candidateId, $booking['assigned_concierge_user_id']))) {
+                        continue;
+                    }
+                    if ($this->authorization->allows(
+                        $candidateId,
+                        'safety.case.read',
+                        ['booking_id' => $bookingId],
+                        2
+                    )) {
+                        $independentReviewers[] = $candidateId;
+                    }
+                }
+                if ($independentReviewers === []) {
+                    throw new DomainException('An independent safeguarding reviewer is not available; the decision was not recorded.');
+                }
+            }
+
             $timestamp = gmdate('Y-m-d H:i:s', $now);
             $supersede = $this->pdo->prepare(
                 'UPDATE booking_safeguarding_reviews
@@ -146,9 +194,10 @@ final class BookingSafeguardingReviewService
                  VALUES (:booking, :sequence, :from_state, :to_state, :actor, \'SAFETY\',
                          :reason, :context, :occurred)'
             );
+            $sequenceNumber = (int) $sequenceQuery->fetchColumn();
             $event->execute([
                 'booking' => $bookingId,
-                'sequence' => (int) $sequenceQuery->fetchColumn(),
+                'sequence' => $sequenceNumber,
                 'from_state' => (string) $booking['status'],
                 'to_state' => (string) $booking['status'],
                 'actor' => $reviewer->userId,
@@ -156,6 +205,25 @@ final class BookingSafeguardingReviewService
                 'context' => json_encode(['review_id' => $reviewId, 'outcome' => $outcome], JSON_THROW_ON_ERROR),
                 'occurred' => $timestamp,
             ]);
+
+            if ($independentReviewers !== []) {
+                $notification = $this->pdo->prepare(
+                    "INSERT INTO booking_notification_outbox
+                     (booking_id, event_sequence, recipient_user_id, channel, template_key, payload_json,
+                      status, attempts, available_at, created_at)
+                     VALUES (:booking, :sequence, :recipient, 'EMAIL', 'booking.safeguarding_review_required',
+                             JSON_OBJECT(), 'PENDING', 0, :available, :created)"
+                );
+                foreach ($independentReviewers as $recipientId) {
+                    $notification->execute([
+                        'booking' => $bookingId,
+                        'sequence' => $sequenceNumber,
+                        'recipient' => $recipientId,
+                        'available' => $timestamp,
+                        'created' => $timestamp,
+                    ]);
+                }
+            }
             $this->pdo->commit();
             return $reviewId;
         } catch (Throwable $exception) {
