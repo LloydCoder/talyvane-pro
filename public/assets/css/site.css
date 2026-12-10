@@ -23,6 +23,8 @@
     --color-button-dark-bg: #101113;
     --color-button-dark-text: #f3efe7;
     --color-focus: #dfc89f;
+    --color-focus-on-paper: #6f5736;
+    --color-focus-on-footer: #dfc89f;
     --color-header-bg: rgba(16, 17, 19, .92);
     --color-header-scrolled-bg: rgba(12, 13, 14, .97);
     --color-header-border: rgba(243, 239, 231, .14);
@@ -72,6 +74,8 @@
     --color-button-dark-bg: #171819;
     --color-button-dark-text: #f4f0e8;
     --color-focus: #80643c;
+    --color-focus-on-paper: #80643c;
+    --color-focus-on-footer: #6f5736;
     --color-header-bg: rgba(244, 240, 232, .94);
     --color-header-scrolled-bg: rgba(244, 240, 232, .98);
     --color-header-border: rgba(23, 24, 25, .16);
@@ -114,6 +118,8 @@
     --color-button-dark-bg: #202326;
     --color-button-dark-text: #f0eee8;
     --color-focus: #d1c3ad;
+    --color-focus-on-paper: #6f5736;
+    --color-focus-on-footer: #d1c3ad;
     --color-header-bg: rgba(32, 35, 38, .94);
     --color-header-scrolled-bg: rgba(25, 28, 31, .98);
     --color-header-border: rgba(240, 238, 232, .14);
@@ -156,6 +162,8 @@
     --color-button-dark-bg: #101815;
     --color-button-dark-text: #f0eee4;
     --color-focus: #d7c18f;
+    --color-focus-on-paper: #6f5736;
+    --color-focus-on-footer: #d7c18f;
     --color-header-bg: rgba(16, 24, 21, .94);
     --color-header-scrolled-bg: rgba(12, 19, 15, .98);
     --color-header-border: rgba(240, 238, 228, .14);
@@ -198,6 +206,8 @@
     --color-button-dark-bg: #111a25;
     --color-button-dark-text: #f4f2ec;
     --color-focus: #dbc99f;
+    --color-focus-on-paper: #6f5736;
+    --color-focus-on-footer: #dbc99f;
     --color-header-bg: rgba(17, 26, 37, .94);
     --color-header-scrolled-bg: rgba(11, 20, 32, .98);
     --color-header-border: rgba(244, 242, 236, .14);
@@ -283,6 +293,16 @@ p {
     transform: translateY(-160%);
     background: var(--color-page-text);
     color: var(--color-page-bg);
+}
+
+.intro-section :focus-visible,
+.approach-section :focus-visible,
+.service-standard :focus-visible {
+    outline-color: var(--color-focus-on-paper);
+}
+
+.site-footer :focus-visible {
+    outline-color: var(--color-focus-on-footer);
 }
 
 .skip-link:focus {
