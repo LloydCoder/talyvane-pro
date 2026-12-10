@@ -72,6 +72,7 @@ final class SessionService
         $statement = $this->pdo->prepare(
             "SELECT s.id, s.user_id, s.auth_level, UNIX_TIMESTAMP(s.created_at) AS created_at,
                     UNIX_TIMESTAMP(s.last_activity_at) AS last_activity_at,
+                    UNIX_TIMESTAMP(s.expires_at) AS expires_at,
                     UNIX_TIMESTAMP(s.revoked_at) AS revoked_at
              FROM auth_sessions s
              INNER JOIN users u ON u.id = s.user_id
@@ -89,7 +90,7 @@ final class SessionService
         $lastActivity = (int) $row['last_activity_at'];
         $revoked = $row['revoked_at'] === null ? null : (int) $row['revoked_at'];
 
-        if (!$this->policy->isValid($created, $lastActivity, $revoked, $now)) {
+        if ((int) $row['expires_at'] <= $now || !$this->policy->isValid($created, $lastActivity, $revoked, $now)) {
             $this->revokeById((string) $row['id'], $now);
             return null;
         }
