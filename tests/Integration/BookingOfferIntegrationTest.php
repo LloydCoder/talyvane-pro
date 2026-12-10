@@ -694,6 +694,24 @@ return [
             throw new RuntimeException('Completion must release reservations so companions can close the now-unused window.');
         }
 
+        $repository->transition(
+            $acceptedBookingId,
+            $clientId,
+            'CLIENT',
+            'DISPUTED',
+            ['reason_code' => 'CLIENT_DISPUTE']
+        );
+        $disputedStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $disputedStatus->execute(['id' => $acceptedBookingId]);
+        $disputeEvent = $pdo->prepare(
+            "SELECT COUNT(*) FROM booking_events
+             WHERE booking_id = :booking AND to_state = 'DISPUTED' AND reason_code = 'CLIENT_DISPUTE'"
+        );
+        $disputeEvent->execute(['booking' => $acceptedBookingId]);
+        if ($disputedStatus->fetchColumn() !== 'DISPUTED' || (int) $disputeEvent->fetchColumn() !== 1) {
+            throw new RuntimeException('A client dispute must transition a completed booking and preserve its reason in the audit timeline.');
+        }
+
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
         $expire = $pdo->prepare('UPDATE booking_offers SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id');
         $expire->execute(['id' => $expiredOfferId]);
