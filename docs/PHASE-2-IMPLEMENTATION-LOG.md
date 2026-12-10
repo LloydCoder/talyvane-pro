@@ -2,29 +2,37 @@
 
 ## Status
 
-The first Phase 2 delivery slice is implemented on branch phase-2/design-system-and-public-site and PR #3.
+Phase 2 code is implemented on `phase-2/design-system-and-public-site` and tracked in PR #3. Completion is conditional on the final CI/security results and merge.
 
 ## Delivered
 
-- Maison Privé Black Label design tokens and four alternative theme token sets.
-- Shared semantic page renderer, responsive layout, header/footer and mobile navigation.
-- Homepage and Services overview with all nine approved service categories.
-- Original CSS-only hero artwork; no external fonts, stock imagery or third-party assets.
-- Progressive enhancement for navigation and reveal effects; reduced-motion support.
-- WCAG 2.2 AA-oriented focus, landmarks, skip link, contrast review and 44px mobile navigation targets.
-- Public pages remain noindex until launch gates are cleared.
-- No public prices, profiles, payment methods or functional enquiry submission.
-- Router HEAD fallback and HTTP smoke tests for public routes/assets.
+- Semantic PHP page renderer with an allow-listed view registry, escaped metadata and output-buffer cleanup.
+- Shared layout, responsive navigation, header, skip link, footer and 404 view.
+- Maison Privé homepage and Services page with all nine approved service categories.
+- Five semantic theme token sets with page, section, editorial, accent, footer, button, focus and hero roles.
+- Automated PHP contrast checks for principal text/control token pairs in all five themes.
+- Original CSS-only hero artwork; no remote fonts, stock imagery, inherited assets or third-party frontend runtime.
+- Responsive desktop/tablet/mobile layout and 320 CSS-pixel reflow target.
+- Progressive enhancement for mobile navigation and reveal effects.
+- Escape-to-close, focus restoration, outside-click close and desktop-breakpoint reset for mobile navigation.
+- Reduced-motion support and no-JavaScript fallback.
+- Unique page title/description, Open Graph metadata and preview noindex/nofollow.
+- No public prices, rates, profiles, locations, payment methods, checkout, payment links, payment instructions or working enquiry endpoint.
+- HTTP smoke tests for homepage, services, 404, HEAD and CSS asset delivery.
 
-## Verification evidence
+## Verification
 
-- PHP CI run #48511614746 passed on PHP 8.5 and 8.6: 31 tests passed, 0 failed on each lane.
-- MySQL 8.4 migration integration, all 11 preflight checks and database connectivity passed.
-- CI HTTP smoke tests passed for homepage, services, 404, HEAD homepage, HEAD 404 and CSS asset delivery.
-- Security Analysis run #48511614122 passed pinned Semgrep PHP analysis and Gitleaks full-history scanning.
-- Local PHP built-in server returned 200 for homepage/services/CSS, 404 for unknown route, 200 for HEAD homepage and 404 for HEAD unknown route.
-- Key text color combinations were checked against their backgrounds and documented in PHASE-2-ACCESSIBILITY-PERFORMANCE.md.
+The earlier Phase 2.1 slice passed PHP 8.5 and PHP 8.6, MySQL 8.4 integration, preflight, DB connectivity, HTTP smoke tests, Semgrep and Gitleaks. The final theme/accessibility refinements add further tests; their new CI results must be recorded before PR merge.
 
-## Explicitly deferred
+## Explicit limitations
 
-Profile discovery/media, search and filters, language switching, secure enquiry forms, identity checks, booking, portals, admin, analytics and payment integrations are later phases. Manual screen-reader, real-device, browser accessibility and staging performance audits remain launch work.
+- No full browser automation or Lighthouse measurements in the CI workflow.
+- No VoiceOver/NVDA or manual keyboard audit.
+- No real-device 320px/200% zoom validation.
+- No selected cPanel host certification.
+- No legal approval, payment-provider approval, domain launch approval or IP chain-of-title certification.
+- No public production release; pages remain noindex.
+
+## Deferred to later phases
+
+Profiles and media; search and filters; destinations; multilingual switcher and translation workflows; public policy pages; secure enquiry; identity/adult verification; authentication; roles and permissions; portals; bookings; admin; analytics; payments and provider integrations.
