@@ -375,7 +375,7 @@ return [
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
-            $rotatedSession = $sessions->rotate($completed->session->sessionToken, now: $now + 95);
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, now: $now + 95);
             $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
             if ($oldAfterRotation !== null) {
                 throw new RuntimeException('Session rotation must revoke the old token.');
