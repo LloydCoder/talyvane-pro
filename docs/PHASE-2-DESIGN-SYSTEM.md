@@ -9,11 +9,11 @@ Phase 2 establishes the visual system, responsive public-site shell and first tw
 Public benchmark review considered:
 - XO Love: privacy-forward presentation and restrained companionship positioning.
 - Dolls & Roses: service-category descriptions and the need for clear policy boundaries.
-- The Twenty Two / 22 Burlington-style private-club presentation: editorial hierarchy, atmosphere and clear distinction between spaces and experiences.
+- The Twenty Two (official site): editorial hierarchy, hotel/club/restaurant service segmentation, concierge positioning and published decorum expectations. The separately named 22 Burlington benchmark was not independently verified in this research pass and was not used.
 - Quintessentially and Sienna Charles: concierge-led personalisation, travel, dining and event experiences.
 - Tryst/AdultWork directory patterns were not treated as design templates; directory mechanics and verification claims are not copied.
 
-A similarly named search result surfaced under a lookalike domain rather than the expected Tryst domain, so it was excluded as unverified. Benchmarks inform general UX patterns only. No source code, wording, imagery, profiles, logos or protected layouts have been copied.
+A similarly named search result surfaced under a lookalike domain rather than the expected Tryst domain, so it was excluded as unverified. The expected Tryst domain and AdultWork were not used as evidence in this design slice. Benchmarks inform general UX patterns only. No source code, wording, imagery, profiles, logos or protected layouts have been copied.
 
 ## Visual direction — Black Label
 
