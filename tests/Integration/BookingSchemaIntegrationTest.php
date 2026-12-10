@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Booking\BookingRepository;
+use Talyvane\Identity\Authorization\AuthorizationService;
 
 if (getenv('DB_HOST') === false) {
     return [];
