@@ -299,22 +299,22 @@ return [
                 }
             }
 
-            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 92);
 
             $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
             $assignmentRequest = $verificationQueue->requestAssignment(
                 $adminActorSession->sessionToken,
                 $caseId,
                 $userId,
-                $now + 91
+                $now + 93
             );
             if ($assignmentRequest === null) {
                 throw new RuntimeException('A privileged administrator should be able to request reviewer assignment.');
             }
-            if ($verificationQueue->approveAssignment($adminActorSession->sessionToken, $assignmentRequest, $now + 92)) {
+            if ($verificationQueue->approveAssignment($adminActorSession->sessionToken, $assignmentRequest, $now + 94)) {
                 throw new RuntimeException('The requesting administrator must not approve their own reviewer assignment.');
             }
-            if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 93)) {
+            if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 95)) {
                 throw new RuntimeException('A distinct privileged administrator should approve the reviewer assignment.');
             }
             $assignedReviewer = $pdo->prepare('SELECT assigned_reviewer_id FROM verification_cases WHERE id=:id');
@@ -324,7 +324,7 @@ return [
             }
 
             try {
-                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 94);
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 96);
                 throw new RuntimeException('A high-impact role must require independent second approval.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'second approver')) {
