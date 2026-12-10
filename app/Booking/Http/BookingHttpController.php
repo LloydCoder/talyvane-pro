@@ -131,6 +131,10 @@ final class BookingHttpController
             '/concierge/bookings',
             fn (Request $request): Response => $this->conciergeQueue($request)
         );
+        $router->get(
+            '/safety/bookings',
+            fn (Request $request): Response => $this->safeguardingQueue($request)
+        );
         $router->get('/account/bookings', fn (Request $request): Response => $this->clientBookingList($request));
         $router->get(
             '/account/bookings/{booking_id}',
@@ -639,6 +643,15 @@ final class BookingHttpController
             ));
         } catch (DomainException) {
             return $this->json(['status' => 'BOOKING_NOT_FOUND'], 404);
+        }
+    }
+
+    private function safeguardingQueue(Request $request): Response
+    {
+        try {
+            return $this->json(['items' => $this->safeguarding->queue($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'QUEUE_UNAVAILABLE'], 403);
         }
     }
 
