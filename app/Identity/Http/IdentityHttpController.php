@@ -1,0 +1,353 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Identity\Http;
+
+use Talyvane\Core\Http\Request;
+use Talyvane\Core\Http\Response;
+use Talyvane\Core\Http\Router;
+use Talyvane\Core\Security\CsrfToken;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\AuthenticationService;
+use Talyvane\Identity\Mfa\MfaService;
+use Talyvane\Identity\Session\SessionCookie;
+use Talyvane\Identity\Session\SessionService;
+
+final class IdentityHttpController
+{
+    private bool $https;
+
+    public function __construct(
+        private readonly AccountService $accounts,
+        private readonly AuthenticationService $authentication,
+        private readonly SessionService $sessions,
+        private readonly MfaService $mfa,
+        private readonly string $applicationUrl,
+    ) {
+        $parts = parse_url($applicationUrl);
+        $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
+    }
+
+    public function register(Router $router): void
+    {
+        $router->get('/account/csrf', fn (Request $request): Response => $this->issueAnonymousCsrf());
+        $router->get('/account/verify-email', fn (Request $request): Response => $this->tokenForm('verify-email', 'Confirm email address'));
+        $router->post('/account/verify-email', fn (Request $request): Response => $this->verifyEmail());
+        $router->get('/account/reset-password', fn (Request $request): Response => $this->tokenForm('reset-password', 'Choose a new password'));
+        $router->post('/account/reset-password', fn (Request $request): Response => $this->resetPassword());
+        $router->post('/account/register', fn (Request $request): Response => $this->registerClient());
+        $router->post('/account/password-reset/request', fn (Request $request): Response => $this->requestPasswordReset());
+        $router->post('/account/login', fn (Request $request): Response => $this->login());
+        $router->post('/account/mfa/complete', fn (Request $request): Response => $this->completeMfa());
+        $router->post('/account/mfa/enroll', fn (Request $request): Response => $this->beginMfaEnrollment());
+        $router->post('/account/mfa/confirm', fn (Request $request): Response => $this->confirmMfaEnrollment());
+        $router->post('/account/logout', fn (Request $request): Response => $this->logout());
+    }
+
+    private function issueAnonymousCsrf(): Response
+    {
+        $token = CsrfToken::generate();
+        return $this->json(['csrf_token' => $token], 200, [
+            'Set-Cookie' => $this->anonymousCsrfCookie($token),
+        ]);
+    }
+
+    private function registerClient(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $email = $this->postString('email');
+        $password = $this->postString('password');
+        if ($email === null || $password === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+
+        $this->accounts->registerClient($email, $password);
+        return $this->json([
+            'status' => 'REQUEST_ACCEPTED',
+            'message' => 'If the request can be processed, an email with the next step will be sent.',
+        ], 202);
+    }
+
+    private function requestPasswordReset(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $email = $this->postString('email');
+        if ($email === null) {
+            return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
+        }
+
+        $this->accounts->requestPasswordReset($email);
+        return $this->json([
+            'status' => 'REQUEST_ACCEPTED',
+            'message' => 'If the account is eligible, password-reset instructions will be sent.',
+        ], 202);
+    }
+
+    private function verifyEmail(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $token = $this->postString('token');
+        $verified = $token !== null && $this->accounts->verifyEmail($token);
+        return $this->json(['status' => $verified ? 'EMAIL_VERIFIED' : 'LINK_INVALID_OR_EXPIRED'], $verified ? 200 : 400);
+    }
+
+    private function resetPassword(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $token = $this->postString('token');
+        $password = $this->postString('password');
+        if ($token === null || $password === null) {
+            return $this->json(['status' => 'LINK_INVALID_OR_EXPIRED'], 400);
+        }
+
+        $reset = $this->accounts->resetPassword($token, $password);
+        return $this->json(['status' => $reset ? 'PASSWORD_RESET' : 'LINK_INVALID_OR_EXPIRED'], $reset ? 200 : 400);
+    }
+
+    private function login(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $email = $this->postString('email');
+        $password = $this->postString('password');
+        if ($email === null || $password === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        $result = $this->authentication->login(
+            $email,
+            $password,
+            (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+            hash('sha256', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))
+        );
+
+        if ($result->status === 'MFA_REQUIRED') {
+            return $this->json([
+                'status' => $result->status,
+                'challenge_token' => $result->challengeToken,
+            ]);
+        }
+
+        if ($result->session === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        return $this->json([
+            'status' => $result->status,
+            'csrf_token' => $result->session->csrfToken,
+        ], 200, [
+            'Set-Cookie' => SessionCookie::issue($result->session->sessionToken, $this->https),
+        ]);
+    }
+
+    private function completeMfa(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $challenge = $this->postString('challenge_token');
+        $code = $this->postString('code');
+        if ($challenge === null || $code === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        $result = $this->authentication->completeMfa($challenge, $code);
+        if ($result->session === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        return $this->json([
+            'status' => $result->status,
+            'csrf_token' => $result->session->csrfToken,
+        ], 200, [
+            'Set-Cookie' => SessionCookie::issue($result->session->sessionToken, $this->https),
+        ]);
+    }
+
+    private function beginMfaEnrollment(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+
+        $enrollment = $this->mfa->beginTotpEnrollment($identity->userId);
+        return $this->json([
+            'status' => 'MFA_ENROLLMENT_PENDING',
+            'method_id' => $enrollment['method_id'],
+            'secret' => $enrollment['secret'],
+            'expires_at' => $enrollment['expires_at'],
+        ]);
+    }
+
+    private function confirmMfaEnrollment(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+
+        $methodId = $this->postString('method_id');
+        $code = $this->postString('code');
+        if ($methodId === null || $code === null) {
+            return $this->json(['status' => 'MFA_ENROLLMENT_FAILED'], 400);
+        }
+
+        $recoveryCodes = $this->mfa->confirmTotpEnrollment($identity->userId, $methodId, $code);
+        if ($recoveryCodes === []) {
+            return $this->json(['status' => 'MFA_ENROLLMENT_FAILED'], 400);
+        }
+
+        $oldToken = $this->sessionToken();
+        $grant = $this->sessions->rotate($oldToken, $identity->userId, 2);
+        return $this->json([
+            'status' => 'MFA_ENABLED',
+            'csrf_token' => $grant->csrfToken,
+            'recovery_codes' => $recoveryCodes,
+            'recovery_codes_notice' => 'Save these codes securely. They are shown only once.',
+        ], 200, [
+            'Set-Cookie' => SessionCookie::issue($grant->sessionToken, $this->https),
+        ]);
+    }
+
+    private function logout(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+
+        $this->authentication->logout($this->sessionToken());
+        return $this->json(['status' => 'SIGNED_OUT'], 200, [
+            'Set-Cookie' => SessionCookie::clear($this->https),
+        ]);
+    }
+
+    private function authenticatedSession(): ?\Talyvane\Identity\Session\SessionIdentity
+    {
+        $token = $this->sessionToken();
+        $identity = $this->sessions->authenticate($token);
+        if ($identity === null) {
+            return null;
+        }
+
+        $submitted = $this->postString('_csrf') ?? '';
+        if (!$this->sameOrigin() || !$this->sessions->verifyCsrf($token, $submitted)) {
+            return null;
+        }
+
+        return $identity;
+    }
+
+    private function validAnonymousCsrf(): bool
+    {
+        $name = $this->anonymousCsrfCookieName();
+        $cookie = $_COOKIE[$name] ?? '';
+        $submitted = $this->postString('_csrf') ?? '';
+
+        return is_string($cookie)
+            && $this->sameOrigin()
+            && CsrfToken::matches($cookie, $submitted);
+    }
+
+    private function sameOrigin(): bool
+    {
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        $expected = parse_url($this->applicationUrl);
+        $actual = parse_url(is_string($origin) ? $origin : '');
+        if (!is_array($expected) || !is_array($actual) || !isset($expected['scheme'], $expected['host'], $actual['scheme'], $actual['host'])) {
+            return false;
+        }
+
+        $expectedPort = $expected['port'] ?? (strtolower($expected['scheme']) === 'https' ? 443 : 80);
+        $actualPort = $actual['port'] ?? (strtolower($actual['scheme']) === 'https' ? 443 : 80);
+
+        return strtolower($expected['scheme']) === strtolower($actual['scheme'])
+            && strtolower($expected['host']) === strtolower($actual['host'])
+            && $expectedPort === $actualPort
+            && !isset($actual['user'])
+            && !isset($actual['pass']);
+    }
+
+    private function tokenForm(string $purpose, string $heading): Response
+    {
+        $token = $_GET['token'] ?? '';
+        if (!is_string($token) || preg_match('/\A[a-f0-9]{64}\z/D', $token) !== 1) {
+            return Response::html('<!doctype html><html lang="en"><meta charset="utf-8"><title>Link unavailable</title><h1>Link unavailable</h1></html>', 400, [
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+
+        $csrf = CsrfToken::generate();
+        $action = '/account/' . $purpose;
+        $safeToken = htmlspecialchars($token, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeAction = htmlspecialchars($action, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $safeHeading = htmlspecialchars($heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $passwordField = $purpose === 'reset-password'
+            ? '<label>New password <input type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>'
+            : '';
+
+        $html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>' . $safeHeading . ' — Maison Privé</title><main><h1>' . $safeHeading . '</h1>'
+            . '<form method="post" action="' . $safeAction . '">'
+            . '<input type="hidden" name="token" value="' . $safeToken . '">'
+            . '<input type="hidden" name="_csrf" value="' . $csrf . '">'
+            . $passwordField
+            . '<button type="submit">Continue</button></form></main></html>';
+
+        return Response::html($html, 200, [
+            'Cache-Control' => 'no-store',
+            'Set-Cookie' => $this->anonymousCsrfCookie($csrf),
+        ]);
+    }
+
+    private function anonymousCsrfCookieName(): string
+    {
+        return $this->https ? '__Host-talyvane-csrf' : 'talyvane_csrf';
+    }
+
+    private function anonymousCsrfCookie(string $token): string
+    {
+        $secure = $this->https ? '; Secure' : '';
+        return $this->anonymousCsrfCookieName() . '=' . rawurlencode($token)
+            . '; Path=/; HttpOnly; SameSite=Strict' . $secure;
+    }
+
+    private function sessionToken(): string
+    {
+        $token = $_COOKIE[SessionCookie::name($this->https)] ?? '';
+        return is_string($token) ? $token : '';
+    }
+
+    private function postString(string $key): ?string
+    {
+        $value = $_POST[$key] ?? null;
+        return is_string($value) && strlen($value) <= 4096 ? $value : null;
+    }
+
+    /** @param array<string, mixed> $payload @param array<string, string> $headers */
+    private function json(array $payload, int $status = 200, array $headers = []): Response
+    {
+        return new Response(
+            json_encode($payload, JSON_THROW_ON_ERROR),
+            $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store'] + $headers
+        );
+    }
+}
