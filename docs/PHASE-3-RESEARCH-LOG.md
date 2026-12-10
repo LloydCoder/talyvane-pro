@@ -40,7 +40,10 @@ Sources:
 
 PHP provides standard password hashing, verification and rehash functions. Its session documentation recommends strict mode, HttpOnly and Secure cookies, SameSite settings and session ID regeneration after authentication/privilege changes. These are used rather than inventing a custom cryptographic primitive.
 
+cPanel EasyApache 4 lists an `argon2` PHP extension option for supported PHP builds. That establishes package availability in the EasyApache catalogue, not that any particular shared-hosting account has the extension enabled. Confirm it in the selected domain's actual PHP runtime and make preflight fail if it is absent.
+
 Sources:
+- https://docs.cpanel.net/ea4/php/php-options/
 - https://www.php.net/manual/en/function.password-hash.php
 - https://www.php.net/manual/en/function.password-verify.php
 - https://www.php.net/manual/en/session.security.ini.php
