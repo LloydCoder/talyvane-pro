@@ -202,33 +202,19 @@ return [
             if ((int) $events->fetchColumn() !== 1) {
                 throw new RuntimeException('Granting media rights must append an audit event.');
             }
+            if (!$consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('The owner should be able to re-grant the current consent version.');
+            }
+            $publishState = $pdo->prepare(
+                "UPDATE companion_profiles SET lifecycle_state='PUBLISHED' WHERE id=:profile"
+            );
+            $publishState->execute(['profile' => $profileId]);
             if (!$rights->revoke($ownerSession->sessionToken, $grantId, 'OWNER_WITHDREW_PERMISSION')) {
                 throw new RuntimeException('The media-rights subject should be able to revoke their own grant.');
             }
             $events->execute(['grant' => $grantId]);
             if ((int) $events->fetchColumn() !== 2) {
                 throw new RuntimeException('Revoking media rights must append an audit event.');
-            }
-            $profileState = $pdo->prepare(
-                "UPDATE companion_profiles SET publication_consent_at=UTC_TIMESTAMP(),
-                    publication_consent_revoked_at=NULL, lifecycle_state='PUBLISHED' WHERE id=:profile"
-            );
-            $profileState->execute(['profile' => $profileId]);
-            $rights->grant(
-                $ownerSession->sessionToken,
-                $assetId,
-                $userIds[0],
-                'PROFILE_PUBLICATION',
-                ['PUBLIC_PROFILE']
-            );
-            $latestGrant = $pdo->prepare(
-                'SELECT id FROM media_rights_grants WHERE asset_id=:asset ORDER BY granted_at DESC, id DESC LIMIT 1'
-            );
-            $latestGrant->execute(['asset' => $assetId]);
-            $replacementGrantId = $latestGrant->fetchColumn();
-            if (!is_string($replacementGrantId)
-                || !$rights->revoke($ownerSession->sessionToken, $replacementGrantId, 'OWNER_WITHDREW_PERMISSION')) {
-                throw new RuntimeException('The replacement rights grant should be revocable.');
             }
             $suspended = $pdo->prepare('SELECT lifecycle_state FROM companion_profiles WHERE id=:profile');
             $suspended->execute(['profile' => $profileId]);
