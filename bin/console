@@ -2,6 +2,9 @@
 <?php
 declare(strict_types=1);
 use Talyvane\Core\Config\Environment;
+use Talyvane\Core\Config\Config;
+use Talyvane\Booking\BookingOfferService;
+use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Core\Database\DatabaseConfig;
 use Talyvane\Core\Database\DatabaseHealthCheck;
 use Talyvane\Core\Database\MigrationRunner;
@@ -24,7 +27,7 @@ try{
   fwrite(STDOUT,"Initial administrator created: ".$userId.PHP_EOL."Sign in and enrol TOTP MFA before using privileged capabilities.".PHP_EOL);exit(0);
  }
  if($command==='booking:offers:expire'){
-  if(getenv('BOOKING_WORKFLOWS_ENABLED')!=='true'||getenv('CONCIERGE_OPERATIONS_ENABLED')!=='true'){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
   $count=(new BookingOfferService($pdo,new AuthorizationService($pdo)))->expireDue(50);
   fwrite(STDOUT,"Expired offers processed: ".$count.PHP_EOL);exit(0);
