@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Talyvane\Booking;
 
-use DateTimeImmutable;
 use DomainException;
 use PDO;
 use Throwable;
@@ -51,9 +50,9 @@ final class BookingActivityConsentService
 
             $consentId = self::uuidV4();
             $insert = $this->pdo->prepare(
-                \"INSERT INTO booking_activity_consent_events
+                "INSERT INTO booking_activity_consent_events
                  (consent_id, booking_id, actor_user_id, activity_code, event_type, policy_version, occurred_at)
-                 VALUES (:consent, :booking, :actor, :activity, 'GRANTED', :version, :occurred)\"
+                 VALUES (:consent, :booking, :actor, :activity, 'GRANTED', :version, :occurred)"
             );
             $insert->execute([
                 'consent' => $consentId,
@@ -105,9 +104,9 @@ final class BookingActivityConsentService
             $this->policy->assertWithdrawalAllowed(true, (string) $event['event_type']);
 
             $insert = $this->pdo->prepare(
-                \"INSERT INTO booking_activity_consent_events
+                "INSERT INTO booking_activity_consent_events
                  (consent_id, booking_id, actor_user_id, activity_code, event_type, policy_version, occurred_at)
-                 VALUES (:consent, :booking, :actor, :activity, 'WITHDRAWN', NULL, :occurred)\"
+                 VALUES (:consent, :booking, :actor, :activity, 'WITHDRAWN', NULL, :occurred)"
             );
             $insert->execute([
                 'consent' => $consentId,
