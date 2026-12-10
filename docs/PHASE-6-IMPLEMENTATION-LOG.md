@@ -10,7 +10,7 @@ The initial pure PHP booking state machine was implemented and its transition po
 - Added app/Booking/AvailabilityReservationService.php with companion-profile serialization locking, accepted-request/window ownership checks, overlap rejection, expiring holds and concierge-authorized hold confirmation/release.
 - Added tests/Integration/BookingSchemaIntegrationTest.php to verify all eight booking tables use InnoDB, private-payload metadata exists and booking event sequence uniqueness is enforced.
 - The repository requires concierge permission booking.manage through the existing authorization service. Companion actions are tied to the owner of the selected companion profile.
-- The private payload must be encrypted by an upstream service. No encryption implementation is claimed by this commit.
+- Added app/Booking/PrivatePayloadCipher.php: XChaCha20-Poly1305 authenticated encryption, random nonce per payload, booking-ID associated data, explicit key-version metadata and retained-old-key decryption for controlled rotation. Keys are constructor-injected; deployment secret-manager wiring and rotation operations are not implemented.
 
 ## Verification
 An earlier test run on commit bd1a7d11d48ba07786df355f0f5ae08186306b7e exposed one incorrect test expectation: the companion decline transition correctly requires a reason code. The test was corrected in commit dd71ba8fa97351d09cf8ab67910ca508f0610bff. PHP CI and Security Analysis for the subsequent schema/repository commits must be checked before claiming a pass.
@@ -31,3 +31,10 @@ Verified on commit `eebd816888043830fb762ae892e02cc7630e6d88`:
 - Full-history Gitleaks scan: passed.
 
 This resolves the CI regression only. It does not complete the outstanding Phase 6 workstreams listed in the implementation plan.
+
+
+## Authenticated private-payload encryption slice
+
+Added PrivatePayloadCipher and unit tests for authenticated round-trip, tamper detection, cross-booking ciphertext substitution, key-version rotation and malformed keyring rejection. The class deliberately accepts binary keys through dependency injection; no key material is stored in the repository or database. CI for the newest commit is pending and this slice is not considered verified until both PHP runtime lanes and security workflows complete.
+
+The overall Phase 6 status remains partial: there is still no private booking HTTP intake, concierge queue/assignment/offer service, participant booking portal, atomic final confirmation coordinator, separate activity-consent and safeguarding workflow, outbox dispatcher, retention/erasure worker or comprehensive repository/concurrency integration coverage.
