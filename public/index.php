@@ -14,6 +14,7 @@ use Talyvane\Identity\AccountService;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\IdentityLinkNotifier;
 use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\MfaAttemptThrottle;
 use Talyvane\Identity\Mfa\MfaService;
 use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\SecurityEventRecorder;
@@ -73,6 +74,7 @@ try {
             $sessions,
             $mfa,
             new LoginThrottle($pdo, $applicationKey),
+            new MfaAttemptThrottle($pdo),
             new SecurityEventRecorder($pdo, $applicationKey)
         );
 
