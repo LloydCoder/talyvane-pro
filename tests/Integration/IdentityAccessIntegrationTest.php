@@ -112,6 +112,18 @@ return [
             if (!$mfa->consumeRecoveryCode($userId, $codes[0]) || $mfa->consumeRecoveryCode($userId, $codes[0])) {
                 throw new RuntimeException('Recovery codes must be single-use.');
             }
+
+            $pendingEnrollment = $mfa->beginTotpEnrollment($userId, $now + 40);
+            $correctSetupCode = Totp::codeAt($pendingEnrollment['secret'], $now + 40);
+            $wrongSetupCode = str_pad((string) (((int) $correctSetupCode + 1) % 1000000), 6, '0', STR_PAD_LEFT);
+            for ($attemptIndex = 0; $attemptIndex < 5; ++$attemptIndex) {
+                $mfa->confirmTotpEnrollment($userId, $pendingEnrollment['method_id'], $wrongSetupCode, $now + 40);
+            }
+            $pendingState = $pdo->prepare('SELECT status FROM mfa_methods WHERE id = :id');
+            $pendingState->execute(['id' => $pendingEnrollment['method_id']]);
+            if ($pendingState->fetchColumn() !== 'EXPIRED') {
+                throw new RuntimeException('MFA enrollment must expire after five incorrect confirmation attempts.');
+            }
             $authorization = new AuthorizationService($pdo);
             $verification = new VerificationService($pdo, $authorization);
             $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
@@ -150,6 +162,18 @@ return [
 
             $roleAssignments = new RoleAssignmentService($pdo, $authorization);
             $roleAssignments->assign($adminIds[0], $userId, 'verification_reviewer', 'case', $caseId, 2, $adminIds[1], 2);
+
+            try {
+                $roleAssignments->assign($adminIds[0], $userId, 'super_admin', 'global', null, 2);
+                throw new RuntimeException('A high-impact role must require independent second approval.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'second approver')) {
+                    throw $exception;
+                }
+            }
+            if ($mfa->disableTotp($userId, $enrollment['method_id'], 2, $now + 50)) {
+                throw new RuntimeException('A privileged user must retain at least one active MFA factor.');
+            }
 
             $loginFlow = new AuthenticationService(
                 $pdo,
