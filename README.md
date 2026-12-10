@@ -51,6 +51,13 @@ This is an independent implementation. No historical V-Prive source or assets ha
 - [Architecture decisions](docs/PHASE-3-DECISIONS.md)
 - [Implementation log](docs/PHASE-3-IMPLEMENTATION-LOG.md)
 
+## Phase 4 documentation
+
+- [Administration and operations plan](docs/PHASE-4-ADMIN-OPERATIONS-PLAN.md)
+- [Admin operations charter](docs/PHASE-4-ADMIN-OPERATIONS-CHARTER.md)
+- [Implementation plan](docs/PHASE-4-IMPLEMENTATION-PLAN.md)
+- [Implementation log](docs/PHASE-4-IMPLEMENTATION-LOG.md)
+
 ## Ownership and third-party materials
 
 All original work commissioned or created specifically for this project is intended to be owned by the project founder, subject to effective written assignments and applicable law. Third-party dependencies, media, fonts and other assets retain their respective licence terms. No inherited foundation-template material may be incorporated without documented rights. No project licence has been granted by this repository; absence of a licence does not remove GitHub platform permissions to view and fork public repositories.
