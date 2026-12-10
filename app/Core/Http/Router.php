@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Core\\Http;
+namespace Talyvane\Core\\Http;
 
 use InvalidArgumentException;
 
