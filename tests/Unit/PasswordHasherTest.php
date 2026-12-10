@@ -19,8 +19,8 @@ return [
         }
     },
     'uses Argon2id when the runtime supports it' => static function (): void {
-        if (!in_array('argon2id', password_algos(), true)) {
-            return;
+        if (!defined('PASSWORD_ARGON2ID') || !in_array('argon2id', password_algos(), true)) {
+            throw new RuntimeException('The application requires PHP Argon2id support.');
         }
 
         $hash = (new PasswordHasher())->hash('another secure passphrase');
