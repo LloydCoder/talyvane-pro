@@ -213,6 +213,7 @@ return new class implements Migration {
         $permissions = [
             ['account.read', 'Read own account', 0],
             ['account.update', 'Update own account', 0],
+            ['account.status.manage', 'Suspend or restore accounts under policy', 1],
             ['session.revoke', 'Revoke own sessions', 0],
             ['privacy.request', 'Submit own privacy requests', 0],
             ['profile.manage', 'Manage own companion profile', 0],
@@ -250,8 +251,8 @@ return new class implements Migration {
             'finance_operator' => ['finance.operations.read'],
             'content_editor' => ['content.manage'],
             'support_operator' => ['support.account.read'],
-            'security_administrator' => ['security.audit.read', 'security.sessions.revoke'],
-            'super_admin' => ['platform.settings.manage', 'user.roles.manage', 'verification.case.assign'],
+            'security_administrator' => ['security.audit.read', 'security.sessions.revoke', 'account.status.manage'],
+            'super_admin' => ['platform.settings.manage', 'user.roles.manage', 'verification.case.assign', 'account.status.manage'],
         ];
         $link = $pdo->prepare(
             'INSERT INTO role_permissions (role_id, permission_id)
