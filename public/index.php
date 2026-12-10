@@ -180,7 +180,7 @@ try {
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
                 new BookingOfferService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
                 new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
-                new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy($activityCodes)),
+                new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy($activityCodes), $approvedJurisdictions),
                 new BookingPortalQueryService($pdo, $authorization, $payloadCipher),
                 $activityPolicyVersion,
                 $applicationUrl
