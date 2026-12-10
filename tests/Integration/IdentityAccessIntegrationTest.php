@@ -381,11 +381,13 @@ return [
             if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
                 throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
-            if (
-                $sessions->authenticate($completed->session->sessionToken, $now + 96) !== null
-                || $sessions->authenticate($rotatedSession->sessionToken, $now + 96) === null
-            ) {
-                throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
+            $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
+            if ($oldAfterRotation !== null) {
+                throw new RuntimeException('Session rotation must revoke the old token.');
+            }
+            $newAfterRotation = $sessions->authenticate($rotatedSession->sessionToken, $now + 96);
+            if ($newAfterRotation === null) {
+                throw new RuntimeException('Session rotation must issue a live replacement token.');
             }
 
             $clientLowSession = $sessions->create($userId, now: $now + 96);
