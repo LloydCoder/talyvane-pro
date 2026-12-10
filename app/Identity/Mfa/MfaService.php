@@ -7,12 +7,17 @@ namespace Talyvane\Identity\Mfa;
 use PDO;
 use RuntimeException;
 use Throwable;
+use Talyvane\Identity\Session\SessionService;
 
 final class MfaService
 {
     private string $encryptionKey;
 
-    public function __construct(private readonly PDO $pdo, string $applicationKey)
+    public function __construct(
+        private readonly PDO $pdo,
+        string $applicationKey,
+        private readonly SessionService $sessions,
+    )
     {
         if (preg_match('/\A[a-f0-9]{64}\z/iD', $applicationKey) !== 1 || !extension_loaded('openssl')) {
             throw new RuntimeException('A valid application key and OpenSSL are required for MFA secrets.');
@@ -205,13 +210,14 @@ final class MfaService
         return (int) $statement->fetchColumn() > 0;
     }
 
-    public function disableTotp(string $userId, string $methodId, int $authLevel, ?int $now = null): bool
+    public function disableTotp(string $sessionToken, string $methodId, ?int $now = null): bool
     {
-        if ($authLevel < 2) {
+        $now ??= time();
+        $identity = $this->sessions->authenticate($sessionToken, $now);
+        if ($identity === null || $identity->authLevel < 2) {
             return false;
         }
-
-        $now ??= time();
+        $userId = $identity->userId;
         $this->pdo->beginTransaction();
         try {
             $lock = $this->pdo->prepare('SELECT id FROM users WHERE id = :user_id FOR UPDATE');
