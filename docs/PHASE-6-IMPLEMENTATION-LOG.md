@@ -45,3 +45,10 @@ The overall Phase 6 status remains partial: there is still no private booking HT
 Added `BookingActivityConsentPolicy` and `BookingActivityConsentService`. Consent is explicitly separate from booking state: a grant requires a confirmed booking, an identified booking participant, a configured activity code and an explicit policy version. Withdrawal is recorded as a new immutable `WITHDRAWN` event tied to the participant's consent ID; no booking state or generic acknowledgement is treated as activity consent. The service serializes grant/withdraw operations through the booking row and uses an append-only event table.
 
 Added migration `20261210190000_create_booking_activity_consent_events.php`, policy unit tests and schema integration assertions. Consent UI/HTTP endpoints, activity catalog configuration, safeguarding escalation, and end-to-end participant authentication/authorization integration are still required. This is a domain/service foundation, not a production-enabled consent flow.
+
+
+## Additional Phase 6 implementation slice — notification outbox dispatcher
+
+Added `BookingNotificationTemplateCatalog` with a fixed allow-list of minimal-content messages and `BookingNotificationOutboxDispatcher`. The dispatcher claims bounded batches using InnoDB row locks with `SKIP LOCKED`, leases rows with a random claim token, sends outside the claim transaction, acknowledges only when the lease token still matches, and applies bounded exponential retry before terminal failure. It deliberately does not render `payload_json` into outbound messages. Added migration `20261210200000_add_booking_outbox_claim_leases.php`, template unit tests and schema assertions for lease/retry columns.
+
+Remaining notification release work: provider delivery integration tests, handling/alerting for terminal failures, scheduled worker wiring, transport-level idempotency to mitigate duplicate delivery after an accepted send followed by a database acknowledgement failure, and operational monitoring. The dispatcher is not yet wired into production entrypoints or enabled by default.
