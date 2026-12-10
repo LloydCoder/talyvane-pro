@@ -72,6 +72,27 @@ return [
         if (!$hasSequenceGuard) {
             throw new RuntimeException('Booking event ledger must enforce unique sequence numbers per request.');
         }
+        $eventIdQuery = $pdo->prepare('SELECT id FROM booking_events WHERE booking_id = :booking ORDER BY id LIMIT 1');
+        $eventIdQuery->execute(['booking' => $firstId]);
+        $eventId = (int) $eventIdQuery->fetchColumn();
+        $eventUpdateRejected = false;
+        try {
+            $pdo->prepare("UPDATE booking_events SET reason_code = 'TAMPERED' WHERE id = :id")->execute(['id' => $eventId]);
+        } catch (PDOException) {
+            $eventUpdateRejected = true;
+        }
+        if (!$eventUpdateRejected) {
+            throw new RuntimeException('Booking events must not be mutable.');
+        }
+        $eventDeleteRejected = false;
+        try {
+            $pdo->prepare('DELETE FROM booking_events WHERE id = :id')->execute(['id' => $eventId]);
+        } catch (PDOException) {
+            $eventDeleteRejected = true;
+        }
+        if (!$eventDeleteRejected) {
+            throw new RuntimeException('Booking events must not be deletable.');
+        }
         $triggerRows = $pdo->query(
             "SHOW TRIGGERS WHERE `Trigger` IN (
                 'booking_events_reject_update', 'booking_events_reject_delete',
