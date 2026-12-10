@@ -11,6 +11,14 @@ return [
             throw new RuntimeException('Booking confirmation must never imply activity consent.');
         }
     },
+    'activity-code catalog exposes only explicitly configured codes and remains empty by default' => static function (): void {
+        $configured = new BookingActivityConsentPolicy(['DINNER_COMPANIONSHIP', 'EVENT_ATTENDANCE']);
+        $empty = new BookingActivityConsentPolicy([]);
+        if ($configured->allowedActivities() !== ['DINNER_COMPANIONSHIP', 'EVENT_ATTENDANCE']
+            || $empty->allowedActivities() !== []) {
+            throw new RuntimeException('Only explicitly configured activity codes may be exposed to participant interfaces.');
+        }
+    },
     'activity consent requires confirmed booking and an actual participant' => static function (): void {
         $policy = new BookingActivityConsentPolicy(['DINNER_COMPANIONSHIP']);
         foreach ([['ACCEPTED', true], ['CONFIRMED', false]] as [$state, $participant]) {
