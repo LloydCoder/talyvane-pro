@@ -19,6 +19,8 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 - [Phase 0 forensic research log](docs/PHASE-0-RESEARCH-LOG.md)
 - [Contributor and asset rights checklist](docs/CONTRIBUTOR-AND-ASSET-RIGHTS-CHECKLIST.md)
 - [Phase 1 implementation plan](docs/PHASE-1-IMPLEMENTATION-PLAN.md)
+- [Phase 1 architecture decisions](docs/PHASE-1-ARCHITECTURE-DECISIONS.md)
+- [Phase 1 implementation log](docs/PHASE-1-IMPLEMENTATION-LOG.md)
 
 ## Ownership and third-party materials
 
@@ -29,6 +31,10 @@ Do not submit credentials, personal data, identity evidence, private media, prod
 ## Technical direction
 
 PHP-first modular monolith; MySQL/MariaDB; Apache/cPanel shared-hosting compatibility; one unified database with versioned migrations. No mandatory Node, Docker, Redis, AWS or VPS dependency. These are design constraints, not yet implemented capabilities.
+
+## Development checks
+
+Run `make verify` to lint all PHP files and execute the native test suite. The initial foundation has no runtime Composer dependencies.
 
 ## Important release gates
 
