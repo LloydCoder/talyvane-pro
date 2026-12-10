@@ -106,7 +106,7 @@ final class BookingNotificationOutboxDispatcher
                 }
             } catch (Throwable $exception) {
                 $terminal = $item['attempts'] >= $this->maxAttempts;
-                $errorCode = $exception instanceof \\DomainException ? 'TEMPLATE_REJECTED' : 'DELIVERY_FAILED';
+                $errorCode = $exception instanceof \DomainException ? 'TEMPLATE_REJECTED' : 'DELIVERY_FAILED';
                 $delay = min(3600, 30 * (2 ** min(7, $item['attempts'] - 1)));
                 $update = $this->pdo->prepare(
                     "UPDATE booking_notification_outbox
