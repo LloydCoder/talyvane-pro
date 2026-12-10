@@ -320,15 +320,18 @@ return [
             }
             $rateLimit->clear('unknown@example.test', '203.0.113.11');
 
-            $lifecycle = new AccountLifecycleService($pdo, $sessions);
-            if (!$lifecycle->transition($userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
-                throw new RuntimeException('Active account should be suspendable through the lifecycle service.');
+            $lifecycle = new AccountLifecycleService($pdo, $sessions, $authorization);
+            if ($lifecycle->transition($adminLowSession->sessionToken, $userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
+                throw new RuntimeException('A low-assurance administrator session must not change account status.');
+            }
+            if (!$lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
+                throw new RuntimeException('An MFA-authenticated security administrator should be able to suspend an account.');
             }
             if ($sessions->authenticate($rotatedSession->sessionToken, $now + 101) !== null) {
                 throw new RuntimeException('Account suspension must revoke all active sessions.');
             }
-            if (!$lifecycle->transition($userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
-                || $lifecycle->transition($userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
+            if (!$lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
+                || $lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
                 throw new RuntimeException('Account lifecycle transition validation failed.');
             }
 
