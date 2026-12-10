@@ -35,6 +35,7 @@ return [
             [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
         );
         (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+        $sessions = new SessionService($pdo);
         $authorization = new AuthorizationService($pdo);
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
@@ -43,7 +44,6 @@ return [
         $availabilityWindows = new BookingAvailabilityWindowService($pdo, $sessions, ['NG']);
         $completion = new BookingCompletionService($pdo, $authorization);
         $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
-        $sessions = new SessionService($pdo);
         $payloadKeyV1 = random_bytes(32);
         $payloadKeyV2 = random_bytes(32);
         $fingerprintKey = random_bytes(32);
