@@ -41,14 +41,14 @@ return [
             'client_age_verified' => true, 'companion_age_verified' => true,
             'client_identity_verified' => true, 'companion_identity_verified' => true,
             'profile_published' => true, 'profile_consent_current' => true,
-            'profile_jurisdiction_approved' => true, 'companion_acceptance_recorded' => true,
+            'profile_jurisdiction_approved' => true, 'profile_media_rights_current' => true, 'companion_acceptance_recorded' => true,
             'client_acknowledgement_recorded' => true, 'companion_acknowledgement_recorded' => true,
             'availability_hold_active' => true, 'safeguarding_clear' => true,
         ];
         foreach ([
             'client_active', 'companion_active', 'client_age_verified', 'companion_age_verified',
             'client_identity_verified', 'companion_identity_verified', 'profile_published',
-            'profile_consent_current', 'profile_jurisdiction_approved', 'companion_acceptance_recorded',
+            'profile_consent_current', 'profile_jurisdiction_approved', 'profile_media_rights_current', 'companion_acceptance_recorded',
             'client_acknowledgement_recorded', 'companion_acknowledgement_recorded',
             'availability_hold_active', 'safeguarding_clear',
         ] as $gate) {
