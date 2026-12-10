@@ -818,6 +818,15 @@ return [
         if ($disputedStatus->fetchColumn() !== 'DISPUTED' || (int) $disputeEvent->fetchColumn() !== 1) {
             throw new RuntimeException('A client dispute must transition a completed booking and preserve its reason in the audit timeline.');
         }
+        $postCompletionRetryRejected = false;
+        try {
+            $completion->complete($acceptedBookingId, $conciergeId, 2, 'DUPLICATE_COMPLETION');
+        } catch (DomainException) {
+            $postCompletionRetryRejected = true;
+        }
+        if (!$postCompletionRetryRejected) {
+            throw new RuntimeException('A dispute raised after completion must not create a second completion review.');
+        }
         $disputedConciergeQueue = $operations->queue($conciergeId, 2);
         if (!in_array($acceptedBookingId, array_column($disputedConciergeQueue, 'booking_id'), true)) {
             throw new RuntimeException('Disputed bookings must return to the assigned concierge queue for resolution.');
