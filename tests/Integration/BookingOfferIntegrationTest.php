@@ -165,6 +165,24 @@ return [
         if (!$wrongActorRejected) {
             throw new RuntimeException('A non-owner must not respond to a companion offer.');
         }
+        $expireClientAge = $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        );
+        $expireClientAge->execute(['user' => $clientId]);
+        $staleClientRejected = false;
+        try {
+            $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
+        } catch (DomainException) {
+            $staleClientRejected = true;
+        }
+        if (!$staleClientRejected) {
+            throw new RuntimeException('Companion acceptance must revalidate the client age assurance.');
+        }
+        $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        )->execute(['user' => $clientId]);
         $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
         $accepted = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
         $accepted->execute(['id' => $acceptedBookingId]);
