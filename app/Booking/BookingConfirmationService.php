@@ -80,6 +80,40 @@ final class BookingConfirmationService
             $profileJurisdictionApproved = $profile['jurisdiction_status'] === 'APPROVED'
                 && hash_equals((string) $profile['country_code'], (string) $booking['jurisdiction_code']);
 
+            $mediaRightsQuery = $this->pdo->prepare(
+                "SELECT COUNT(*) AS total,
+                        SUM(CASE WHEN a.scan_status = 'CLEAN'
+                            AND a.moderation_status = 'APPROVED'
+                            AND pm.approved_at IS NOT NULL
+                            AND mr.subject_user_id = :owner
+                            AND a.uploader_user_id = mr.subject_user_id
+                            AND mr.purpose = 'PROFILE_PUBLICATION'
+                            AND a.retention_status = 'ACTIVE'
+                            AND mr.revoked_at IS NULL
+                            AND (mr.expires_at IS NULL OR mr.expires_at > :now)
+                            AND JSON_CONTAINS(mr.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
+                            AND EXISTS (
+                                SELECT 1 FROM media_renditions rd
+                                WHERE rd.asset_id = a.id AND rd.revoked_at IS NULL
+                                  AND rd.rendition_type = 'PUBLIC'
+                            )
+                            THEN 1 ELSE 0 END) AS eligible
+                 FROM companion_profile_media pm
+                 INNER JOIN media_assets a ON a.id = pm.asset_id
+                 INNER JOIN media_rights_grants mr ON mr.id = pm.rights_grant_id
+                 WHERE pm.profile_id = :profile AND pm.revision_id = :revision"
+            );
+            $mediaRightsQuery->execute([
+                'owner' => $companionUserId,
+                'now' => gmdate('Y-m-d H:i:s'),
+                'profile' => $booking['companion_profile_id'],
+                'revision' => $profile['current_revision_id'],
+            ]);
+            $mediaRightsState = $mediaRightsQuery->fetch(PDO::FETCH_ASSOC);
+            $profileMediaRightsCurrent = is_array($mediaRightsState)
+                && (int) $mediaRightsState['total'] > 0
+                && (int) $mediaRightsState['total'] === (int) $mediaRightsState['eligible'];
+
             $acceptance = $this->pdo->prepare(
                 "SELECT actor_user_id FROM booking_events
                  WHERE booking_id = :booking AND to_state = 'ACCEPTED'
@@ -140,6 +174,7 @@ final class BookingConfirmationService
                 'profile_published' => $profilePublished,
                 'profile_consent_current' => $profileConsentCurrent,
                 'profile_jurisdiction_approved' => $profileJurisdictionApproved,
+                'profile_media_rights_current' => $profileMediaRightsCurrent,
                 'companion_acceptance_recorded' => $companionAccepted,
                 'client_acknowledgement_recorded' => $clientAcknowledged,
                 'companion_acknowledgement_recorded' => $companionAcknowledged,
