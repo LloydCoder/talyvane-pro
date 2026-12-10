@@ -11,6 +11,7 @@ use Talyvane\Companion\Profile\CompanionProfileService;
 use Talyvane\Companion\Profile\ProfileCategoryService;
 use Talyvane\Companion\Profile\ProfileConsentService;
 use Talyvane\Companion\Profile\ProfileMediaService;
+use Talyvane\Companion\Profile\ProfileAgencyAffiliationService;
 use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;

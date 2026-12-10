@@ -20,6 +20,7 @@ use Talyvane\Companion\Media\MediaReviewService;
 use Talyvane\Companion\Media\MediaRenditionService;
 use Talyvane\Companion\Profile\CompanionProfileService;
 use Talyvane\Companion\Profile\ProfileBadgeService;
+use Talyvane\Companion\Profile\ProfileAgencyAffiliationService;
 use Talyvane\Companion\Profile\ProfileCategoryService;
 use Talyvane\Companion\Profile\ProfileComplianceService;
 use Talyvane\Companion\Profile\ProfileConsentService;
@@ -121,6 +122,7 @@ try {
                 $mediaIntake,
                 $mediaRights,
                 $profileMedia,
+                new ProfileAgencyAffiliationService($pdo, $sessions, $authorization),
                 $sessions,
                 $applicationUrl
             ))->register($router);

@@ -49,7 +49,7 @@ final class ProfileAgencyAffiliationService
         $agency = $this->pdo->prepare(
             "SELECT u.id FROM users u
              INNER JOIN user_roles ur ON ur.user_id=u.id AND ur.scope_type='global'
-             INNER JOIN roles r ON r.id=ur.role_id AND r.role_slug IN ('agency_manager', 'agency_staff')
+             INNER JOIN roles r ON r.id=ur.role_id AND r.role_slug = 'agency_manager'
              WHERE u.id=:agency AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL LIMIT 1"
         );
         $agency->execute(['agency' => $agencyUserId]);
