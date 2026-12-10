@@ -15,7 +15,13 @@ use Talyvane\Admin\Http\AdminHttpController;
 use Talyvane\Admin\Http\ProfileAdminHttpController;
 use Talyvane\Admin\Http\VerificationAdminHttpController;
 use Talyvane\Companion\Http\CompanionProfileHttpController;
+use Talyvane\Companion\Discovery\PublicDiscoveryHttpController;
+use Talyvane\Companion\Discovery\PublicDiscoveryQueryService;
+use Talyvane\Companion\Discovery\PublicDiscoveryRenderer;
+use Talyvane\Companion\Discovery\PublicDiscoveryRateLimiter;
+use Talyvane\Companion\Profile\PublicProfileQueryService;
 use Talyvane\Companion\Media\MediaIntakeService;
+use Talyvane\Companion\Media\MediaDeliveryService;
 use Talyvane\Companion\Media\MediaPreviewService;
 use Talyvane\Companion\Media\MediaRightsService;
 use Talyvane\Companion\Media\MediaReviewService;
@@ -164,6 +170,48 @@ try {
             ))->register($router);
         }
     }
+
+    $discoveryEnabled = Config::bool('PUBLIC_DISCOVERY_ENABLED', false);
+    $indexingEnabled = $discoveryEnabled && Config::bool('PUBLIC_DISCOVERY_INDEXING_ENABLED', false);
+    $applicationUrl = Config::string('APP_URL');
+    $urlParts = parse_url($applicationUrl);
+    if (!is_array($urlParts) || !isset($urlParts['scheme'], $urlParts['host'])
+        || !in_array(strtolower((string) $urlParts['scheme']), ['http', 'https'], true)
+        || isset($urlParts['user']) || isset($urlParts['pass'])
+        || isset($urlParts['query']) || isset($urlParts['fragment'])
+        || (isset($urlParts['path']) && !in_array($urlParts['path'], ['', '/'], true))) {
+        throw new RuntimeException('APP_URL must be a trusted origin without credentials, path, query or fragment.');
+    }
+    if (Config::string('APP_ENV', 'production') === 'production'
+        && strtolower((string) $urlParts['scheme']) !== 'https') {
+        throw new RuntimeException('Public discovery requires an HTTPS application URL in production.');
+    }
+
+    $discoveryQuery = null;
+    $profileQuery = null;
+    $mediaDelivery = null;
+    $discoveryRateLimiter = null;
+    if ($discoveryEnabled) {
+        $discoveryPdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $discoveryQuery = new PublicDiscoveryQueryService($discoveryPdo);
+        $profileQuery = new PublicProfileQueryService($discoveryPdo);
+        $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
+        $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
+            ? $configuredMediaPath
+            : dirname(__DIR__) . DIRECTORY_SEPARATOR . $configuredMediaPath;
+        $mediaDelivery = new MediaDeliveryService($discoveryPdo, $privateMediaRoot);
+        $discoveryRateLimiter = new PublicDiscoveryRateLimiter($discoveryPdo, Config::string('APP_KEY'));
+    }
+    (new PublicDiscoveryHttpController(
+        $discoveryQuery,
+        $profileQuery,
+        $mediaDelivery,
+        $discoveryEnabled,
+        $indexingEnabled,
+        rtrim($applicationUrl, '/'),
+        new PublicDiscoveryRenderer(),
+        $discoveryRateLimiter
+    ))->register($router);
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {

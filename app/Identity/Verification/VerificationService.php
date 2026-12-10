@@ -140,7 +140,7 @@ final class VerificationService
                 throw $exception;
             }
 
-            $query = $this->pdo->prepare('SELECT user_id, verification_type, provider, status FROM verification_cases WHERE id = :id FOR UPDATE');
+            $query = $this->pdo->prepare('SELECT user_id, verification_type, provider, status, assigned_reviewer_id FROM verification_cases WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $caseId]);
             $case = $query->fetch();
             if (!is_array($case) || !hash_equals((string) $case['provider'], $provider)) {
@@ -174,14 +174,14 @@ final class VerificationService
                 'id' => $caseId,
             ]);
 
-            if (is_string($caseRow['assigned_reviewer_id'])) {
+            if (is_string($case['assigned_reviewer_id'] ?? null)) {
                 $revokeRole = $this->pdo->prepare(
                     "DELETE FROM user_roles WHERE user_id=:user
                      AND role_id=(SELECT id FROM roles WHERE role_slug='verification_reviewer')
                      AND scope_type='case' AND scope_id=:case"
                 );
                 $revokeRole->execute([
-                    'user' => $caseRow['assigned_reviewer_id'],
+                    'user' => $case['assigned_reviewer_id'],
                     'case' => $caseId,
                 ]);
             }

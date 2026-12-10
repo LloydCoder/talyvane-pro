@@ -33,19 +33,20 @@ final class MediaDeliveryService
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id AND g.subject_user_id=p.owner_user_id
              AND g.purpose='PROFILE_PUBLICATION' AND a.uploader_user_id=p.owner_user_id
              WHERE rd.id=:id AND rd.rendition_type='PUBLIC' AND rd.revoked_at IS NULL
-               AND p.lifecycle_state='PUBLISHED' AND p.jurisdiction_status='APPROVED'
+               AND p.lifecycle_state='PUBLISHED' AND p.published_at IS NOT NULL AND p.jurisdiction_status='APPROVED'
                AND p.publication_consent_at IS NOT NULL AND p.publication_consent_revoked_at IS NULL
+               AND JSON_VALID(r.snapshot_json)=1
                AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                AND pm.approved_at IS NOT NULL
                AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :age_now)
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );

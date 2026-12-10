@@ -29,6 +29,8 @@ final class PublicProfileQueryService
              INNER JOIN users u ON u.id=p.owner_user_id
              INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id
              WHERE p.slug=:slug AND p.lifecycle_state='PUBLISHED'
+               AND p.published_at IS NOT NULL AND JSON_VALID(r.snapshot_json)=1
+               AND r.content_hash=SHA2(r.snapshot_json,256)
                AND p.jurisdiction_status='APPROVED'
                AND p.publication_consent_at IS NOT NULL
                AND p.publication_consent_revoked_at IS NULL
@@ -36,11 +38,11 @@ final class PublicProfileQueryService
                AND r.moderation_status='APPROVED'
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :age_now)
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );
@@ -123,14 +125,16 @@ final class PublicProfileQueryService
         }
 
         $categories = $this->pdo->prepare(
-            "SELECT c.label FROM companion_profile_categories pc
+            "SELECT c.category_key FROM companion_profile_categories pc
              INNER JOIN companion_categories c ON c.id=pc.category_id AND c.is_active=1
              WHERE pc.profile_id=(SELECT id FROM companion_profiles WHERE slug=:slug)
-               AND pc.approved_at IS NOT NULL ORDER BY c.sort_order ASC"
+               AND pc.approved_at IS NOT NULL
+               AND (c.jurisdiction_code IS NULL OR c.jurisdiction_code=(SELECT country_code FROM companion_profiles WHERE slug=:category_country_slug))
+             ORDER BY c.sort_order ASC"
         );
-        $categories->execute(['slug' => $slug]);
+        $categories->execute(['slug' => $slug, 'category_country_slug' => $slug]);
         $scalar['categories'] = array_map(
-            static fn (array $item): string => (string) $item['label'],
+            static fn (array $item): string => (string) $item['category_key'],
             $categories->fetchAll()
         );
         $scalar['media'] = $items;

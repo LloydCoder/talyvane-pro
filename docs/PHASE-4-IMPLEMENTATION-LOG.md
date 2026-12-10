@@ -60,3 +60,8 @@ The tests now tear down migrations in reverse dependency order and assert only t
 - Malware scanning provider decision if required by the deployment risk assessment.
 - Private storage path, quotas, backups, permissions and actual cPanel host test.
 - HTTPS, mail delivery, secrets management, monitoring and incident response.
+
+
+## Phase 5 read-path hardening (2026-12-10)
+
+The Phase 5 branch adds deterministic `created_at DESC, id DESC` tie-breaking to latest identity-verification lookups in the public profile and media-delivery read paths. A new positive-path MySQL integration test exercises a fully eligible published profile, approved category/media, public-field search, pagination, sitemap inclusion, JPEG rendition delivery and immediate media-rights revocation. The production malware-scanning provider remains unselected; media inspection is still manual.
