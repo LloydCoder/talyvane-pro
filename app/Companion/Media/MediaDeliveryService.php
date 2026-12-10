@@ -31,6 +31,7 @@ final class MediaDeliveryService
              INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id AND r.moderation_status='APPROVED'
              INNER JOIN users u ON u.id=p.owner_user_id AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id AND g.subject_user_id=p.owner_user_id
+             AND g.purpose='PROFILE_PUBLICATION' AND a.uploader_user_id=p.owner_user_id
              WHERE rd.id=:id AND rd.rendition_type='PUBLIC' AND rd.revoked_at IS NULL
                AND p.lifecycle_state='PUBLISHED' AND p.jurisdiction_status='APPROVED'
                AND p.publication_consent_at IS NOT NULL AND p.publication_consent_revoked_at IS NULL
