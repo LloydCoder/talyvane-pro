@@ -53,15 +53,16 @@ final class ProfileMediaService
         $grant = $this->pdo->prepare(
             "SELECT g.id FROM media_rights_grants g
              INNER JOIN media_assets a ON a.id=g.asset_id
-             WHERE g.id=:grant AND g.asset_id=:asset AND g.subject_user_id=:owner
-               AND a.uploader_user_id=:owner AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+             WHERE g.id=:grant AND g.asset_id=:asset AND g.subject_user_id=:subject_owner
+               AND a.uploader_user_id=:uploader_owner AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
                AND (g.expires_at IS NULL OR g.expires_at > :now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))"
         );
         $grant->execute([
             'grant' => $rightsGrantId,
             'asset' => $assetId,
-            'owner' => $actor->userId,
+            'subject_owner' => $actor->userId,
+            'uploader_owner' => $actor->userId,
             'now' => gmdate('Y-m-d H:i:s', $now),
         ]);
         if (!is_string($grant->fetchColumn())) {
