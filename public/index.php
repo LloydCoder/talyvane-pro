@@ -81,6 +81,7 @@ try {
             $authentication,
             $sessions,
             $mfa,
+            new LoginThrottle($pdo, hash('sha256', $applicationKey . '|public-actions'), 5, 3600, 900),
             $applicationUrl
         ))->register($router);
     }
