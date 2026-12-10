@@ -31,7 +31,8 @@ final class BookingPrivacyRetentionService
                  WHERE private_payload_ciphertext IS NOT NULL
                    AND private_payload_purged_at IS NULL
                    AND privacy_hold_at IS NULL
-                   AND created_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {$this->retentionDays} DAY)
+                   AND status IN ('COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')
+                   AND COALESCE(requested_end_at, created_at) <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {$this->retentionDays} DAY)
                  ORDER BY created_at, id LIMIT {$limit}"
             );
             $ids = $query->fetchAll(PDO::FETCH_COLUMN);
@@ -63,6 +64,8 @@ final class BookingPrivacyRetentionService
                 'SELECT id FROM booking_requests
                  WHERE client_user_id = :user AND private_payload_ciphertext IS NOT NULL
                    AND private_payload_purged_at IS NULL AND privacy_hold_at IS NULL
+                   AND status IN ('COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')
+                   AND (requested_end_at IS NULL OR requested_end_at <= UTC_TIMESTAMP())
                  ORDER BY created_at, id'
             );
             $query->execute(['user' => $userId]);
