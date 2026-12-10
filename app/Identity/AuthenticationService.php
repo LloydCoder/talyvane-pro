@@ -63,7 +63,6 @@ final class AuthenticationService
 
         $session = $this->sessions->create(
             $attempt->userId,
-            1,
             $this->fingerprint($ipAddress),
             $this->fingerprint($userAgentFingerprint ?? ''),
             $now
@@ -122,10 +121,11 @@ final class AuthenticationService
             }
 
             $consume = $this->pdo->prepare(
-                'UPDATE auth_challenges SET consumed_at = :consumed_at WHERE id = :id AND consumed_at IS NULL'
+                'UPDATE auth_challenges SET consumed_at = :consumed_at, verified_at = :verified_at WHERE id = :id AND consumed_at IS NULL'
             );
             $consume->execute([
                 'consumed_at' => gmdate('Y-m-d H:i:s', $now),
+                'verified_at' => gmdate('Y-m-d H:i:s', $now),
                 'id' => $row['id'],
             ]);
             if ($consume->rowCount() !== 1) {
@@ -133,7 +133,7 @@ final class AuthenticationService
                 return AuthenticationResult::denied();
             }
 
-            $session = $this->sessions->create($userId, 2, now: $now);
+            $session = $this->sessions->createFromMfaChallenge($userId, (string) $row['id'], $now);
             $this->pdo->commit();
             $this->events?->record('MFA_CHALLENGE_SUCCEEDED', $userId, null, null, ['auth_level' => 2]);
             return AuthenticationResult::authenticated($session);
