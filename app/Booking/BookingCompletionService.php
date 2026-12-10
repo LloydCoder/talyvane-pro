@@ -67,12 +67,15 @@ final class BookingCompletionService
             }
 
             $review = $this->pdo->prepare(
-                "SELECT reviewer_user_id FROM booking_safeguarding_reviews
-                 WHERE booking_id = :booking AND superseded_at IS NULL AND outcome = 'CLEARED'
-                 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE"
+                'SELECT reviewer_user_id, outcome FROM booking_safeguarding_reviews
+                 WHERE booking_id = :booking AND superseded_at IS NULL
+                 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE'
             );
             $review->execute(['booking' => $bookingId]);
-            $reviewer = $review->fetchColumn();
+            $reviewRow = $review->fetch(PDO::FETCH_ASSOC);
+            $reviewer = is_array($reviewRow) && $reviewRow['outcome'] === 'CLEARED'
+                ? $reviewRow['reviewer_user_id']
+                : null;
             $companionOwner = null;
             if (is_string($booking['companion_profile_id'])) {
                 $ownerQuery = $this->pdo->prepare(
