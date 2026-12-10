@@ -58,6 +58,16 @@ final class PrivatePayloadCipher
         ];
     }
 
+    public function fingerprint(string $plaintext): string
+    {
+        $fingerprintKey = sodium_crypto_generichash(
+            'talyvane.booking.idempotency-fingerprint.v1',
+            $this->keyring[$this->activeKeyVersion],
+            self::KEY_BYTES
+        );
+        return hash_hmac('sha256', $plaintext, $fingerprintKey);
+    }
+
     public function decrypt(string $ciphertext, string $keyVersion, string $bookingId): string
     {
         if ($bookingId === '' || strlen($bookingId) > 64 || !isset($this->keyring[$keyVersion])) {
