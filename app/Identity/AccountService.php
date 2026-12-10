@@ -286,9 +286,10 @@ final class AccountService
 
     private static function validatePassword(string $password): void
     {
-        $length = strlen($password);
-        if ($length < 12 || $length > 1024) {
-            throw new \InvalidArgumentException('Password must be between 12 and 1024 bytes.');
+        $characters = preg_match_all('/./us', $password);
+        $characterCount = $characters === false ? strlen($password) : $characters;
+        if ($characterCount < 15 || strlen($password) > 1024) {
+            throw new \InvalidArgumentException('Password must contain at least 15 characters and no more than 1024 bytes.');
         }
     }
 
