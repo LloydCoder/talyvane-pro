@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingRepository;
 use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
 use Talyvane\Core\Http\Request;
@@ -22,6 +24,8 @@ final class BookingHttpController
 
     public function __construct(
         private readonly SessionService $sessions,
+        private readonly BookingIntakeService $intake,
+        private readonly BookingRepository $bookings,
         private readonly BookingPolicyAcknowledgementService $acknowledgements,
         private readonly BookingConfirmationService $confirmation,
         private readonly BookingSafeguardingReviewService $safeguarding,
@@ -37,6 +41,8 @@ final class BookingHttpController
 
     public function register(Router $router): void
     {
+        $router->post('/account/bookings', fn (Request $request): Response => $this->createDraft($request));
+        $router->post('/account/bookings/{booking_id}/submit', fn (Request $request): Response => $this->submitDraft($request));
         $router->post(
             '/account/bookings/{booking_id}/policy-acknowledgement',
             fn (Request $request): Response => $this->acknowledgePolicy($request)
@@ -49,6 +55,58 @@ final class BookingHttpController
             '/concierge/bookings/{booking_id}/safeguarding-review',
             fn (Request $request): Response => $this->reviewSafeguarding($request)
         );
+    }
+
+    private function createDraft(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $serviceCode = $this->postString('service_code');
+        $jurisdictionCode = $this->postString('jurisdiction_code');
+        $timezoneName = $this->postString('timezone_name');
+        $privatePayload = $this->postString('private_payload');
+        $idempotencyKey = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '';
+        if ($serviceCode === null || $jurisdictionCode === null || $timezoneName === null
+            || !is_string($idempotencyKey) || $idempotencyKey === '') {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+
+        try {
+            $bookingId = $this->intake->createDraft(
+                $this->sessionToken(),
+                $serviceCode,
+                $jurisdictionCode,
+                $timezoneName,
+                $idempotencyKey,
+                $privatePayload
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'INVALID_OR_UNAVAILABLE_REQUEST'], 400);
+        }
+        return $this->json(['booking_id' => $bookingId, 'status' => 'DRAFT'], 201);
+    }
+
+    private function submitDraft(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            $this->bookings->transition(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                'CLIENT',
+                'SUBMITTED'
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'REQUEST_NOT_ACCEPTED'], 404);
+        }
+        return $this->json(['status' => 'SUBMITTED'], 202);
     }
 
     private function acknowledgePolicy(Request $request): Response
@@ -144,7 +202,7 @@ final class BookingHttpController
     private function postString(string $key): ?string
     {
         $value = $_POST[$key] ?? null;
-        return is_string($value) && strlen($value) <= 128 ? $value : null;
+        return is_string($value) && strlen($value) <= 16384 ? $value : null;
     }
 
     /** @param array<string, mixed> $payload */
