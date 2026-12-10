@@ -19,8 +19,10 @@ final class IdentityLinkNotifier implements IdentityNotifier
             !is_array($parts)
             || !isset($parts['scheme'], $parts['host'])
             || !in_array(strtolower($parts['scheme']), ['https', 'http'], true)
-            || isset($parts['user'], $parts['pass'])
-            || isset($parts['query'], $parts['fragment'])
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || isset($parts['query'])
+            || isset($parts['fragment'])
         ) {
             throw new RuntimeException('A valid application URL is required for identity email links.');
         }
