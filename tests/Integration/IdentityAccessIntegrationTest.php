@@ -468,13 +468,21 @@ return [
             }
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
+            // Reverse every migration applied by MigrationRunner, in strict reverse dependency order.
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
             $profileMigration->down($pdo);
+            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
+            $verificationOperationsMigration->down($pdo);
             $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
-            $removeLedger->execute(['migration' => '20261210130000_create_companion_profile_domain']);
-            $removeLedger->execute(['migration' => '20261210110000_create_identity_access_schema']);
+            foreach ([
+                '20261210140000_verification_operations',
+                '20261210130000_create_companion_profile_domain',
+                '20261210110000_create_identity_access_schema',
+            ] as $migrationName) {
+                $removeLedger->execute(['migration' => $migrationName]);
+            }
         }
     },
 ];
