@@ -402,7 +402,7 @@ return [
         }
         $privacyHoldHistory = $pdo->prepare(
             'SELECT event_type FROM booking_privacy_hold_events
-             WHERE booking_id = :booking ORDER BY occurred_at, id'
+             WHERE booking_id = :booking ORDER BY sequence_number'
         );
         $privacyHoldHistory->execute(['booking' => $privacyBookingId]);
         if ($privacyHoldHistory->fetchAll(PDO::FETCH_COLUMN) !== ['PLACED', 'RELEASED']) {
