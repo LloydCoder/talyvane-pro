@@ -198,6 +198,19 @@ return [
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
 
+            // A separate third administrator supplies a low-assurance session without
+            // rotating either elevated administrator session used for dual approval.
+            $thirdAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $adminIds[] = $thirdAdminId;
+            $thirdAdminEmail = 'phase3-low-aal-admin-' . bin2hex(random_bytes(5)) . '@example.test';
+            $adminInsert->execute([
+                'id' => $thirdAdminId,
+                'email' => $thirdAdminEmail,
+                'normalized' => strtolower($thirdAdminEmail),
+                'hash' => $hasher->hash('third administrator passphrase 2026'),
+            ]);
+            $adminRole->execute(['user_id' => $thirdAdminId]);
+
             $loginFlow = new AuthenticationService(
                 $pdo,
                 $accounts,
