@@ -17,6 +17,7 @@ final class BookingOfferService
         private readonly PDO $pdo,
         private readonly AuthorizationService $authorization,
         private readonly BookingOfferPolicy $policy = new BookingOfferPolicy(),
+        private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
     ) {
     }
 
@@ -72,6 +73,7 @@ final class BookingOfferService
                 throw new DomainException('A live offer already exists for this request.');
             }
 
+            $this->stateMachine->transition('TRIAGED', 'OFFERED', 'CONCIERGE');
             $offerId = self::uuidV4();
             $created = $now->format('Y-m-d H:i:s');
             $insert = $this->pdo->prepare(
@@ -141,7 +143,13 @@ final class BookingOfferService
             }
 
             $ownerQuery = $this->pdo->prepare(
-                'SELECT owner_user_id FROM companion_profiles WHERE id = :id FOR UPDATE'
+                "SELECT cp.owner_user_id FROM companion_profiles cp
+                 INNER JOIN users u ON u.id = cp.owner_user_id
+                 INNER JOIN user_roles ur ON ur.user_id = u.id
+                 INNER JOIN roles r ON r.id = ur.role_id
+                 WHERE cp.id = :id AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                   AND r.role_slug = 'companion' AND r.is_active = 1
+                 LIMIT 1 FOR UPDATE"
             );
             $ownerQuery->execute(['id' => $offer['companion_profile_id']]);
             $owner = $ownerQuery->fetchColumn();
@@ -152,6 +160,7 @@ final class BookingOfferService
             $now = gmdate('Y-m-d H:i:s');
             $accepted = $decision === 'ACCEPT';
             $next = $accepted ? 'ACCEPTED' : 'DECLINED';
+            $this->stateMachine->transition('OFFERED', $next, 'COMPANION', ['reason_code' => $reasonCode]);
             $offerUpdate = $this->pdo->prepare(
                 'UPDATE booking_offers SET status = :status, responded_at = :responded, reason_code = :reason
                  WHERE id = :id AND status = \'OPEN\''
@@ -212,6 +221,7 @@ final class BookingOfferService
                 if (!is_array($booking) || $booking['status'] !== 'OFFERED') {
                     continue;
                 }
+                $this->stateMachine->transition('OFFERED', 'EXPIRED', 'SYSTEM');
                 $now = gmdate('Y-m-d H:i:s');
                 $updateOffer = $this->pdo->prepare(
                     "UPDATE booking_offers SET status = 'EXPIRED'
