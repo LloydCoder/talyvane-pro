@@ -394,6 +394,10 @@ return [
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
         }
+        $activeConciergeQueue = $operations->queue($conciergeId, 2);
+        if (!in_array($acceptedBookingId, array_column($activeConciergeQueue, 'booking_id'), true)) {
+            throw new RuntimeException('Accepted requests must remain visible to their assigned concierge for confirmation.');
+        }
         $availabilityWindowId = $availabilityWindows->create(
             $companionSession->sessionToken,
             $profileId,
@@ -764,6 +768,10 @@ return [
         $disputeEvent->execute(['booking' => $acceptedBookingId]);
         if ($disputedStatus->fetchColumn() !== 'DISPUTED' || (int) $disputeEvent->fetchColumn() !== 1) {
             throw new RuntimeException('A client dispute must transition a completed booking and preserve its reason in the audit timeline.');
+        }
+        $disputedConciergeQueue = $operations->queue($conciergeId, 2);
+        if (!in_array($acceptedBookingId, array_column($disputedConciergeQueue, 'booking_id'), true)) {
+            throw new RuntimeException('Disputed bookings must return to the assigned concierge queue for resolution.');
         }
 
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
