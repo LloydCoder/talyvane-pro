@@ -18,6 +18,12 @@ final class BookingActivityConsentService
     ) {
     }
 
+    /** @return list<string> */
+    public function allowedActivityCodes(): array
+    {
+        return $this->policy->allowedActivities();
+    }
+
     public function grant(
         string $bookingId,
         string $actorUserId,
