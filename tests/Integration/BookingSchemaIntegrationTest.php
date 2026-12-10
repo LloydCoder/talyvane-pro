@@ -76,5 +76,12 @@ return [
                 throw new RuntimeException('Activity consent event schema is missing column: ' . $column);
             }
         }
+
+        $outboxColumns = $pdo->query('SHOW COLUMNS FROM booking_notification_outbox')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['claim_token', 'claimed_at', 'attempts', 'available_at', 'status'] as $column) {
+            if (!in_array($column, $outboxColumns, true)) {
+                throw new RuntimeException('Booking outbox schema is missing lease/retry column: ' . $column);
+            }
+        }
     },
 ];
