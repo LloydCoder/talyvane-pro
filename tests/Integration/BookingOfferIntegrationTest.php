@@ -89,9 +89,10 @@ return [
             throw new RuntimeException('Assigned concierge clarification must move the request into NEEDS_INFORMATION.');
         }
 
-        $clarification = '{"clarification_response":"Time is flexible"}';
+        $clarification = '{"special_requirements":"Quiet","clarification_response":"Time is flexible"}';
+        $clarificationRetry = '{"clarification_response":"Time is flexible","special_requirements":"Quiet"}';
         $intake->appendClarification($clientSession->sessionToken, $queueBookingId, 'INFO_001', $clarification);
-        $intake->appendClarification($clientSession->sessionToken, $queueBookingId, 'INFO_001', $clarification);
+        $intake->appendClarification($clientSession->sessionToken, $queueBookingId, 'INFO_001', $clarificationRetry);
         $clarificationConflict = false;
         try {
             $intake->appendClarification(
