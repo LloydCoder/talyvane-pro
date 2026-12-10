@@ -2,7 +2,7 @@
 
 ## Status
 
-Implementation is code-complete on `phase-5/public-discovery` (Issue #8), pending PR review and merge. The latest fully verified code snapshot passed PHP 8.5 and PHP 8.6 CI, MySQL integration tests, application preflight, database connectivity, route/asset smoke tests, Semgrep and Gitleaks.
+Implementation merged to `main` in PR #8 on 2026-12-10 (merge commit `805ad3f357dacf0b4b909952774646b0ef9331b1`). The merged head passed PHP 8.5 and PHP 8.6 CI with 98 tests and 0 failures, application preflight, database connectivity, route/asset smoke tests, Semgrep and Gitleaks.
 
 ## Implemented
 
