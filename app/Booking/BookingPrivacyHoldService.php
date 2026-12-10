@@ -82,14 +82,20 @@ final class BookingPrivacyHoldService
                 'held' => $eventType === 'PLACED' ? $timestamp : null,
                 'id' => $bookingId,
             ]);
+            $sequenceQuery = $this->pdo->prepare(
+                'SELECT COALESCE(MAX(sequence_number), 0) + 1
+                 FROM booking_privacy_hold_events WHERE booking_id = :booking'
+            );
+            $sequenceQuery->execute(['booking' => $bookingId]);
             $event = $this->pdo->prepare(
                 'INSERT INTO booking_privacy_hold_events
-                 (id, booking_id, actor_user_id, event_type, reason_code, occurred_at)
-                 VALUES (:id, :booking, :actor, :type, :reason, :occurred)'
+                 (id, booking_id, sequence_number, actor_user_id, event_type, reason_code, occurred_at)
+                 VALUES (:id, :booking, :sequence, :actor, :type, :reason, :occurred)'
             );
             $event->execute([
                 'id' => self::uuidV4(),
                 'booking' => $bookingId,
+                'sequence' => (int) $sequenceQuery->fetchColumn(),
                 'actor' => $identity->userId,
                 'type' => $eventType,
                 'reason' => $reasonCode,
