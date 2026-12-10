@@ -84,6 +84,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/services)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
+          test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
+          grep -q 'name="robots" content="noindex, nofollow"' /tmp/talyvane-home.html
+          grep -q 'Customized Requests' <(curl -s http://127.0.0.1:8090/services)
+          ! grep -Eqi 'PayPal|Zelle|wallet address|checkout' /tmp/talyvane-home.html
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
           grep -q 'Maison Privé' /tmp/talyvane-home.html
