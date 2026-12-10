@@ -88,6 +88,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/services)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
