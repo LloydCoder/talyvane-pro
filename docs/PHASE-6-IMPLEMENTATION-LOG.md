@@ -86,3 +86,43 @@ Remaining gaps are still material: no private intake endpoint, no queue/assignme
 - Added configuration placeholders for encryption keyring, active key version, stable fingerprint key, approved jurisdictions and booking policy version. If booking flags are enabled without valid keys or approved jurisdictions, startup fails closed.
 
 The code still does not provide client/companion booking dashboards, concierge queue/assignment, offer persistence and response, expiry worker, scheduled notification worker, activity-specific consent endpoints, retention/erasure, or full concurrent availability/confirmation integration coverage. Phase 6 remains open.
+
+
+## Additional backend/API completion work — 2026-12-10
+
+### Concierge and offer lifecycle
+- Added a bounded, private concierge queue projection; it never selects client IDs or encrypted payload fields.
+- Added MFA-gated triage, assignment/reassignment and reason-coded clarification requests.
+- Queue visibility and private detail reads are restricted to unassigned or currently assigned work. An unrelated concierge cannot take over an assigned request or read its private detail.
+- Added a persisted booking-offer table and service. Offers are created only by the assigned concierge; only the selected active companion account can respond. Companion acceptance and decline are transactional, decline requires a reason code, and the worker expires due offers in bounded locking batches.
+- Cancellation closes any outstanding offer. Expiry is idempotent and stale offers are closed rather than left open.
+- Triage, offer creation and companion response revalidate the configured jurisdiction and current age/identity assurance for relevant participants. Offer creation also requires a published, consented, jurisdiction-matching companion profile.
+
+### Clarification and participant consent
+- Client clarification responses are merged into the existing private payload, re-encrypted using booking-ID associated data and recorded without plaintext in events or notifications.
+- Clarification retries are idempotent across JSON key ordering; changed content under the same idempotency key is rejected.
+- Added authenticated activity-consent grant and participant-only withdrawal endpoints. The activity-code allow-list is intentionally empty by default.
+
+### Portal read models and privacy audit
+- Added client booking list/detail, companion offer list/detail and concierge queue/detail read models and protected GET routes.
+- Client and assigned-concierge detail reads decrypt only after object authorization and emit BOOKING_PRIVATE_PAYLOAD_READ security events. Companion projections deliberately exclude client identifiers and private contact/itinerary details.
+- Added disabled-by-default CI smoke checks for all new read/write routes.
+
+### Notification operations
+- Added CLI commands booking:offers:expire and booking:notifications:dispatch. They require both booking feature flags.
+- Outbox tests cover successful delivery, repeat dispatch, retry backoff and terminal failure state. Provider-level idempotency is not implemented; delivery remains at-least-once around the transport/acknowledgement boundary.
+
+### Verification snapshot
+- Code tree at commit 96cd0d6b973a411d0ec663b3f3a131c71fa0884c passed PHP CI on PHP 8.5 and 8.6: 130 tests passed, 0 failed on each lane; preflight, database connectivity and disabled-route smoke checks passed.
+- Security Analysis passed on the same tree (Semgrep PHP analysis and full-history Gitleaks).
+- The Phase 6 branch was fast-forwarded to that verified tree. The subsequent documentation-only plan reconciliation does not alter application code and will trigger its own CI run.
+
+### Remaining blockers — Phase 6 is not closed
+- No rendered client, companion or concierge portal UI; only protected JSON APIs/read models exist.
+- Availability-window management workflow and database-backed concurrent reservation/confirmation tests remain outstanding.
+- No client-facing cancellation/dispute/completion workflow UI or end-to-end confirmation/availability orchestration coverage.
+- No cPanel cron installation, delivery alerting, or provider-level notification idempotency.
+- No key-rotation worker/runbook, retention/erasure worker, legal-hold workflow or approved retention schedule.
+- Safeguarding escalation operations and operational reviewer training remain outstanding.
+- Database-level audit immutability/privilege separation remains a deployment hardening item; the MySQL trigger approach was removed after reproducing error 1419 under shared-host privileges.
+- Full Phase 0–5 code acceptance audit and all external launch gates must be closed before Phase 7.
