@@ -6,6 +6,7 @@ namespace Talyvane\Identity\Authorization;
 
 use PDO;
 use RuntimeException;
+use Throwable;
 
 final class RoleAssignmentService
 {
@@ -62,23 +63,49 @@ final class RoleAssignmentService
             }
         }
 
-        $statement = $this->pdo->prepare(
-            'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-             SELECT :target_user_id, r.id, :scope_type, :scope_id FROM roles r
-             INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active
-             WHERE r.role_slug = :role_slug AND r.is_active = 1'
-        );
-        $statement->execute([
-            'target_user_id' => $targetUserId,
-            'scope_type' => $scopeType,
-            'scope_id' => $scopeId,
-            'target_user_id2' => $targetUserId,
-            'active' => 'ACTIVE',
-            'role_slug' => $roleSlug,
-        ]);
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare(
+                'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 SELECT :target_user_id, r.id, :scope_type, :scope_id FROM roles r
+                 INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active
+                 WHERE r.role_slug = :role_slug AND r.is_active = 1'
+            );
+            $statement->execute([
+                'target_user_id' => $targetUserId,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeId,
+                'target_user_id2' => $targetUserId,
+                'active' => 'ACTIVE',
+                'role_slug' => $roleSlug,
+            ]);
 
-        if ($statement->rowCount() !== 1) {
-            throw new RuntimeException('Role assignment could not be created.');
+            if ($statement->rowCount() !== 1) {
+                throw new RuntimeException('Role assignment could not be created.');
+            }
+
+            $metadata = json_encode([
+                'actor_id' => $actorId,
+                'role_slug' => $roleSlug,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeId,
+                'second_approver_id' => $secondApproverId,
+            ], JSON_THROW_ON_ERROR);
+            $audit = $this->pdo->prepare(
+                'INSERT INTO security_events (user_id, event_code, context_json, created_at)
+                 VALUES (:user_id, :event_code, :context_json, UTC_TIMESTAMP())'
+            );
+            $audit->execute([
+                'user_id' => $targetUserId,
+                'event_code' => 'ROLE_ASSIGNED',
+                'context_json' => $metadata,
+            ]);
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
         }
     }
 }
