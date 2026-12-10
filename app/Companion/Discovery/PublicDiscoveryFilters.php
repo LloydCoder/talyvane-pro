@@ -35,10 +35,6 @@ final readonly class PublicDiscoveryFilters
     /** @param array<string, mixed> $query */
     public static function fromQuery(array $query): self
     {
-        $allowed = ['q', 'category', 'country', 'region', 'page', 'lang'];
-        if (array_diff(array_keys($query), $allowed) !== []) {
-            throw new InvalidArgumentException('Unsupported discovery query parameter.');
-        }
         $search = trim(self::scalar($query, 'q', ''));
         if (self::length($search) > 80 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1) {
             throw new InvalidArgumentException('Search query is invalid.');

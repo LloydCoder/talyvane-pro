@@ -21,7 +21,6 @@ final class PublicDiscoveryHttpController
         private readonly bool $indexingEnabled,
         private readonly string $applicationUrl,
         private readonly PublicDiscoveryRenderer $renderer = new PublicDiscoveryRenderer(),
-        private readonly ?PublicDiscoveryRateLimiter $rateLimiter = null,
     ) {
     }
 
@@ -47,7 +46,6 @@ final class PublicDiscoveryHttpController
                 'Cache-Control' => 'no-store',
             ]);
         }
-        if (($limited = $this->rateLimit($request)) !== null) { return $limited; }
         $result = $this->discovery->search($filters);
         return Response::html($this->renderer->listing(
             $result,
@@ -71,7 +69,6 @@ final class PublicDiscoveryHttpController
         if (!in_array($locale, PublicDiscoveryFilters::LOCALES, true)) {
             $locale = 'en';
         }
-        if (($limited = $this->rateLimit($request)) !== null) { return $limited; }
         $slug = $request->routeParameter('slug') ?? '';
         $profile = $this->profiles->findPublishedBySlug($slug);
         if ($profile === null) {
@@ -93,7 +90,10 @@ final class PublicDiscoveryHttpController
         if (!$this->ready()) {
             return $this->notFound();
         }
-        if (($limited = $this->rateLimit($request)) !== null) { return $limited; }
+        $address = $request->clientAddress();
+        if ($address === null || filter_var($address, FILTER_VALIDATE_IP) === false) {
+            return $this->notFound();
+        }
         $renditionId = $request->routeParameter('renditionId') ?? '';
         $result = $this->media->readPublishedRendition($renditionId);
         if ($result === null) {
@@ -143,23 +143,7 @@ final class PublicDiscoveryHttpController
 
     private function ready(): bool
     {
-        return $this->enabled && $this->discovery !== null && $this->profiles !== null && $this->media !== null && $this->rateLimiter !== null;
-    }
-
-    private function rateLimit(Request $request): ?Response
-    {
-        $address = $request->clientAddress();
-        if ($address === null || filter_var($address, FILTER_VALIDATE_IP) === false || $this->rateLimiter === null) {
-            return $this->notFound();
-        }
-        if (!$this->rateLimiter->consume($address)) {
-            return Response::text('Too Many Requests', 429, [
-                'Retry-After' => '60',
-                'Cache-Control' => 'no-store',
-                'X-Robots-Tag' => 'noindex, nofollow',
-            ]);
-        }
-        return null;
+        return $this->enabled && $this->discovery !== null && $this->profiles !== null && $this->media !== null;
     }
 
     private function notFound(): Response

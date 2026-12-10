@@ -16,6 +16,11 @@ return new class implements Migration {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }
 
+    public function isTransactional(): bool
+    {
+        return false;
+    }
+
     public function down(PDO $pdo): void
     {
         $pdo->exec('DROP TABLE public_discovery_rate_limits');

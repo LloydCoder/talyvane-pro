@@ -46,6 +46,11 @@ final class PublicDiscoveryRateLimiter
         ]);
         $query = $this->pdo->prepare('SELECT request_count FROM public_discovery_rate_limits WHERE bucket_key=:bucket');
         $query->execute(['bucket' => $bucket]);
-        return (int) $query->fetchColumn() <= $this->limit;
+        $count = (int) $query->fetchColumn();
+        if (($now % 1000) === 0) {
+            $cleanup = $this->pdo->prepare('DELETE FROM public_discovery_rate_limits WHERE updated_at < :cutoff');
+            $cleanup->execute(['cutoff' => gmdate('Y-m-d H:i:s', $now - 86400)]);
+        }
+        return $count <= $this->limit;
     }
 }

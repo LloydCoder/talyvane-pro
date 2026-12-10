@@ -87,9 +87,16 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/services)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companions)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companions/hidden-profile)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/media/r/00000000-0000-4000-8000-000000000000)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/sitemap.xml)" = "200"
+          curl -s http://127.0.0.1:8090/robots.txt | grep -q 'Disallow: /'
+          ! curl -s http://127.0.0.1:8090/sitemap.xml | grep -q '<loc>'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/discovery.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
           grep -q 'name="robots" content="noindex, nofollow"' /tmp/talyvane-home.html

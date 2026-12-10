@@ -18,7 +18,6 @@ use Talyvane\Companion\Http\CompanionProfileHttpController;
 use Talyvane\Companion\Discovery\PublicDiscoveryHttpController;
 use Talyvane\Companion\Discovery\PublicDiscoveryQueryService;
 use Talyvane\Companion\Discovery\PublicDiscoveryRenderer;
-use Talyvane\Companion\Discovery\PublicDiscoveryRateLimiter;
 use Talyvane\Companion\Profile\PublicProfileQueryService;
 use Talyvane\Companion\Media\MediaIntakeService;
 use Talyvane\Companion\Media\MediaDeliveryService;
@@ -190,7 +189,6 @@ try {
     $discoveryQuery = null;
     $profileQuery = null;
     $mediaDelivery = null;
-    $discoveryRateLimiter = null;
     if ($discoveryEnabled) {
         $discoveryPdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
         $discoveryQuery = new PublicDiscoveryQueryService($discoveryPdo);
@@ -200,7 +198,6 @@ try {
             ? $configuredMediaPath
             : dirname(__DIR__) . DIRECTORY_SEPARATOR . $configuredMediaPath;
         $mediaDelivery = new MediaDeliveryService($discoveryPdo, $privateMediaRoot);
-        $discoveryRateLimiter = new PublicDiscoveryRateLimiter($discoveryPdo, Config::string('APP_KEY'));
     }
     (new PublicDiscoveryHttpController(
         $discoveryQuery,
@@ -209,8 +206,7 @@ try {
         $discoveryEnabled,
         $indexingEnabled,
         rtrim($applicationUrl, '/'),
-        new PublicDiscoveryRenderer(),
-        $discoveryRateLimiter
+        new PublicDiscoveryRenderer()
     ))->register($router);
 
     $response = $router->dispatch($request);

@@ -200,12 +200,8 @@ final class PublicDiscoveryQueryService
 
         if ($filters->query !== '') {
             $search = '%' . addcslashes($filters->query, '\\%_') . '%';
-            $conditions[] = "(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.display_name')) LIKE :search_name
-                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.headline')) LIKE :search_headline
-                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.biography')) LIKE :search_biography)";
-            $parameters['search_name'] = $search;
-            $parameters['search_headline'] = $search;
-            $parameters['search_biography'] = $search;
+            $conditions[] = '(r.snapshot_json LIKE :search_snapshot)';
+            $parameters['search_snapshot'] = $search;
         }
         if ($filters->category !== null) {
             $conditions[] = "EXISTS (SELECT 1 FROM companion_profile_categories pc
