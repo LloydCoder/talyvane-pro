@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Companion\Media;
+
+use PDO;
+use RuntimeException;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+
+final class MediaRenditionService
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly SessionService $sessions,
+        private readonly AuthorizationService $authorization,
+        private readonly string $storageRoot,
+    ) {
+    }
+
+    public function createPublicRendition(string $reviewerSessionToken, string $assetId, ?int $now = null): ?string
+    {
+        $now ??= time();
+        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+        if ($reviewer === null || !$this->authorization->allows(
+            $reviewer->userId,
+            'profile.media.review',
+            [],
+            $reviewer->authLevel
+        )) {
+            return null;
+        }
+
+        $query = $this->pdo->prepare(
+            "SELECT a.storage_key, a.scan_status, a.moderation_status, a.retention_status
+             FROM media_assets a
+             WHERE a.id=:id LIMIT 1"
+        );
+        $query->execute(['id' => $assetId]);
+        $asset = $query->fetch();
+        if (!is_array($asset) || $asset['scan_status'] !== 'CLEAN'
+            || $asset['moderation_status'] !== 'APPROVED' || $asset['retention_status'] !== 'ACTIVE') {
+            return null;
+        }
+
+        $rights = $this->pdo->prepare(
+            "SELECT id FROM media_rights_grants
+             WHERE asset_id=:asset AND revoked_at IS NULL
+               AND (expires_at IS NULL OR expires_at > :now)
+               AND JSON_CONTAINS(channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
+             ORDER BY granted_at DESC LIMIT 1"
+        );
+        $rights->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        if (!is_string($rights->fetchColumn())) {
+            return null;
+        }
+
+        if (!function_exists('imagecreatefromjpeg') || !function_exists('imagejpeg')) {
+            return null;
+        }
+        $source = rtrim($this->storageRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $asset['storage_key'];
+        $realRoot = realpath($this->storageRoot);
+        $realSource = realpath($source);
+        if (!is_string($realRoot) || !is_string($realSource)
+            || !str_starts_with($realSource, rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)
+            || !is_file($realSource)) {
+            return null;
+        }
+
+        $image = @imagecreatefromjpeg($realSource);
+        if (!$image instanceof \GdImage) {
+            return null;
+        }
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $scale = min(1, 1800 / max(1, $width), 2400 / max(1, $height));
+        $targetWidth = max(1, (int) floor($width * $scale));
+        $targetHeight = max(1, (int) floor($height * $scale));
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
+        imagecopyresampled($target, $image, 0, 0, 0, 0, $targetWidth, $targetHeight, $width, $height);
+        imagedestroy($image);
+
+        $id = self::uuid();
+        $key = 'public-renditions/' . $id . '.jpg';
+        $destination = rtrim($this->storageRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $key;
+        $directory = dirname($destination);
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            imagedestroy($target);
+            return null;
+        }
+        $written = @imagejpeg($target, $destination, 86);
+        imagedestroy($target);
+        if (!$written || !is_file($destination)) {
+            @unlink($destination);
+            return null;
+        }
+        @chmod($destination, 0600);
+        $size = filesize($destination);
+        if (!is_int($size) || $size < 1) {
+            @unlink($destination);
+            return null;
+        }
+
+        $insert = $this->pdo->prepare(
+            "INSERT INTO media_renditions
+                (id, asset_id, rendition_key, rendition_type, detected_mime, byte_size, width, height, created_at)
+             VALUES (:id, :asset, :key, 'PUBLIC', 'image/jpeg', :bytes, :width, :height, :created)"
+        );
+        $insert->execute([
+            'id' => $id,
+            'asset' => $assetId,
+            'key' => $key,
+            'bytes' => $size,
+            'width' => $targetWidth,
+            'height' => $targetHeight,
+            'created' => gmdate('Y-m-d H:i:s', $now),
+        ]);
+
+        return $id;
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+    }
+}
