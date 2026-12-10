@@ -163,6 +163,19 @@ return [
         if (!$unassignedConciergeReadRejected) {
             throw new RuntimeException('An unrelated concierge must not read another operator assigned private booking.');
         }
+        $unassignedBookingId = $repository->createDraft(
+            $clientId, 'DINNER', 'NG', 'Africa/Lagos', 'UNASSIGNED_' . bin2hex(random_bytes(4))
+        );
+        $repository->transition($unassignedBookingId, $clientId, 'CLIENT', 'SUBMITTED');
+        $unassignedPrivateReadRejected = false;
+        try {
+            $portals->conciergeDetail($conciergeId, 2, $unassignedBookingId);
+        } catch (DomainException) {
+            $unassignedPrivateReadRejected = true;
+        }
+        if (!$unassignedPrivateReadRejected) {
+            throw new RuntimeException('An unassigned booking must not disclose private details to a concierge before assignment.');
+        }
         $clientList = $portals->clientBookings($clientId);
         if (($clientDetail['private_details']['clarification_response'] ?? null) !== 'Time is flexible'
             || ($conciergeDetail['private_details']['special_requirements'] ?? null) !== 'Quiet'
@@ -254,6 +267,15 @@ return [
         }
 
         $pdo->prepare("UPDATE booking_requests SET status = 'CONFIRMED' WHERE id = :id")->execute(['id' => $acceptedBookingId]);
+        $pdo->prepare(
+            "INSERT INTO booking_safeguarding_reviews
+             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
+             VALUES (:id, :booking, :reviewer, 'CLEARED', 'TEST_CLEARANCE', UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'booking' => $acceptedBookingId,
+            'reviewer' => $conciergeId,
+        ]);
         $consentId = $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
         $wrongConsentActorRejected = false;
         try {
