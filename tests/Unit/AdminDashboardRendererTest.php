@@ -13,7 +13,7 @@ return [
             'active_sessions' => 6,
         ]);
 
-        foreach (['Administration overview', 'Active accounts', '7', 'Pending email', '2', 'Verification queue', '3', 'Profile moderation', 'Security events · 24 hours', '5'] as $expected) {
+        foreach (['Administration overview', 'Active accounts', '7', 'Pending email', '2', 'Verification queue', '3', 'Profile moderation', 'Verification centre', 'Security events · 24 hours', '5'] as $expected) {
             if (!str_contains($html, $expected)) {
                 throw new RuntimeException('Admin dashboard is missing expected aggregate metric: ' . $expected);
             }

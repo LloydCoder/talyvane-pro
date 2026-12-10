@@ -230,10 +230,18 @@ final class VerificationService
                 return false;
             }
 
-            $query = $this->pdo->prepare('SELECT status FROM verification_cases WHERE id = :id FOR UPDATE');
+            $query = $this->pdo->prepare('SELECT status, assigned_reviewer_id FROM verification_cases WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $caseId]);
             $current = $query->fetchColumn();
-            if (!is_string($current) || !in_array($current, ['PENDING', 'NEEDS_REVIEW'], true)) {
+            $caseRow = $query->fetch();
+            if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $current = (string) $caseRow['status'];
+            if (is_string($caseRow['assigned_reviewer_id'])
+                && $caseRow['assigned_reviewer_id'] !== $reviewerId
+                && !$this->authorization->allows($reviewerId, 'verification.review', [], $reviewer->authLevel)) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -286,7 +294,7 @@ final class VerificationService
         $query = $this->pdo->prepare(
             "SELECT status, expires_at FROM verification_cases
              WHERE user_id = :user_id AND verification_type = 'AGE'
-             ORDER BY created_at DESC LIMIT 1"
+             ORDER BY created_at DESC, id DESC LIMIT 1"
         );
         $query->execute(['user_id' => $userId]);
         $row = $query->fetch();

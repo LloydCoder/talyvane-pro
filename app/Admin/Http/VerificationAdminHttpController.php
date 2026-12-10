@@ -59,17 +59,17 @@ final class VerificationAdminHttpController
             $rows .= '<article class="profile-case"><h2>' . $type . ' verification · ' . $status . '</h2>'
                 . '<p>Account reference: <code>' . $userId . '</code></p><p>Case: <code>' . $caseId . '</code></p>'
                 . '<p>Provider: ' . $provider . ' · Reviewer: ' . $assigned . '</p>'
-                . '<form class="verification-assignment-form" action="/admin/verification/assignment/request" method="post">'
-                . '<input type="hidden" name="case_id" value="' . $caseId . '">'
-                . '<label>Reviewer user ID<input name="target_reviewer_id" maxlength="36" required></label>'
-                . '<button type="submit">Request reviewer assignment</button></form>'
-                . '<form class="verification-decision-form" action="/admin/verification/decision" method="post">'
-                . '<input type="hidden" name="case_id" value="' . $caseId . '">'
-                . '<label>Reason code<input name="reason_code" value="MANUAL_REVIEW_COMPLETE" pattern="[A-Z0-9_]{3,64}" required></label>'
-                . '<label>Pass expiry (UTC)<input name="expires_at" type="datetime-local"></label>'
-                . '<div class="portal-actions"><button name="decision" value="PASSED">Pass</button>'
-                . '<button name="decision" value="NEEDS_REVIEW" class="portal-secondary">Needs review</button>'
-                . '<button name="decision" value="FAILED" class="portal-danger">Fail</button></div></form></article>';
+                . (empty($case['can_assign']) ? '' : '<form class="verification-assignment-form" action="/admin/verification/assignment/request" method="post">'
+                    . '<input type="hidden" name="case_id" value="' . $caseId . '">'
+                    . '<label>Reviewer user ID<input name="target_reviewer_id" maxlength="36" required></label>'
+                    . '<button type="submit">Request reviewer assignment</button></form>')
+                . (empty($case['can_review']) ? '' : '<form class="verification-decision-form" action="/admin/verification/decision" method="post">'
+                    . '<input type="hidden" name="case_id" value="' . $caseId . '">'
+                    . '<label>Reason code<input name="reason_code" value="MANUAL_REVIEW_COMPLETE" pattern="[A-Z0-9_]{3,64}" required></label>'
+                    . '<label>Pass expiry (UTC)<input name="expires_at" type="datetime-local"></label>'
+                    . '<div class="portal-actions"><button name="decision" value="PASSED">Pass</button>'
+                    . '<button name="decision" value="NEEDS_REVIEW" class="portal-secondary">Needs review</button>'
+                    . '<button name="decision" value="FAILED" class="portal-danger">Fail</button></div></form>') . '</article>';
         }
         if ($rows === '') {
             $rows = '<p class="empty-state">No verification cases are currently available to this reviewer.</p>';
@@ -210,7 +210,8 @@ final class VerificationAdminHttpController
         $actualPort = $actual['port'] ?? (strtolower($actual['scheme']) === 'https' ? 443 : 80);
         return strtolower($expected['scheme']) === strtolower($actual['scheme'])
             && strtolower($expected['host']) === strtolower($actual['host'])
-            && $expectedPort === $actualPort;
+            && $expectedPort === $actualPort
+            && !isset($actual['user']) && !isset($actual['pass']);
     }
 
     private function postString(string $key): ?string

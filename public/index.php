@@ -13,6 +13,7 @@ use Talyvane\Core\Security\SecurityHeaders;
 use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Admin\Http\AdminHttpController;
 use Talyvane\Admin\Http\ProfileAdminHttpController;
+use Talyvane\Admin\Http\VerificationAdminHttpController;
 use Talyvane\Companion\Http\CompanionProfileHttpController;
 use Talyvane\Companion\Media\MediaIntakeService;
 use Talyvane\Companion\Media\MediaRightsService;
@@ -38,6 +39,8 @@ use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\SecurityEventRecorder;
 use Talyvane\Identity\Http\IdentityHttpController;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\Verification\VerificationQueueService;
+use Talyvane\Identity\Verification\VerificationService;
 use Talyvane\Presentation\ViewRenderer;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
@@ -139,6 +142,10 @@ try {
             $categories = new ProfileCategoryService($pdo, $sessions, $authorization);
             $mediaReview = new MediaReviewService($pdo, $sessions, $authorization);
             $renditions = new MediaRenditionService($pdo, $sessions, $authorization, $privateMediaRoot);
+            $verificationService = new VerificationService($pdo, $authorization, $sessions);
+            $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            (new VerificationAdminHttpController($sessions, $verificationQueue, $verificationService, $applicationUrl))->register($router);
+
             (new ProfileAdminHttpController(
                 $sessions,
                 $moderation,

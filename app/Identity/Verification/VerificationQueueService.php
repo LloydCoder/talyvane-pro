@@ -42,8 +42,9 @@ final class VerificationQueueService
         if ($actor === null) {
             return null;
         }
-        $global = $this->authorization->allows($actor->userId, 'verification.case.assign', [], $actor->authLevel)
-            || $this->authorization->allows($actor->userId, 'verification.review', [], $actor->authLevel);
+        $globalAssign = $this->authorization->allows($actor->userId, 'verification.case.assign', [], $actor->authLevel);
+        $globalReview = $this->authorization->allows($actor->userId, 'verification.review', [], $actor->authLevel);
+        $global = $globalAssign || $globalReview;
         if (!$global) {
             $scope = $this->pdo->prepare(
                 "SELECT COUNT(*) FROM user_roles ur
@@ -107,6 +108,8 @@ final class VerificationQueueService
                 'expires_at' => $row['expires_at'] === null ? null : (string) $row['expires_at'],
                 'assigned_reviewer_id' => $row['assigned_reviewer_id'] === null ? null : (string) $row['assigned_reviewer_id'],
                 'assigned_at' => $row['assigned_at'] === null ? null : (string) $row['assigned_at'],
+                'can_review' => $globalReview || $this->authorization->allows($actor->userId, 'verification.review', ['case_id' => (string) $row['id']], $actor->authLevel),
+                'can_assign' => $globalAssign,
             ];
         }
         $last = $hasMore && $items !== [] ? $items[array_key_last($items)] : null;
@@ -314,11 +317,11 @@ final class VerificationQueueService
         $this->pdo->beginTransaction();
         try {
             $query = $this->pdo->prepare(
-                'SELECT case_id, requested_by, status FROM verification_assignment_requests WHERE id=:id FOR UPDATE'
+                'SELECT case_id, target_reviewer_id, requested_by, status FROM verification_assignment_requests WHERE id=:id FOR UPDATE'
             );
             $query->execute(['id' => $requestId]);
             $row = $query->fetch();
-            if (!is_array($row) || $row['status'] !== 'PENDING' || $row['requested_by'] === $admin->userId) {
+            if (!is_array($row) || $row['status'] !== 'PENDING' || $row['requested_by'] === $admin->userId || $row['target_reviewer_id'] === $admin->userId) {
                 $this->pdo->rollBack();
                 return false;
             }
