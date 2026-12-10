@@ -110,6 +110,10 @@ final class BookingConciergeOperationsService
             if (!in_array($booking['status'], ['SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION'], true)) {
                 throw new DomainException('Only open concierge requests can be assigned.');
             }
+            if (is_string($booking['assigned_concierge_user_id'])
+                && !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
+                throw new DomainException('Only the currently assigned concierge may reassign this request.');
+            }
             $target = $this->pdo->prepare(
                 "SELECT 1 FROM users u
                  INNER JOIN user_roles ur ON ur.user_id = u.id
