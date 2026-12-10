@@ -19,7 +19,7 @@ final readonly class Response
         }
 
         foreach ($headers as $name => $value) {
-            if (preg_match('/^[!#$%&\\'*+.^_`|~0-9A-Za-z-]+$/D', (string) $name) !== 1 || preg_match('/[\\r\\n]/', $value) === 1) {
+            if (preg_match('/^[!#$%&*+.^_`|~0-9A-Za-z-]+$/D', (string) $name) !== 1 || preg_match('/[\r\n]/', $value) === 1) {
                 throw new InvalidArgumentException('Invalid HTTP response header.');
             }
         }
