@@ -22,6 +22,7 @@ final class BookingConfirmationEligibilityPolicy
         'profile_published',
         'profile_consent_current',
         'profile_jurisdiction_approved',
+        'profile_media_rights_current',
         'companion_acceptance_recorded',
         'client_acknowledgement_recorded',
         'companion_acknowledgement_recorded',
