@@ -11,6 +11,7 @@ use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingPortalQueryService;
+use Talyvane\Booking\BookingPrivacyHoldService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
