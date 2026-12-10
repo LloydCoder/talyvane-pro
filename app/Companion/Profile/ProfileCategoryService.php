@@ -132,7 +132,7 @@ final class ProfileCategoryService
             ]);
             $this->pdo->commit();
             return true;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
