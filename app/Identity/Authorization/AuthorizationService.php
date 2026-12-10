@@ -50,32 +50,4 @@ final class AuthorizationService
 
         return $this->policy->allows($grants, $permission, $userId, $resource);
     }
-
-    public function assignRole(string $userId, string $roleSlug, string $scopeType, ?string $scopeId = null): void
-    {
-        if (!in_array($scopeType, ['global', 'own', 'agency', 'case'], true)) {
-            throw new \InvalidArgumentException('Unsupported role scope.');
-        }
-        if (($scopeType === 'global' || $scopeType === 'own') && $scopeId !== null) {
-            throw new \InvalidArgumentException('Global and own scopes must not carry a scope identifier.');
-        }
-        if (in_array($scopeType, ['agency', 'case'], true) && ($scopeId === null || $scopeId === '')) {
-            throw new \InvalidArgumentException('Scoped role assignment requires a scope identifier.');
-        }
-
-        $statement = $this->pdo->prepare(
-            'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-             SELECT :user_id, r.id, :scope_type, :scope_id FROM roles r
-             WHERE r.role_slug = :role_slug AND r.is_active = 1'
-        );
-        $statement->execute([
-            'user_id' => $userId,
-            'scope_type' => $scopeType,
-            'scope_id' => $scopeId,
-            'role_slug' => $roleSlug,
-        ]);
-        if ($statement->rowCount() !== 1) {
-            throw new \RuntimeException('Role assignment could not be created.');
-        }
-    }
 }
