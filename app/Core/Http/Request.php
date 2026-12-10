@@ -17,10 +17,11 @@ final readonly class Request
         private string $path,
         private array $queryParameters = [],
         private array $routeParameters = [],
+        private ?string $clientAddress = null,
     ) {
     }
 
-    public static function create(string $method, string $uri): self
+    public static function create(string $method, string $uri, ?string $clientAddress = null): self
     {
         $method = strtoupper(trim($method));
         if ($method === '' || preg_match('/^[A-Z]+$/D', $method) !== 1) {
@@ -48,7 +49,7 @@ final readonly class Request
             parse_str($queryString, $queryParameters);
         }
 
-        return new self($method, $path, $queryParameters);
+        return new self($method, $path, $queryParameters, [], $clientAddress);
     }
 
     public static function fromGlobals(): self
@@ -59,7 +60,7 @@ final readonly class Request
             throw new InvalidArgumentException('Malformed HTTP request.');
         }
 
-        return self::create($method, $uri);
+        return self::create($method, $uri, is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : null);
     }
 
     public function method(): string
@@ -88,6 +89,11 @@ final readonly class Request
         return $this->queryParameters;
     }
 
+    public function clientAddress(): ?string
+    {
+        return $this->clientAddress;
+    }
+
     public function routeParameter(string $key): ?string
     {
         return $this->routeParameters[$key] ?? null;
@@ -96,6 +102,6 @@ final readonly class Request
     /** @param array<string, string> $parameters */
     public function withRouteParameters(array $parameters): self
     {
-        return new self($this->method, $this->path, $this->queryParameters, $parameters);
+        return new self($this->method, $this->path, $this->queryParameters, $parameters, $this->clientAddress);
     }
 }

@@ -40,7 +40,7 @@ final class PublicProfileQueryService
                      AND v.status='PASSED' AND v.expires_at > :age_now)
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
-                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC LIMIT 1)
+                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC, v2.id DESC LIMIT 1)
                      AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );
@@ -126,11 +126,13 @@ final class PublicProfileQueryService
             "SELECT c.category_key FROM companion_profile_categories pc
              INNER JOIN companion_categories c ON c.id=pc.category_id AND c.is_active=1
              WHERE pc.profile_id=(SELECT id FROM companion_profiles WHERE slug=:slug)
-               AND pc.approved_at IS NOT NULL ORDER BY c.sort_order ASC"
+               AND pc.approved_at IS NOT NULL
+               AND (c.jurisdiction_code IS NULL OR c.jurisdiction_code=(SELECT country_code FROM companion_profiles WHERE slug=:category_country_slug))
+             ORDER BY c.sort_order ASC"
         );
-        $categories->execute(['slug' => $slug]);
+        $categories->execute(['slug' => $slug, 'category_country_slug' => $slug]);
         $scalar['categories'] = array_map(
-            static fn (array $item): string => (string) $item['label'],
+            static fn (array $item): string => (string) $item['category_key'],
             $categories->fetchAll()
         );
         $scalar['media'] = $items;

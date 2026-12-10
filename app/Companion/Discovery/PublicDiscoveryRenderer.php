@@ -223,7 +223,10 @@ final class PublicDiscoveryRenderer
         }
 
         $pagination = $this->pagination($result, $filters, $labels, $canonical);
-        $language = $this->languageSelector($filters->locale, $labels['language']);
+        $language = $this->languageSelector($filters->locale, $labels['language'], '/companions', [
+            'q' => $filters->query, 'category' => $filters->category ?? '', 'country' => $filters->countryCode ?? '',
+            'region' => $filters->region, 'page' => (string) $filters->page,
+        ]);
         $filterQuery = $this->e($filters->query);
         $filterRegion = $this->e($filters->region);
         $filterCountry = $this->e($filters->countryCode ?? '');
@@ -307,10 +310,27 @@ final class PublicDiscoveryRenderer
             . '<p class="discovery-disclaimer">' . $this->e($labels['adults']) . ' ' . $this->e($labels['no_prices']) . '</p>'
             . '</div></section></main>';
 
-        return $this->document($locale, $title, $description, $canonical, $robots, $content, $this->languageSelector($locale, $labels['language'], '/companions/' . rawurlencode($slug)),
-            isset($profile['media'][0]['url']) && is_string($profile['media'][0]['url'])
-                ? rtrim($applicationUrl, '/') . $profile['media'][0]['url']
-                : null);
+        $imageUrl = isset($profile['media'][0]['url']) && is_string($profile['media'][0]['url'])
+            ? rtrim($applicationUrl, '/') . $profile['media'][0]['url']
+            : null;
+        $structuredData = [
+            '@context' => 'https://schema.org',
+            '@type' => 'ProfilePage',
+            'name' => $title,
+            'url' => $canonical,
+            'mainEntity' => [
+                '@type' => 'Person',
+                'name' => $name,
+                'description' => $description,
+                'url' => $canonical,
+            ],
+        ];
+        if ($imageUrl !== null) {
+            $structuredData['mainEntity']['image'] = $imageUrl;
+        }
+        return $this->document($locale, $title, $description, $canonical, $robots, $content,
+            $this->languageSelector($locale, $labels['language'], '/companions/' . rawurlencode($slug)),
+            $imageUrl, $structuredData);
     }
 
     private function pagination(array $result, PublicDiscoveryFilters $filters, array $labels, string $canonical): string
@@ -339,14 +359,21 @@ final class PublicDiscoveryRenderer
         return $links . '</nav>';
     }
 
-    private function languageSelector(string $locale, string $label, string $action = '/companions'): string
+    /** @param array<string, string> $preserved */
+    private function languageSelector(string $locale, string $label, string $action = '/companions', array $preserved = []): string
     {
         $options = '';
         foreach (PublicDiscoveryFilters::LOCALES as $code) {
             $selected = $locale === $code ? ' selected' : '';
             $options .= '<option value="' . $this->e($code) . '"' . $selected . '>' . strtoupper($code) . '</option>';
         }
-        return '<form class="language-selector" method="get" action="' . $this->e($action) . '"><label>'
+        $hidden = '';
+        foreach ($preserved as $key => $value) {
+            if ($value !== '') {
+                $hidden .= '<input type="hidden" name="' . $this->e($key) . '" value="' . $this->e($value) . '">';
+            }
+        }
+        return '<form class="language-selector" method="get" action="' . $this->e($action) . '">' . $hidden . '<label>'
             . $this->e($label) . '<select name="lang">' . $options . '</select></label>'
             . '<button type="submit">OK</button></form>';
     }
@@ -360,8 +387,12 @@ final class PublicDiscoveryRenderer
         string $content,
         string $languageSelector,
         ?string $image,
+        ?array $structuredData = null,
     ): string {
         $ogImage = $image === null ? '' : '<meta property="og:image" content="' . $this->e($image) . '">';
+        $jsonLd = $structuredData === null ? '' : '<script type="application/ld+json">'
+            . json_encode($structuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR)
+            . '</script>';
         return '<!doctype html><html lang="' . $this->e($locale) . '" data-theme="black-label"><head>'
             . '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="description" content="' . $this->e($description) . '">'
@@ -369,7 +400,7 @@ final class PublicDiscoveryRenderer
             . '<meta name="theme-color" content="#101113">'
             . '<meta property="og:type" content="website"><meta property="og:title" content="' . $this->e($title) . '">'
             . '<meta property="og:description" content="' . $this->e($description) . '">'
-            . '<meta property="og:url" content="' . $this->e($canonical) . '">' . $ogImage
+            . '<meta property="og:url" content="' . $this->e($canonical) . '">' . $ogImage . $jsonLd
             . '<meta name="twitter:card" content="' . ($image === null ? 'summary' : 'summary_large_image') . '">'
             . '<link rel="canonical" href="' . $this->e($canonical) . '">'
             . '<link rel="stylesheet" href="/assets/css/site.css"><link rel="stylesheet" href="/assets/css/discovery.css">'
