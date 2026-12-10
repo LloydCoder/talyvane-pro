@@ -133,7 +133,7 @@ final class IdentityHttpController
             $email,
             $password,
             (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
-            hash('sha256', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''))
+            (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
         );
 
         if ($result->status === 'MFA_REQUIRED') {
