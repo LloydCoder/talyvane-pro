@@ -8,8 +8,8 @@ Architecture, threat model, RBAC baseline, state machines and current standards 
 
 ## First implementation slice
 
-- `Talyvane\\Identity\\Security\\PasswordHasher` uses PHP's standard password APIs.
-- Argon2id is preferred when available with 19 MiB memory, two iterations and one lane; PASSWORD_DEFAULT is a compatibility fallback.
+- `Talyvane\\Identity\\Security\\PasswordHasher` uses PHP's standard password APIs with Argon2id.
+- Argon2id is required at runtime with 19 MiB memory, two iterations and one lane; preflight blocks deployment if the PHP Argon2 extension is unavailable.
 - Password hash verification and rehash detection are supported.
 - `Talyvane\\Core\\Security\\CsrfToken` creates 32-byte cryptographically random tokens and validates exact matches using hash_equals.
 - CSRF token storage/session binding is intentionally not implemented until the session handler is designed.
