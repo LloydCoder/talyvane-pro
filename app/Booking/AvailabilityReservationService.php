@@ -125,11 +125,6 @@ final class AvailabilityReservationService
         }
     }
 
-    public function confirm(string $holdId, string $conciergeUserId): void
-    {
-        $this->setStatus($holdId, $conciergeUserId, 'CONFIRMED');
-    }
-
     public function release(string $holdId, string $conciergeUserId): void
     {
         $this->setStatus($holdId, $conciergeUserId, 'RELEASED');
