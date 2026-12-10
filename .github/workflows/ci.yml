@@ -2,9 +2,9 @@ name: PHP CI
 
 on:
   push:
-    branches: [main, 'phase-*']
+    branches: [main, 'phase-**']
   pull_request:
-    branches: [main, 'phase-*']
+    branches: [main, 'phase-**']
 
 permissions:
   contents: read
