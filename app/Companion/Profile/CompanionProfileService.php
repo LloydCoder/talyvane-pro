@@ -17,6 +17,7 @@ final class CompanionProfileService
         private readonly SessionService $sessions,
         private readonly AuthorizationService $authorization,
         private readonly ProfileLifecyclePolicy $lifecycle = new ProfileLifecyclePolicy(),
+        private readonly ProfileContentPolicy $contentPolicy = new ProfileContentPolicy(),
     ) {
     }
 
@@ -327,6 +328,15 @@ final class CompanionProfileService
             || mb_strlen($headline) > 180 || mb_strlen($biography) > 4000
             || mb_strlen($region) > 100 || preg_match('/\A[A-Z]{2}\z/D', $country) !== 1) {
             throw new RuntimeException('Profile fields do not satisfy the publication content limits.');
+        }
+
+        if (!$this->contentPolicy->allows([
+            'display_name' => $displayName,
+            'headline' => $headline,
+            'biography' => $biography,
+            'region_label' => $region,
+        ])) {
+            throw new RuntimeException('Public profile content must not contain direct contact details or precise addresses.');
         }
 
         return [
