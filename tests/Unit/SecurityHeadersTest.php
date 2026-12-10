@@ -12,6 +12,12 @@ return [
             throw new RuntimeException('Expected a restrictive CSP without unsafe-inline or unsafe-eval.');
         }
     },
+    'does not disclose same-origin URL paths or query tokens in referrers' => static function (): void {
+        $headers = SecurityHeaders::forRequest(false);
+        if (($headers['Referrer-Policy'] ?? '') !== 'no-referrer') {
+            throw new RuntimeException('Sensitive identity links must never be sent in a Referer header.');
+        }
+    },
     'does not send HSTS on a non-HTTPS request' => static function (): void {
         $headers = SecurityHeaders::forRequest(false);
         if (isset($headers['Strict-Transport-Security'])) {

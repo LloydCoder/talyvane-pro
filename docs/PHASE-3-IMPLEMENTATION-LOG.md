@@ -2,36 +2,66 @@
 
 ## Status
 
-Phase 3 is active on `main`. The kickoff architecture and first security-primitives slice merged in PR #4:
-https://github.com/LloydCoder/talyvane-pro/pull/4
+Phase 3 implementation candidate is on branch `phase-3/identity-access-complete` and tracked in PR #5. The kickoff architecture and initial credential/CSRF primitives merged in PR #4.
 
-Architecture, threat model, RBAC baseline, state machines and current standards research are recorded. The first code slice implements password hashing and CSRF-token primitives only.
+## Implemented code
 
-## First implementation slice — merged
+### Account lifecycle
+- Argon2id password hashing and rehash support (OWASP minimum 19 MiB / 2 iterations / 1 lane).
+- 15-character minimum for client passwords used as a single factor; 16-character initial-administrator minimum; 1,024-byte upper bound, Unicode-aware counting, no composition rules and a small local common-password blocklist. A comprehensive compromised-password corpus remains a hardening item.
+- Client registration creates a PENDING_EMAIL account; active access is denied until email ownership is verified.
+- Email verification and password-reset tokens are 256-bit random values; only SHA-256 digests are stored.
+- Email verification expires after 24 hours; password reset expires after 30 minutes. Both are single-use.
+- Password reset consumes outstanding reset tokens and revokes all sessions.
+- Account state transitions are explicit; suspension/disablement revokes sessions and outstanding identity tokens.
+- Login throttling uses an HMAC fingerprint of normalized email and IP, not raw email/IP values.
+- The public reset and verification-resend responses do not disclose whether an account exists.
+- Initial super-admin creation is one-time and CLI-only; subsequent high-impact role grants require two independent administrators.
 
-- `Talyvane\\Identity\\Security\\PasswordHasher` uses PHP's standard password APIs with Argon2id only.
-- Argon2id uses 19 MiB memory, two iterations and one lane; preflight blocks deployment if the PHP runtime lacks the algorithm.
-- Password hash verification and rehash detection are supported.
-- `Talyvane\\Core\\Security\\CsrfToken` creates 32-byte cryptographically random tokens and validates exact matches using `hash_equals`.
-- CSRF token storage/session binding is intentionally not implemented until the session handler is designed.
-- Application preflight reports Argon2id runtime availability.
-- Tests were written before implementation.
+### Sessions and MFA
+- Opaque 256-bit session token, digest-only persistence, server-side revocation.
+- HTTPS uses a host-only __Host-talyvane cookie with Secure, HttpOnly, SameSite=Lax and Path=/; no Domain attribute.
+- Authenticated mutations use a session-bound CSRF token. Pre-authentication mutations use an HttpOnly double-submit cookie, a hidden/API token and exact Origin validation.
+- Idle timeout is 30 minutes; absolute timeout is eight hours. Session rotation requires a live matching session.
+- TOTP uses RFC 6238; secrets are encrypted with AES-256-GCM using a domain-separated HKDF key and authenticated associated data bound to the user and factor IDs; ciphertext is versioned.
+- Enrollment expires after 15 minutes and locks after five invalid confirmation attempts.
+- TOTP steps cannot be replayed. Ten recovery codes are generated once, stored as hashes and consumed once.
+- MFA challenge lifetime is five minutes, with five attempts. A separate account-wide database throttle persists invalid MFA responses across newly issued challenges: five failures in a 15-minute window block further challenges for 15 minutes; successful MFA clears the budget. A successful challenge creates a short-lived, one-use database proof; only that proof can issue an auth-level-2 session. Session rotation preserves the existing assurance level and cannot elevate it. Required-MFA roles cannot remove their final active factor.
+- Successful MFA rotates the session and upgrades the application auth level to 2.
 
-## TDD evidence
+### Authorization and verification
+- Explicit roles and permission catalogue; global, own, agency and case scopes.
+- Deny-by-default policy; wildcard permissions are rejected.
+- Permissions marked MFA-required are denied below auth level 2.
+- High-impact role assignment requires two independently authenticated MFA sessions and is written to the security audit table.
+- Verification decisions, role assignments, MFA-factor removal and account status changes derive user identity and assurance from live server-side session records rather than caller-supplied user IDs or assurance levels.
+- Age eligibility requires a passed, unexpired result. Missing, failed, pending, malformed, expired or revoked states fail closed.
+- Provider callbacks are signature-verified inside the service, bound to provider and case identifiers, time-limited and replay-protected.
+- Raw identity documents, selfie images and biometric templates are not persisted by this implementation. Only minimal status, assurance, expiry and event metadata are retained.
+- Verification decisions are auditable; reviewer access is scoped to assigned cases and requires MFA.
 
-- Red: the seven new primitive tests failed before the classes existed, as expected.
-- Green: local PHP 8.4.24 passed all seven primitive tests; new PHP classes passed `php -l`.
-- GitHub CI: 42 tests passed, 0 failed on PHP 8.5 and PHP 8.6.
-- MySQL 8.4 migration integration, application preflight, DB connectivity and HTTP smoke tests passed on both lanes.
-- Semgrep: 0 findings across 23 PHP files and 23 rules.
-- Gitleaks: 235 commits scanned; no leaks found.
-- [PHP CI run](https://github.com/LloydCoder/talyvane-pro/actions/runs/48516824189)
-- [Security Analysis run](https://github.com/LloydCoder/talyvane-pro/actions/runs/48516824188)
+### HTTP integration
+- Identity endpoints are registered only when IDENTITY_PUBLIC_ENDPOINTS_ENABLED=true.
+- The default in .env.example is false.
+- Registration, verification, password recovery, login, MFA challenge/enrolment and logout endpoints are implemented.
+- Production identity endpoints require an HTTPS APP_URL.
+- Native PHP mail transport is provided as a minimal cPanel adapter; production delivery still requires host mail configuration and SPF/DKIM/DMARC validation.
 
-## Explicitly not implemented
+## TDD and validation
 
-No registration, login, email verification, password reset, database identity tables, session store, MFA, WebAuthn ceremonies, role assignment, authorization middleware, age/identity provider integration, identity evidence storage or public portal access.
+- Acceptance tests were committed before implementation; the initial red run failed because the Phase 3 classes did not exist.
+- Unit tests cover lifecycle transitions, deny-by-default and scoped authorization, TOTP RFC vectors/replay, session policy/cookies, verification fail-closed behavior, webhook signatures and email-link safety.
+- MySQL integration tests cover account registration, token digest storage, email verification, password reset, session revocation, MFA challenge/replay/recovery and cross-challenge account-wide MFA throttling, login throttling, dual-control role assignment, age verification, webhook replay, account suspension and migration rollback/reapply.
+- The original candidate passed PHP 8.5.13 and PHP 8.6.0 with 68 tests per runtime, MySQL 8.4, lint, preflight, DB connectivity, route/asset smoke tests, Semgrep and Gitleaks.
+- A subsequent forensic review identified and fixed a cross-challenge MFA brute-force weakness. A regression test exercises five separate challenges; the HTTP runtime is wired to the same persistent throttle service.
+- The revised head is undergoing a fresh full PHP 8.5/8.6, MySQL 8.4, Semgrep and Gitleaks run. Do not treat the original candidate's green result as verification of the revised head.
+- These results validate GitHub CI only, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
 
-## Next slice
+## Explicitly deferred / external gates
 
-Account lifecycle, email verification and password reset token storage. Before implementation, define the data dictionary, retention rules, enumeration-resistant response contract, throttling design and migration tests.
+- WebAuthn/passkey ceremonies are not implemented. The latest web-auth/webauthn-lib 5.3.18 release fixes the recently reported security advisories and requires PHP 8.2+, ext-json and ext-openssl. Passkey integration is deferred until a deterministic Composer lockfile, dependency audit, ceremony tests and cPanel vendor packaging are completed. TOTP is the current MFA implementation.
+- No age/identity provider is selected or contracted. The provider boundary is implemented; provider-specific onboarding, DPIA, data transfer review and production credentials are not.
+- The actual cPanel host is not connected to this workflow. Argon2id performance, PHP handler, mail delivery, TLS, cookie behavior, database version, storage permissions and backup/restore must be tested there.
+- The CLI bootstrap command requires APP_BOOTSTRAP_ADMIN_EMAIL and APP_BOOTSTRAP_ADMIN_PASSWORD to be injected into the one-time CLI process environment. Do not place the bootstrap password in a committed file or persistent .env.
+- DELETION_PENDING is supported; irreversible erasure is intentionally reserved for the Phase 10 privacy/retention workflow so legal holds and dependent records are not destroyed prematurely.
+- Production registration remains disabled until legal, privacy, host and provider gates are signed off.

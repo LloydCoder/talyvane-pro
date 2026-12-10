@@ -1,0 +1,460 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\BootstrapAdminService;
+use Talyvane\Identity\AccountLifecycleService;
+use Talyvane\Identity\AccountStatus;
+use Talyvane\Identity\AuthenticationService;
+use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\SecurityEventRecorder;
+use Talyvane\Identity\Authorization\RoleAssignmentService;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\IdentityNotifier;
+use Talyvane\Identity\Mfa\MfaService;
+use Talyvane\Identity\Mfa\Totp;
+use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\Verification\HmacWebhookVerifier;
+use Talyvane\Identity\Verification\VerificationService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'runs account, email token, password recovery, session, MFA, RBAC and verification flows' => static function (): void {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+
+        $notifier = new class implements IdentityNotifier {
+            public array $verificationTokens = [];
+            public array $resetTokens = [];
+            public function sendEmailVerification(string $email, string $token): void { $this->verificationTokens[] = $token; }
+            public function sendPasswordReset(string $email, string $token): void { $this->resetTokens[] = $token; }
+        };
+
+        $userId = null;
+        $otherUserId = null;
+        try {
+            $key = bin2hex(random_bytes(32));
+            putenv('APP_KEY=' . $key);
+            $hasher = new PasswordHasher();
+            $sessions = new SessionService($pdo);
+            $accounts = new AccountService($pdo, $hasher, $notifier, $sessions);
+            try {
+                $accounts->registerClient('too-short-' . bin2hex(random_bytes(4)) . '@example.test', 'shortpass1234');
+                throw new RuntimeException('Single-factor passwords shorter than 15 characters must be rejected.');
+            } catch (InvalidArgumentException) {
+                // NIST SP 800-63B-4 single-factor minimum.
+            }
+            $email = 'phase3-' . bin2hex(random_bytes(6)) . '@example.test';
+            $password = 'correct horse battery staple 2026';
+
+            if (!$accounts->registerClient($email, $password)) {
+                throw new RuntimeException('A new client account was not registered.');
+            }
+            $userQuery = $pdo->prepare('SELECT id, status, email_verified_at FROM users WHERE email_normalized = :email');
+            $userQuery->execute(['email' => strtolower($email)]);
+            $user = $userQuery->fetch();
+            if (!is_array($user) || $user['status'] !== 'PENDING_EMAIL' || $user['email_verified_at'] !== null) {
+                throw new RuntimeException('New account must remain pending until email ownership is verified.');
+            }
+            $userId = (string) $user['id'];
+
+            $tokenQuery = $pdo->prepare('SELECT token_hash FROM identity_tokens WHERE user_id = :user_id AND purpose = :purpose');
+            $tokenQuery->execute(['user_id' => $userId, 'purpose' => 'EMAIL_VERIFICATION']);
+            $storedHash = $tokenQuery->fetchColumn();
+            $emailToken = $notifier->verificationTokens[0] ?? '';
+            if (!is_string($storedHash) || !hash_equals($storedHash, hash('sha256', $emailToken))) {
+                throw new RuntimeException('Only the hash of the email verification token may be stored.');
+            }
+            if (!$accounts->verifyEmail($emailToken) || $accounts->verifyEmail($emailToken)) {
+                throw new RuntimeException('Email verification must be valid once and single-use.');
+            }
+
+            $attempt = $accounts->authenticate($email, $password);
+            if (!$attempt->authenticated || $attempt->userId !== $userId || $attempt->requiresMfa) {
+                throw new RuntimeException('Verified client credentials should authenticate without an MFA requirement.');
+            }
+
+            $grant = $sessions->create($userId, now: time());
+            $identity = $sessions->authenticate($grant->sessionToken);
+            if ($identity === null || $identity->userId !== $userId || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
+                throw new RuntimeException('Session authentication or session-bound CSRF verification failed.');
+            }
+
+            $accounts->requestPasswordReset($email);
+            $resetToken = $notifier->resetTokens[0] ?? '';
+            if ($resetToken === '' || !$accounts->resetPassword($resetToken, 'new secure passphrase 2026')) {
+                throw new RuntimeException('Single-use password reset flow failed.');
+            }
+            if ($sessions->authenticate($grant->sessionToken) !== null || $accounts->resetPassword($resetToken, 'another passphrase 2026')) {
+                throw new RuntimeException('Password reset must revoke sessions and consume the reset token.');
+            }
+
+            $mfa = new MfaService($pdo, $key, $sessions);
+            $otherUserId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $otherEmail = 'phase3-other-' . bin2hex(random_bytes(5)) . '@example.test';
+            $otherAccount = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $otherAccount->execute([
+                'id' => $otherUserId,
+                'email' => $otherEmail,
+                'normalized' => strtolower($otherEmail),
+                'hash' => $hasher->hash('another test account passphrase 2026'),
+            ]);
+            $boundEnrollment = $mfa->beginTotpEnrollment($userId, time() + 10);
+            $reassignFactor = $pdo->prepare('UPDATE mfa_methods SET user_id = :other_user_id WHERE id = :method_id');
+            $reassignFactor->execute(['other_user_id' => $otherUserId, 'method_id' => $boundEnrollment['method_id']]);
+            try {
+                $mfa->confirmTotpEnrollment(
+                    $otherUserId,
+                    $boundEnrollment['method_id'],
+                    Totp::codeAt($boundEnrollment['secret'], time() + 10),
+                    time() + 10
+                );
+                throw new RuntimeException('An encrypted TOTP secret must not be transferable between account owners.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'could not be decrypted')) {
+                    throw $exception;
+                }
+            }
+            $enrollment = $mfa->beginTotpEnrollment($userId);
+            $now = time();
+            $codes = $mfa->confirmTotpEnrollment(
+                $userId,
+                $enrollment['method_id'],
+                Totp::codeAt($enrollment['secret'], $now),
+                $now
+            );
+            if (count($codes) !== 10 || !$mfa->hasActiveMfa($userId)) {
+                throw new RuntimeException('TOTP enrollment and recovery code generation failed.');
+            }
+            $code = Totp::codeAt($enrollment['secret'], $now + 30);
+            if (!$mfa->verifyTotp($userId, $code, $now + 30) || $mfa->verifyTotp($userId, $code, $now + 30)) {
+                throw new RuntimeException('TOTP must verify once and reject replay.');
+            }
+            if (!$mfa->consumeRecoveryCode($userId, $codes[0]) || $mfa->consumeRecoveryCode($userId, $codes[0])) {
+                throw new RuntimeException('Recovery codes must be single-use.');
+            }
+
+            $pendingEnrollment = $mfa->beginTotpEnrollment($userId, $now + 40);
+            $correctSetupCode = Totp::codeAt($pendingEnrollment['secret'], $now + 40);
+            $wrongSetupCode = str_pad((string) (((int) $correctSetupCode + 1) % 1000000), 6, '0', STR_PAD_LEFT);
+            for ($attemptIndex = 0; $attemptIndex < 5; ++$attemptIndex) {
+                $mfa->confirmTotpEnrollment($userId, $pendingEnrollment['method_id'], $wrongSetupCode, $now + 40);
+            }
+            $pendingState = $pdo->prepare('SELECT status FROM mfa_methods WHERE id = :id');
+            $pendingState->execute(['id' => $pendingEnrollment['method_id']]);
+            if ($pendingState->fetchColumn() !== 'EXPIRED') {
+                throw new RuntimeException('MFA enrollment must expire after five incorrect confirmation attempts.');
+            }
+            $authorization = new AuthorizationService($pdo);
+            $verification = new VerificationService($pdo, $authorization, $sessions);
+            $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
+
+            $adminIds = [];
+            $bootstrap = new BootstrapAdminService($pdo, $hasher);
+            $bootstrapEmail = 'phase3-bootstrap-' . bin2hex(random_bytes(5)) . '@example.test';
+            $adminIds[] = $bootstrap->bootstrap($bootstrapEmail, 'initial administrator passphrase 2026');
+            try {
+                $bootstrap->bootstrap('second@example.test', 'second administrator passphrase 2026');
+                throw new RuntimeException('Initial administrator bootstrap must be one-time only.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'already complete')) {
+                    throw $exception;
+                }
+            }
+
+            $secondAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $adminIds[] = $secondAdminId;
+            $adminEmail = 'phase3-admin-' . bin2hex(random_bytes(5)) . '@example.test';
+            $adminInsert = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $adminInsert->execute([
+                'id' => $secondAdminId,
+                'email' => $adminEmail,
+                'normalized' => strtolower($adminEmail),
+                'hash' => $hasher->hash('second administrator passphrase 2026'),
+            ]);
+            $adminRole = $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug = 'super_admin'"
+            );
+            $adminRole->execute(['user_id' => $secondAdminId]);
+
+            $loginFlow = new AuthenticationService(
+                $pdo,
+                $accounts,
+                $sessions,
+                $mfa,
+                new LoginThrottle($pdo, $key),
+                new MfaAttemptThrottle($pdo),
+                new SecurityEventRecorder($pdo, $key)
+            );
+
+            $expireTransferredFactor = $pdo->prepare("UPDATE mfa_methods SET status = 'EXPIRED' WHERE id = :id");
+            $expireTransferredFactor->execute(['id' => $boundEnrollment['method_id']]);
+            $otherEnrollment = $mfa->beginTotpEnrollment($otherUserId, $now + 45);
+            $otherRecoveryCodes = $mfa->confirmTotpEnrollment(
+                $otherUserId,
+                $otherEnrollment['method_id'],
+                Totp::codeAt($otherEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+            $otherLogin = $loginFlow->login($otherEmail, 'another test account passphrase 2026', '203.0.113.22', null, $now + 60);
+            if ($otherLogin->status !== 'MFA_REQUIRED' || $otherLogin->challengeToken === null) {
+                throw new RuntimeException('An account with an enrolled optional MFA factor must complete MFA at login.');
+            }
+            $otherAuthenticated = $loginFlow->completeMfa(
+                $otherLogin->challengeToken,
+                Totp::codeAt($otherEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($otherAuthenticated->session === null || count($otherRecoveryCodes) !== 10) {
+                throw new RuntimeException('Optional MFA account did not receive a valid elevated session and recovery codes.');
+            }
+            if (!$mfa->disableTotp($otherAuthenticated->session->sessionToken, $otherEnrollment['method_id'], $now + 95)) {
+                throw new RuntimeException('An MFA-authenticated user should be able to remove their optional final factor.');
+            }
+            if ($mfa->consumeRecoveryCode($otherUserId, $otherRecoveryCodes[0], $now + 96)) {
+                throw new RuntimeException('Recovery codes must be invalidated when the final MFA factor is removed.');
+            }
+
+            $adminOneEnrollment = $mfa->beginTotpEnrollment($adminIds[0], $now + 45);
+            $mfa->confirmTotpEnrollment(
+                $adminIds[0],
+                $adminOneEnrollment['method_id'],
+                Totp::codeAt($adminOneEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+            $adminTwoEnrollment = $mfa->beginTotpEnrollment($adminIds[1], $now + 45);
+            $mfa->confirmTotpEnrollment(
+                $adminIds[1],
+                $adminTwoEnrollment['method_id'],
+                Totp::codeAt($adminTwoEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+
+            $adminOneLogin = $loginFlow->login($bootstrapEmail, 'initial administrator passphrase 2026', '203.0.113.20', null, $now + 60);
+            $adminTwoLogin = $loginFlow->login($adminEmail, 'second administrator passphrase 2026', '203.0.113.21', null, $now + 60);
+            if ($adminOneLogin->status !== 'MFA_REQUIRED' || $adminOneLogin->challengeToken === null
+                || $adminTwoLogin->status !== 'MFA_REQUIRED' || $adminTwoLogin->challengeToken === null) {
+                throw new RuntimeException('Both administrators must complete MFA before privileged role approval.');
+            }
+            $adminOneAuthenticated = $loginFlow->completeMfa(
+                $adminOneLogin->challengeToken,
+                Totp::codeAt($adminOneEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            $adminTwoAuthenticated = $loginFlow->completeMfa(
+                $adminTwoLogin->challengeToken,
+                Totp::codeAt($adminTwoEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($adminOneAuthenticated->session === null || $adminTwoAuthenticated->session === null) {
+                throw new RuntimeException('Both administrators must receive verified MFA sessions.');
+            }
+
+            $adminActorSession = $adminOneAuthenticated->session;
+            $secondAdminSession = $adminTwoAuthenticated->session;
+            $adminLowSession = $sessions->create($adminIds[0], now: $now + 45);
+            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
+
+            try {
+                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+                throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'permission denied')) {
+                    throw $exception;
+                }
+            }
+
+            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+
+            try {
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 90);
+                throw new RuntimeException('A high-impact role must require independent second approval.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'second approver')) {
+                    throw $exception;
+                }
+            }
+            // MFA failure budgets persist across newly issued challenges for the same account.
+            for ($failureIndex = 0; $failureIndex < 5; ++$failureIndex) {
+                $freshChallenge = $loginFlow->login(
+                    $bootstrapEmail,
+                    'initial administrator passphrase 2026',
+                    '203.0.113.20',
+                    null,
+                    $now + 100 + $failureIndex
+                );
+                if ($freshChallenge->status !== 'MFA_REQUIRED' || $freshChallenge->challengeToken === null) {
+                    throw new RuntimeException('A fresh MFA challenge should be issued before the account-wide failure budget is exhausted.');
+                }
+                $rejected = $loginFlow->completeMfa($freshChallenge->challengeToken, 'not-a-valid-code', $now + 110 + $failureIndex);
+                if ($rejected->status !== 'DENIED') {
+                    throw new RuntimeException('An invalid MFA response must be denied.');
+                }
+            }
+            $blockedLogin = $loginFlow->login(
+                $bootstrapEmail,
+                'initial administrator passphrase 2026',
+                '203.0.113.20',
+                null,
+                $now + 120
+            );
+            if ($blockedLogin->status !== 'DENIED' || $blockedLogin->challengeToken !== null) {
+                throw new RuntimeException('Repeated MFA failures across separate challenges must block further MFA challenge issuance.');
+            }
+
+            $login = $loginFlow->login($email, 'new secure passphrase 2026', '203.0.113.10', null, $now + 60);
+            if ($login->status !== 'MFA_REQUIRED' || $login->challengeToken === null) {
+                throw new RuntimeException('An enrolled MFA factor must require a separate login challenge.');
+            }
+            $completed = $loginFlow->completeMfa(
+                $login->challengeToken,
+                Totp::codeAt($enrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($completed->status !== 'AUTHENTICATED' || $completed->session === null) {
+                throw new RuntimeException('A valid second factor must complete authentication.');
+            }
+            $authenticatedSession = $sessions->authenticate($completed->session->sessionToken, $now + 90);
+            if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
+                throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
+            }
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
+            if (
+                $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
+                || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
+            ) {
+                throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
+            }
+
+            $clientLowSession = $sessions->create($userId, now: $now + 96);
+            $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
+            if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
+                throw new RuntimeException('Low-assurance session fixture did not authenticate at auth level 1.');
+            }
+            if ($authorization->allows($userId, 'verification.review', ['case_id' => $caseId], 1)) {
+                throw new RuntimeException('MFA-required verification permission was granted to auth level 1.');
+            }
+            $expires = gmdate('Y-m-d H:i:s', $now + 3600);
+            if ($verification->recordManualDecision($caseId, $clientLowSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 97)) {
+                throw new RuntimeException('A verification reviewer without MFA must not make a manual decision.');
+            }
+            if (!$verification->recordManualDecision($caseId, $rotatedSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 98)) {
+                throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
+            }
+            if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
+                throw new RuntimeException('A low-assurance session must not remove an MFA factor.');
+            }
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
+            }
+
+            $rateLimit = new LoginThrottle($pdo, $key, 2, 900, 300);
+            $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now);
+            if ($rateLimit->isBlocked('unknown@example.test', '203.0.113.11', $now + 1)) {
+                throw new RuntimeException('Login throttle blocked before the configured attempt threshold.');
+            }
+            $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now + 1);
+            if (!$rateLimit->isBlocked('unknown@example.test', '203.0.113.11', $now + 2)) {
+                throw new RuntimeException('Login throttle did not block after the configured attempt threshold.');
+            }
+            $rateLimit->clear('unknown@example.test', '203.0.113.11');
+
+            $lifecycle = new AccountLifecycleService($pdo, $sessions, $authorization);
+            if ($lifecycle->transition($adminLowSession->sessionToken, $userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
+                throw new RuntimeException('A low-assurance administrator session must not change account status.');
+            }
+            if (!$lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
+                throw new RuntimeException('An MFA-authenticated security administrator should be able to suspend an account.');
+            }
+            if ($sessions->authenticate($rotatedSession->sessionToken, $now + 101) !== null) {
+                throw new RuntimeException('Account suspension must revoke all active sessions.');
+            }
+            if (!$lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
+                || $lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
+                throw new RuntimeException('Account lifecycle transition validation failed.');
+            }
+
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
+            }
+
+            $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
+            $eventId = 'evt_' . bin2hex(random_bytes(8));
+            $timestamp = time();
+            $secret = str_repeat('x', 32);
+            $body = json_encode([
+                'case_id' => $providerCase,
+                'provider' => 'test-provider',
+                'event_id' => $eventId,
+                'status' => 'PASSED',
+                'assurance_level' => 'AGE_18_PLUS',
+                'expires_at' => $expires,
+            ], JSON_THROW_ON_ERROR);
+            $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+            $signatureHeader = 't=' . $timestamp . ',v1=' . $signature;
+            if (!HmacWebhookVerifier::verify($body, $signatureHeader, $secret, $timestamp)) {
+                throw new RuntimeException('Provider webhook signature should verify.');
+            }
+            if (!$verification->applyProviderWebhook(
+                $providerCase,
+                'test-provider',
+                $body,
+                $signatureHeader,
+                $secret,
+                $timestamp
+            )) {
+                throw new RuntimeException('A verified, unexpired provider result was not applied.');
+            }
+            if ($verification->applyProviderWebhook(
+                $providerCase,
+                'test-provider',
+                $body,
+                $signatureHeader,
+                $secret,
+                $timestamp
+            )) {
+                throw new RuntimeException('Provider webhook replay must be rejected.');
+            }
+        } finally {
+            if (is_string($otherUserId)) {
+                $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                $deleteOther->execute(['id' => $otherUserId]);
+            }
+            if (is_string($userId)) {
+                $delete = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                $delete->execute(['id' => $userId]);
+            }
+            if (isset($adminIds) && is_array($adminIds)) {
+                $deleteAdmins = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                foreach ($adminIds as $adminId) {
+                    $deleteAdmins->execute(['id' => $adminId]);
+                }
+            }
+            putenv('APP_KEY');
+            $migrationPath = dirname(__DIR__, 2) . '/database/migrations/20261210110000_create_identity_access_schema.php';
+            $migration = require $migrationPath;
+            $migration->down($pdo);
+            $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
+            $removeLedger->execute(['migration' => '20261210110000_create_identity_access_schema']);
+        }
+    },
+];

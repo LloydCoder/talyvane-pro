@@ -11,7 +11,7 @@ NIST's current Digital Identity Guidelines supersede SP 800-63-3 and cover ident
 - SP 800-63B-4 — authentication and authenticator management;
 - SP 800-63C-4 — federation and assertions.
 
-NIST guidance is written for government digital identity systems. It is used here as a technical reference, not represented as a legal requirement for this private platform.
+NIST guidance is written for government digital identity systems. It is used here as a technical reference, not represented as a legal requirement for this private platform. SP 800-63B-4 requires at least 15 characters for single-factor passwords, permits a lower floor of eight only when the password is used as part of MFA, requires checking against a blocklist of common/compromised values, and disallows arbitrary composition rules. The implementation adopts a 15-character floor, no composition rules and a small local blocklist baseline; a maintained, broader compromised-password blocklist remains a production hardening item.
 
 Sources:
 - https://csrc.nist.gov/pubs/sp/800/63/4/final
@@ -93,3 +93,29 @@ Source:
 ## Existing project legal baseline
 
 Phase 0 already records the Nigeria Data Protection Act 2023 and NDPC GAID 2025, cross-border transfer considerations, DPIA triggers, retention, data subject rights and processor governance. The target operating jurisdictions remain unconfirmed, so no vendor, lawful basis or retention period is selected in this phase.
+
+## Phase 3 implementation review — 10 December 2026
+
+### Authentication and session assurance
+- NIST SP 800-63-4 and SP 800-63B-4 remain the reference for authenticator lifecycle, verifier controls, rate limits and assurance terminology. The application calls its post-TOTP session "auth level 2"; this is an application permission tier and is not a claim of NIST certification.
+- W3C Web Authentication Level 3 is a Recommendation, but the PHP implementation must use a vetted, maintained server library rather than custom CBOR/COSE parsing or signature verification.
+- The web-auth/webauthn-lib Packagist listing reports version 5.3.18 published 4 December 2026, requiring PHP >=8.2, ext-json and ext-openssl plus CBOR, PKI and Symfony components. The signed upstream 5.3.18 release notes state that it fixes three security advisories, including the attestation-chain issue affecting versions 5.3.14–5.3.17. The current release is therefore a viable candidate; it is not yet installed because this repository still needs a deterministic Composer lockfile, full registration/authentication ceremony tests and a verified cPanel vendor deployment. TOTP remains the implemented MFA method.
+- PHP password hashing and password verification use native APIs. Argon2id support must be checked in the selected domain's runtime; a shared-hosting provider's general PHP version listing is not proof that Argon2id is enabled for this account.
+
+### Age assurance and data protection
+- Nigeria's Data Protection Act 2023 and NDPC GAID 2025 remain relevant if the operating entity or processing falls within their scope. Lawful basis, purpose limitation, data minimisation, retention, data-subject rights, security and international transfers require a project-specific assessment.
+- The provider adapter is intentionally not tied to a vendor. The project has not selected a provider, established the launch countries or completed a DPIA; therefore no vendor credentials or live verification flow are enabled.
+- Provider callback handling validates an HMAC signature and timestamp, binds the signed payload to provider and case identifiers, hashes the payload, rejects duplicate provider event IDs and stores no raw payload or identity evidence.
+
+### Current online references
+- NIST SP 800-63-4: https://csrc.nist.gov/pubs/sp/800/63/4/final
+- NIST SP 800-63B-4: https://csrc.nist.gov/pubs/sp/800/63/b/4/final
+- OWASP Authentication Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+- OWASP Authorization Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+- OWASP Session Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+- OWASP MFA Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
+- OWASP Forgot Password Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+- W3C Web Authentication Level 3: https://www.w3.org/TR/webauthn-3/
+- PHP password hashing: https://www.php.net/manual/en/function.password-hash.php
+- Packagist WebAuthn library listing: https://packagist.org/packages/web-auth/webauthn-lib
+- Package-health advisory summary: https://intel.aikido.dev/packages/packagist/web-auth-webauthn-lib

@@ -2,14 +2,29 @@
 
 declare(strict_types=1);
 
+use Talyvane\Core\Config\Config;
+use Talyvane\Core\Config\Environment;
+use Talyvane\Core\Database\DatabaseConfig;
+use Talyvane\Core\Database\PdoConnectionFactory;
 use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\AuthenticationService;
+use Talyvane\Identity\IdentityLinkNotifier;
+use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\Mfa\MfaService;
+use Talyvane\Identity\NativePhpMailTransport;
+use Talyvane\Identity\SecurityEventRecorder;
+use Talyvane\Identity\Http\IdentityHttpController;
+use Talyvane\Identity\Session\SessionService;
 use Talyvane\Presentation\ViewRenderer;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
+Environment::load(dirname(__DIR__) . '/.env');
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
@@ -25,6 +40,53 @@ try {
     $router->get('/services', static function (Request $request) use ($views): Response {
         return Response::html($views->render('services'));
     });
+
+    if (Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)) {
+        $applicationKey = Config::string('APP_KEY');
+        $applicationUrl = Config::string('APP_URL');
+        $environment = Config::string('APP_ENV', 'production');
+        $urlParts = parse_url($applicationUrl);
+        if (
+            $environment === 'production'
+            && (!is_array($urlParts) || strtolower((string) ($urlParts['scheme'] ?? '')) !== 'https')
+        ) {
+            throw new RuntimeException('Public identity endpoints require an HTTPS application URL in production.');
+        }
+        $pdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $sessions = new SessionService($pdo);
+        $notifier = new IdentityLinkNotifier(
+            new NativePhpMailTransport(
+                Config::string('MAIL_FROM_ADDRESS'),
+                Config::string('MAIL_FROM_NAME', 'Maison Privé')
+            ),
+            $applicationUrl
+        );
+        $accounts = new AccountService(
+            $pdo,
+            new Talyvane\Identity\Security\PasswordHasher(),
+            $notifier,
+            $sessions
+        );
+        $mfa = new MfaService($pdo, $applicationKey, $sessions);
+        $authentication = new AuthenticationService(
+            $pdo,
+            $accounts,
+            $sessions,
+            $mfa,
+            new LoginThrottle($pdo, $applicationKey),
+            new MfaAttemptThrottle($pdo),
+            new SecurityEventRecorder($pdo, $applicationKey)
+        );
+
+        (new IdentityHttpController(
+            $accounts,
+            $authentication,
+            $sessions,
+            $mfa,
+            new LoginThrottle($pdo, hash('sha256', $applicationKey . '|public-actions'), 5, 3600, 900),
+            $applicationUrl
+        ))->register($router);
+    }
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {

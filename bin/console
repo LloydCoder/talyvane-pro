@@ -7,11 +7,22 @@ use Talyvane\Core\Database\DatabaseHealthCheck;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Core\Database\PdoConnectionFactory;
 use Talyvane\Core\Support\Preflight;
+use Talyvane\Identity\BootstrapAdminService;
+use Talyvane\Identity\Security\PasswordHasher;
 require dirname(__DIR__).'/app/Core/Autoload.php';
 Environment::load(dirname(__DIR__).'/.env');
 $command=$argv[1]??'help';$root=dirname(__DIR__);
 try{
  if($command==='app:key:generate'){fwrite(STDOUT,bin2hex(random_bytes(32)).PHP_EOL);exit(0);}
+ if($command==='identity:bootstrap-admin'){
+  $email=(string)(getenv('APP_BOOTSTRAP_ADMIN_EMAIL')?:'');
+  $password=(string)(getenv('APP_BOOTSTRAP_ADMIN_PASSWORD')?:'');
+  if($email===''||$password===''){fwrite(STDERR,"Set APP_BOOTSTRAP_ADMIN_EMAIL and APP_BOOTSTRAP_ADMIN_PASSWORD in the CLI environment.\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $userId=(new BootstrapAdminService($pdo,new PasswordHasher()))->bootstrap($email,$password);
+  putenv('APP_BOOTSTRAP_ADMIN_PASSWORD');unset($_ENV['APP_BOOTSTRAP_ADMIN_PASSWORD']);
+  fwrite(STDOUT,"Initial administrator created: ".$userId.PHP_EOL."Sign in and enrol TOTP MFA before using privileged capabilities.".PHP_EOL);exit(0);
+ }
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
@@ -20,5 +31,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, db:check, db:migrate:status, db:migrate\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}

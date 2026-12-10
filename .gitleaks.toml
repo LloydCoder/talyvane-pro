@@ -1,0 +1,8 @@
+title = "Talyvane Pro Gitleaks policy"
+
+[[allowlists]]
+description = "RFC 6238 published TOTP test-vector secret; public standard test data, not a credential"
+condition = "AND"
+commits = ["3cbb89d2c6aa97123ff4db6fd83bd0eb20d58a49"]
+paths = ["tests/Unit/TotpTest\\.php"]
+regexes = ["GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"]

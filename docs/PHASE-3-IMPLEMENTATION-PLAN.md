@@ -2,62 +2,90 @@
 
 ## Phase objective
 
-Build a secure identity, authentication, authorization and verification foundation before exposing account registration, companion onboarding, client portals or admin access.
+Deliver a complete, testable identity and access foundation before exposing companion onboarding, client portals, concierge operations or admin capabilities.
 
-## Workstreams
+## Engineering workstreams
 
 ### 3.0 — Architecture and threat model
-- [x] Distinguish account identity, authentication, age assurance, identity proofing, profile ownership and media-publication consent.
+- [x] Separate account identity, authentication, age assurance, identity proofing, profile ownership and media-publication consent.
 - [x] Define account and verification state machines.
-- [x] Draft role/scope matrix and restricted-evidence boundary.
+- [x] Define role/scope matrix and restricted-evidence boundary.
 - [x] Research current NIST, OWASP, PHP, W3C, ICO and Ofcom sources.
 - [ ] Confirm target operating entity and launch jurisdictions before provider procurement.
 
 ### 3.1 — Credential and CSRF primitives
-- [x] PasswordHasher using PHP standard APIs, required Argon2id and rehash support.
-- [x] CSRF token generator/constant-time verifier.
-- [x] Tests for correct/incorrect passwords, salted hashes, legacy rehash, token shape, token mismatch and malformed values.
-- [x] No database schema or public endpoints in this slice.
-- [ ] Benchmark Argon2id latency and memory pressure on the selected cPanel host before production.
+- [x] Argon2id password hashing with runtime capability checks and rehash support.
+- [x] Cryptographically random CSRF tokens with constant-time verification.
+- [x] Password and CSRF primitive tests.
+- [x] Password policy: 15-character minimum for client single-factor passwords; 16-character minimum for initial administrator; 1,024-byte upper bound; no composition rules; Unicode-aware validation and a local common-password blocklist.
+- [ ] Integrate and maintain a broader breached/common-password blocklist before production.
+- [ ] Benchmark Argon2id latency and memory pressure on the selected cPanel host.
 
 ### 3.2 — Account lifecycle and email ownership
-- [ ] Account repository and lifecycle service.
-- [ ] Email verification with hashed, single-use, expiring tokens.
-- [ ] Password reset with hashed, single-use, expiring tokens and enumeration-resistant responses.
-- [ ] Login throttling and security event recording.
-- [ ] Positive and negative tests for every state transition.
+- [x] Account lifecycle enum and controlled transition service.
+- [x] Client account registration creates a PENDING_EMAIL account; active access is denied until email ownership is verified.
+- [x] Email verification tokens: random 256-bit material, SHA-256 digest at rest, 24-hour expiry, single use.
+- [x] Password-reset tokens: random 256-bit material, digest at rest, 30-minute expiry, single use and all-session revocation.
+- [x] Generic public reset/resend responses and duplicate-registration response.
+- [x] Login throttling keyed by HMAC(email + IP), with rolling window and temporary block.
+- [x] Privacy-safe security event recording; IP and user-agent fingerprints are keyed hashes.
+- [x] One-time CLI-only first-super-admin bootstrap; no public self-elevation.
+- [x] Integration tests for registration, verification, reset, suspension, recovery and bootstrap.
 
 ### 3.3 — Sessions, MFA and recovery
-- [ ] Dedicated ADR for session storage/handler compatible with shared cPanel.
-- [ ] Secure cookie configuration, strict mode, session rotation, idle/absolute expiry and per-session revocation.
-- [ ] Mandatory MFA for privileged staff; WebAuthn/passkey and TOTP/recovery flows.
-- [ ] Step-up authentication and account recovery.
-- [ ] Session fixation, replay, revocation and MFA bypass tests.
+- [x] Database-backed opaque session tokens; only token digests are stored.
+- [x] Host-only __Host secure cookie on HTTPS; HttpOnly, SameSite and Path attributes; no Domain attribute.
+- [x] Session-bound CSRF; anonymous double-submit CSRF plus strict Origin validation for pre-authentication actions.
+- [x] Session rotation, logout, per-account revocation, 30-minute idle timeout and 8-hour absolute timeout.
+- [x] TOTP MFA (RFC 6238), encrypted secrets, replay prevention, 5-attempt/15-minute enrollment expiry, 10 single-use recovery codes.
+- [x] MFA challenges expire after five minutes and allow at most five attempts.
+- [x] Account-wide MFA failure budget persists across separately issued challenges: five failed responses in a 15-minute rolling window trigger a 15-minute block; successful MFA clears the budget.
+- [x] Elevated sessions are issued only from a recent, single-use, database-recorded successful MFA challenge; session rotation cannot raise assurance.
+- [x] Privileged roles require MFA; MFA elevation rotates the session and issues auth level 2.
+- [x] Required-MFA users cannot remove their last active factor; factor removal revokes sessions.
+- [ ] WebAuthn/passkey ceremonies. TOTP is the implemented second factor. web-auth/webauthn-lib 5.3.18 is the current reviewed candidate and fixes the advisories reported against earlier 5.3.x versions; implementation is deferred until a deterministic Composer lockfile, complete ceremony tests and cPanel vendor deployment are verified.
+- [ ] Benchmark Argon2id and session behavior on the selected cPanel host.
 
 ### 3.4 — Authorization and access control
-- [ ] Permission catalogue and explicit role assignments.
-- [ ] Resource/agency/case scopes.
-- [ ] Deny-by-default policy evaluator and route/service enforcement.
-- [ ] Object-level authorization on reads, writes, exports, downloads and media.
-- [ ] Cross-user, cross-agency and vertical privilege escalation tests.
-- [ ] Dual-control and time-limited break-glass workflows for high-impact actions.
+- [x] Permission catalogue and explicit role assignments.
+- [x] Global, own, agency and case scopes.
+- [x] Deny-by-default evaluator; no wildcard grants.
+- [x] MFA-required permissions fail closed below auth level 2.
+- [x] Role assignment requires validated administrator sessions; high-impact roles require an independent second MFA-authenticated approver.
+- [x] Account lifecycle and manual verification decisions require validated sessions and MFA-gated permissions.
+- [x] Verification case review checks reviewer permission, case scope and MFA.
+- [x] Cross-owner, cross-agency, cross-case, missing-scope and wildcard negative tests.
+- [ ] Extend authorization checks to every Phase 4+ domain service, export, download and media object as those modules are implemented.
+- [ ] Time-limited break-glass workflow; not enabled in Phase 3.
 
 ### 3.5 — Age assurance and identity proofing
-- [ ] Jurisdiction and service-classification review.
-- [ ] Provider due diligence and privacy/DPIA assessment.
-- [ ] Provider adapter contract and webhook signature/replay protection.
-- [ ] Minimal result metadata and restricted evidence design, if required.
-- [ ] Human review, appeal, expiration, revocation and outage behavior.
-- [ ] Fail-closed policy tests.
+- [x] Fail-closed eligibility policy: only a passed, unexpired age result is eligible.
+- [x] Provider webhook HMAC signature, timestamp tolerance, payload binding and event replay protection.
+- [x] Minimal verification metadata; no raw identity documents, selfies or biometric templates are stored.
+- [x] Human review, expiry, revocation, case history and provider outage fail-closed behavior at service layer.
+- [ ] Select and contract an age/identity provider after entity, jurisdiction, legal basis, data protection impact and provider terms are reviewed.
+- [ ] Complete DPIA and cross-border transfer review before production verification.
 
 ### 3.6 — Verification operations
-- [ ] Restricted reviewer queue and case assignment.
-- [ ] Separation of verification and safety case permissions.
-- [ ] Immutable decision history, access audit and review controls.
-- [ ] Admin MFA and dual approval.
+- [x] Case creation, provider callback processing and manual decision service.
+- [x] Reviewer permissions are separate from safety permissions.
+- [x] Append-only decision event history for provider/manual decisions.
+- [x] MFA and scoped dual-control role assignment.
+- [ ] Reviewer/admin UI and operational queue are part of Phase 4+ admin implementation.
+
+## Public endpoint and launch gates
+
+The identity HTTP endpoints exist but are disabled by default. IDENTITY_PUBLIC_ENDPOINTS_ENABLED=false must remain unchanged until all of the following are true:
+
+1. Operating entity, launch jurisdictions and permitted service classification are approved.
+2. Selected cPanel host passes PHP 8.5+, Argon2id, OpenSSL, PDO MySQL, HTTPS, secure-cookie, memory and concurrency checks.
+3. Database migrations and rollback/reapply tests pass on the actual host.
+4. Mail delivery is configured and tested, including SPF, DKIM, DMARC, bounce handling and link-domain alignment.
+5. Privacy notice, retention schedule, DPIA, age-assurance provider and cross-border controls are approved.
+6. A manual security, accessibility and privacy review signs off the public identity flow.
+
+No profile, companion, booking, payment or private-evidence route is exposed by Phase 3.
 
 ## Release acceptance
 
-Phase 3 is complete only when all relevant positive and negative tests pass, database migrations and rollback are tested, object-level access is proven, sensitive-data flows and retention are documented, provider callbacks are verified, manual accessibility and privacy review are complete, and the selected cPanel host passes deployment tests.
-
-No public registration or login endpoint should be enabled until the account lifecycle, session and authorization controls are implemented end-to-end.
+Engineering completion requires green PHP 8.5/8.6 CI, MySQL integration tests, migration rollback/reapply, Semgrep and secret scanning, and review of all changed code. Production activation is a separate gated decision. The absence of a selected identity/age provider and WebAuthn/passkey implementation is recorded, not concealed.

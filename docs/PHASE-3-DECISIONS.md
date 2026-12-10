@@ -1,41 +1,21 @@
-# Phase 3 — Architecture Decisions
+# Phase 3 — Identity and Access Decisions
 
-## Decision 1: Separate account identity from proofed identity
+1. Separate identity concepts. Account ownership, authentication, age assurance, identity proofing, companion profile ownership and media-publication consent are independent records and states.
+2. Argon2id only. Use PHP's standard password API with 19 MiB, two iterations and one lane. Fail preflight if the algorithm is unavailable.
+3. No raw token persistence. Email verification, password reset, session and MFA challenge tokens are random; only digests are stored.
+4. Server-side sessions. Use opaque session tokens in a database-backed store. Do not depend on PHP session files or a shared-hosting session handler.
+5. Session limits. Thirty-minute idle timeout and eight-hour absolute timeout; session rotation is required after MFA elevation and password recovery.
+6. CSRF. Use session-bound synchronizer tokens after authentication. Use a double-submit token and exact Origin validation for pre-authentication state changes. SameSite is defence in depth.
+7. MFA. TOTP is implemented with encrypted secrets, replay prevention and one-time recovery codes. Privileged permissions require auth level 2. WebAuthn/passkeys are a follow-on enhancement; web-auth/webauthn-lib 5.3.18 is the reviewed candidate, subject to a locked dependency graph, ceremony tests and cPanel packaging.
+8. Authorization. Deny by default. Roles grant explicit permissions within global, own, agency or case scopes. No wildcard permission expansion.
+9. Dual control. Super-admin, security-administrator, finance, verification-reviewer, safety-reviewer and agency-manager grants require two independent authorized administrators. First administrator bootstrap is CLI-only and one-time.
+10. Verification privacy. Do not store raw ID documents, selfies or biometric templates. Store only minimum decision metadata and provider references as hashes.
+11. Provider callbacks. Verify signatures, timestamps, provider/case binding and unique event IDs before applying a decision. Replay is rejected.
+12. Fail closed. No age access when verification is absent, pending, failed, expired, revoked, malformed or provider state is unavailable.
+13. Public activation. Identity endpoints are feature-flagged off by default. Code completion does not equal legal approval or permission to launch.
+14. Deletion. Account deletion state can be requested, but irreversible erasure is reserved for the privacy/retention phase after legal holds and dependent records are considered.
+15. Mail transport. A native PHP mail adapter is a baseline only. Production sender authentication, delivery monitoring and bounce processing remain deployment requirements.
 
-Status: Accepted.
-
-The internal account principal is not a legal identity. Authentication proves control of an authenticator; identity proofing binds a claim to a real person. Age assurance, profile ownership and media-publication consent are independent records.
-
-Reason: collapsing these concepts creates unsafe authorization shortcuts and over-collection.
-
-## Decision 2: Prefer standard password APIs and Argon2id
-
-Status: Accepted.
-
-Use PHP `password_hash`, `password_verify` and `password_needs_rehash` with Argon2id. Argon2id is required; preflight blocks deployment if the runtime lacks support. Do not silently downgrade. Do not implement custom hashing.
-
-Reason: standard APIs reduce cryptographic implementation risk and support algorithm upgrades.
-
-## Decision 3: Opaque server-side browser sessions
-
-Status: Accepted in principle; storage implementation pending ADR.
-
-Do not use self-contained JWTs as the default browser session. Use server-side sessions with rotation, expiry and revocation. Choose the storage handler after cPanel compatibility and individual session-revocation requirements are tested.
-
-## Decision 4: Deny-by-default, object-scoped authorization
-
-Status: Accepted.
-
-All protected actions require an explicit permission and object/scope check on every request. Admin UI visibility is not an authorization control. Global admin does not imply unrestricted evidence access.
-
-## Decision 5: Do not select age/identity verification vendor yet
-
-Status: Accepted.
-
-Provider selection is blocked until operating entity, target jurisdictions, legal service classification, DPIA, processor terms, data residency, retention and deletion guarantees are known.
-
-## Decision 6: Minimal verification outcomes; no default local evidence retention
-
-Status: Accepted.
-
-Prefer a provider assertion or eligibility outcome and retain only necessary metadata. Raw identity documents, dates of birth, selfie images and biometric templates are not stored in the general application database by default. Any exception requires separate legal, privacy, security and retention approval.
+16. Privileged assurance is server-derived. AAL2-style application sessions can only be issued by consuming a recent, single-use MFA challenge proof; generic session creation is level 1 and rotation preserves the prior level.
+17. Sensitive authorization services accept server-side session tokens, not caller-supplied actor IDs or MFA levels. High-impact role changes require two distinct live MFA sessions.
+18. TOTP encryption uses a domain-separated HKDF-derived key and AES-256-GCM associated data bound to both account and factor IDs; referrer policy is `no-referrer` to protect one-time identity links.
