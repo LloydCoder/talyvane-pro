@@ -233,6 +233,17 @@
             }, 'Cancellation submitted.'), 'button-danger'));
           }
           detailHost.append(actions);
+          if (['CONFIRMED', 'COMPLETED'].includes(booking.status)) {
+            const disputeReason = selectField('Dispute reason', 'reason_code', [
+              ['SAFETY_CONCERN', 'Safety concern'],
+              ['SERVICE_ISSUE', 'Service issue'],
+              ['OTHER_CONCERN', 'Other concern']
+            ]);
+            detailHost.append(form('Raise a booking dispute', [disputeReason], 'Submit dispute', values => runAction(async () => {
+              await api('/account/bookings/' + encodeURIComponent(booking.id) + '/dispute', 'POST', values);
+              await loadClient();
+            }, 'Dispute recorded. The request is now in the disputed state.')));
+          }
 
           if (booking.status === 'NEEDS_INFORMATION') {
             const clarification = field('Additional information requested by the concierge', 'clarification_response');
@@ -320,6 +331,17 @@
           await loadCompanion();
         }, 'Cancellation submitted.'), 'button-danger'));
       }
+      if (['CONFIRMED', 'COMPLETED'].includes(offer.booking_status)) {
+        const disputeReason = selectField('Dispute reason', 'reason_code', [
+          ['SAFETY_CONCERN', 'Safety concern'],
+          ['SERVICE_ISSUE', 'Service issue'],
+          ['OTHER_CONCERN', 'Other concern']
+        ]);
+        card.append(form('Raise a booking dispute', [disputeReason], 'Submit dispute', values => runAction(async () => {
+          await api('/companion/bookings/' + encodeURIComponent(offer.booking_id) + '/dispute', 'POST', values);
+          await loadCompanion();
+        }, 'Dispute recorded.')));
+      }
       if (offer.booking_status === 'CONFIRMED' && allowedActivityCodes.length > 0) {
         const activity = selectField('Specific activity covered by this consent', 'activity_code',
           allowedActivityCodes.map(code => [code, code.replaceAll('_', ' ').toLowerCase()]));
@@ -403,6 +425,17 @@
             () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/cancel', 'POST', { reason_code: 'OPERATOR_CANCELLED' }),
             'Booking cancelled.'
           ), 'button-danger'));
+          if (['CONFIRMED', 'COMPLETED'].includes(booking.status)) {
+            const disputeReason = selectField('Dispute reason', 'reason_code', [
+              ['SAFETY_CONCERN', 'Safety concern'],
+              ['SERVICE_ISSUE', 'Service issue'],
+              ['OTHER_CONCERN', 'Other concern']
+            ]);
+            detailHost.append(form('Escalate booking to disputed state', [disputeReason], 'Record dispute', values => runAction(
+              () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/dispute', 'POST', values),
+              'Dispute recorded.'
+            )));
+          }
           detailHost.append(controls);
           const assignment = field('Target concierge user ID', 'concierge_user_id');
           detailHost.append(form('Assign or reassign request', [assignment], 'Assign request', values => runAction(
