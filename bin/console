@@ -79,7 +79,8 @@ try{
   $count=$dispatcher->dispatch(10);
   $stats=$dispatcher->statusCounts();
   fwrite(STDOUT,"Booking notifications sent: ".$count.PHP_EOL);
-  fwrite(STDOUT,"Outbox pending: ".$stats['PENDING']."; processing: ".$stats['PROCESSING']."; failed: ".$stats['FAILED'].PHP_EOL);exit(0);
+  fwrite(STDOUT,"Outbox pending: ".$stats['PENDING']."; processing: ".$stats['PROCESSING']."; failed: ".$stats['FAILED'].PHP_EOL);
+  exit($stats['FAILED']>0?2:0);
  }
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
