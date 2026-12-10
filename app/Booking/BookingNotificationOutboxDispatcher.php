@@ -79,25 +79,30 @@ final class BookingNotificationOutboxDispatcher
                 $this->transport->send($item['recipient'], $message['subject'], $message['body']);
                 $update = $this->pdo->prepare(
                     "UPDATE booking_notification_outbox
-                     SET status = 'SENT', sent_at = UTC_TIMESTAMP(), claim_token = NULL, claimed_at = NULL
+                     SET status = 'SENT', sent_at = UTC_TIMESTAMP(), last_error_code = NULL, failed_at = NULL, claim_token = NULL, claimed_at = NULL
                      WHERE id = :id AND status = 'PROCESSING' AND claim_token = :token"
                 );
                 $update->execute(['id' => $item['id'], 'token' => $item['token']]);
                 if ($update->rowCount() === 1) {
                     ++$sent;
                 }
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
                 $terminal = $item['attempts'] >= $this->maxAttempts;
+                $errorCode = $exception instanceof \\DomainException ? 'TEMPLATE_REJECTED' : 'DELIVERY_FAILED';
                 $delay = min(3600, 30 * (2 ** min(7, $item['attempts'] - 1)));
                 $update = $this->pdo->prepare(
                     "UPDATE booking_notification_outbox
                      SET status = :status, available_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL :delay SECOND),
+                         last_error_code = :error_code,
+                         failed_at = CASE WHEN :is_terminal = 1 THEN UTC_TIMESTAMP() ELSE NULL END,
                          claim_token = NULL, claimed_at = NULL
                      WHERE id = :id AND status = 'PROCESSING' AND claim_token = :token"
                 );
                 $update->execute([
                     'status' => $terminal ? 'FAILED' : 'PENDING',
                     'delay' => $delay,
+                    'error_code' => $errorCode,
+                    'is_terminal' => $terminal ? 1 : 0,
                     'id' => $item['id'],
                     'token' => $item['token'],
                 ]);
@@ -105,5 +110,21 @@ final class BookingNotificationOutboxDispatcher
         }
 
         return $sent;
+    }
+
+    /** @return array<string, int> */
+    public function statusCounts(): array
+    {
+        $rows = $this->pdo->query(
+            'SELECT status, COUNT(*) AS total FROM booking_notification_outbox GROUP BY status'
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $counts = ['PENDING' => 0, 'PROCESSING' => 0, 'SENT' => 0, 'FAILED' => 0];
+        foreach ($rows as $row) {
+            $status = (string) $row['status'];
+            if (array_key_exists($status, $counts)) {
+                $counts[$status] = (int) $row['total'];
+            }
+        }
+        return $counts;
     }
 }
