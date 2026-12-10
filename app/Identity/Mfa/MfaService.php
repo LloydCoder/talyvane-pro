@@ -17,7 +17,7 @@ final class MfaService
         if (preg_match('/\A[a-f0-9]{64}\z/iD', $applicationKey) !== 1 || !extension_loaded('openssl')) {
             throw new RuntimeException('A valid application key and OpenSSL are required for MFA secrets.');
         }
-        $this->encryptionKey = hash('sha256', hex2bin($applicationKey), true);
+        $this->encryptionKey = hash_hkdf('sha256', hex2bin($applicationKey), 32, 'talyvane.mfa.totp.encryption.v1');
     }
 
     public function beginTotpEnrollment(string $userId, ?int $now = null): array
@@ -52,7 +52,7 @@ final class MfaService
             $statement->execute([
                 'id' => $methodId,
                 'user_id' => $userId,
-                'secret' => $this->encrypt($secret),
+                'secret' => $this->encrypt($secret, $userId, $methodId),
                 'expires_at' => gmdate('Y-m-d H:i:s', $now + 900),
                 'created_at' => gmdate('Y-m-d H:i:s', $now),
             ]);
@@ -86,7 +86,7 @@ final class MfaService
             return [];
         }
 
-        $secret = $this->decrypt((string) $row['secret_ciphertext']);
+        $secret = $this->decrypt((string) $row['secret_ciphertext'], $userId, $methodId);
         $step = Totp::verify($secret, $code, $now);
         if ($step === null) {
             $failed = $this->pdo->prepare(
@@ -155,7 +155,7 @@ final class MfaService
         $query->execute(['user_id' => $userId]);
 
         foreach ($query->fetchAll() as $row) {
-            $secret = $this->decrypt((string) $row['secret_ciphertext']);
+            $secret = $this->decrypt((string) $row['secret_ciphertext'], $userId, (string) $row['id']);
             $step = Totp::verify($secret, $code, $now);
             if ($step === null || ($row['last_used_step'] !== null && $step <= (int) $row['last_used_step'])) {
                 continue;
@@ -270,21 +270,25 @@ final class MfaService
         }
     }
 
-    private function encrypt(string $plaintext): string
+    private function encrypt(string $plaintext, string $userId, string $methodId): string
     {
         $nonce = random_bytes(12);
         $tag = '';
-        $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $this->encryptionKey, OPENSSL_RAW_DATA, $nonce, $tag);
+        $aad = self::associatedData($userId, $methodId);
+        $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $this->encryptionKey, OPENSSL_RAW_DATA, $nonce, $tag, $aad);
         if (!is_string($ciphertext)) {
             throw new RuntimeException('Unable to protect MFA secret.');
         }
 
-        return base64_encode($nonce . $tag . $ciphertext);
+        return 'v1:' . base64_encode($nonce . $tag . $ciphertext);
     }
 
-    private function decrypt(string $encoded): string
+    private function decrypt(string $encoded, string $userId, string $methodId): string
     {
-        $payload = base64_decode($encoded, true);
+        if (!str_starts_with($encoded, 'v1:')) {
+            throw new RuntimeException('Stored MFA secret version is unsupported.');
+        }
+        $payload = base64_decode(substr($encoded, 3), true);
         if (!is_string($payload) || strlen($payload) < 29) {
             throw new RuntimeException('Stored MFA secret is invalid.');
         }
@@ -292,12 +296,29 @@ final class MfaService
         $nonce = substr($payload, 0, 12);
         $tag = substr($payload, 12, 16);
         $ciphertext = substr($payload, 28);
-        $plaintext = openssl_decrypt($ciphertext, 'aes-256-gcm', $this->encryptionKey, OPENSSL_RAW_DATA, $nonce, $tag);
+        $plaintext = openssl_decrypt(
+            $ciphertext,
+            'aes-256-gcm',
+            $this->encryptionKey,
+            OPENSSL_RAW_DATA,
+            $nonce,
+            $tag,
+            self::associatedData($userId, $methodId)
+        );
         if (!is_string($plaintext)) {
             throw new RuntimeException('Stored MFA secret could not be decrypted.');
         }
 
         return $plaintext;
+    }
+
+    private static function associatedData(string $userId, string $methodId): string
+    {
+        if ($userId === '' || $methodId === '') {
+            throw new RuntimeException('MFA secret ownership context is required.');
+        }
+
+        return "talyvane:mfa:totp:v1\0" . $userId . "\0" . $methodId;
     }
 
     private static function uuid(): string
