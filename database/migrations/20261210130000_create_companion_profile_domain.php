@@ -163,6 +163,20 @@ return new class implements Migration {
                 CONSTRAINT fk_media_rights_grantor FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_media_rights_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE media_rights_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                grant_id CHAR(36) NOT NULL,
+                asset_id CHAR(36) NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                event_type VARCHAR(16) NOT NULL,
+                reason_code VARCHAR(64) NULL,
+                channels_json JSON NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_media_rights_event_grant (grant_id, created_at),
+                CONSTRAINT fk_media_rights_event_grant FOREIGN KEY (grant_id) REFERENCES media_rights_grants(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_media_rights_event_asset FOREIGN KEY (asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_media_rights_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE companion_profile_media (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 profile_id CHAR(36) NOT NULL,
@@ -228,6 +242,19 @@ return new class implements Migration {
                 CONSTRAINT fk_profile_badge_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_badge_badge FOREIGN KEY (badge_id) REFERENCES profile_badges(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_badge_assigner FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE profile_badge_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                profile_id CHAR(36) NOT NULL,
+                badge_id INT UNSIGNED NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                event_type VARCHAR(16) NOT NULL,
+                reason_code VARCHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_profile_badge_event (profile_id, badge_id, created_at),
+                CONSTRAINT fk_profile_badge_event_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_badge_event_badge FOREIGN KEY (badge_id) REFERENCES profile_badges(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_badge_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE profile_consent_events (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -337,11 +364,13 @@ return new class implements Migration {
             'companion_profile_publications',
             'profile_compliance_events',
             'profile_consent_events',
+            'profile_badge_events',
             'companion_profile_badges',
             'profile_badges',
             'profile_moderation_events',
             'profile_moderation_cases',
             'companion_profile_media',
+            'media_rights_events',
             'media_rights_grants',
             'media_renditions',
             'media_review_events',
