@@ -27,7 +27,7 @@ Create a secure, testable, maintainable PHP modular-monolith foundation for cPan
 - Architecture, operations, security and exit documentation.
 
 ## Phase 1 acceptance results
-- PHP 8.5 and 8.6 lint/tests pass; 22 tests, 0 failures on each lane.
+- PHP 8.5 and 8.6 lint/tests pass; 26 tests, 0 failures on each lane.
 - MySQL 8.4 migration integration test proves apply-once behavior, idempotency and checksum-change detection.
 - App preflight validates runtime/extensions, environment/debug, key, HTTPS production URL, DB config and private writable storage; all checks passed.
 - Database connectivity verified without public health disclosure.
