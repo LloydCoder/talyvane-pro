@@ -58,3 +58,18 @@ Remaining notification release work: provider delivery integration tests, handli
 ## Audit-ledger privilege compatibility correction
 
 The trigger migration was removed after the MySQL 8.4 CI service rejected trigger creation with error 1419 because binary logging is enabled and the migration account lacks `SUPER`. We do not weaken MySQL's binary-logging safety settings or require a server-wide privilege unavailable on shared hosting. Booking and consent event ledgers are append-only through application services (INSERT-only APIs); deployments should additionally provision a restricted runtime DB principal with SELECT/INSERT but no UPDATE/DELETE on these ledgers where table-level grants are available. The application currently shares a configured DB account for runtime and migrations, so that privilege separation remains a deployment hardening item, not a claimed DB-enforced control.
+
+
+## Confirmation and safeguarding coordinator slice
+
+- Added `BookingConfirmationEligibilityPolicy` with a fail-closed allow-list of ISO alpha-2 jurisdictions, an explicit policy version, distinct participant identities, accepted-request/active-hold checks and required live eligibility facts.
+- Added `BookingConfirmationService`. It locks the booking, current profile/revision, participant account and verification rows, policy acknowledgements, safeguarding review and availability hold; revalidates current age/identity assurance, profile publication consent and media rights; and atomically updates the hold and booking, appends the transition event and enqueues minimal notifications.
+- Direct `BookingRepository::transition` calls can no longer set CONFIRMED or COMPLETED from caller-provided booleans. The standalone availability-hold confirm method was removed so hold confirmation occurs only inside the booking coordinator.
+- Added `BookingPolicyAcknowledgementService` for client/companion acknowledgement of the configured booking policy and `BookingSafeguardingReviewService` for MFA-gated safety-review decisions.
+- Added migration `20261210220000_add_booking_manage_permission.php`: the concierge_operator role receives booking.manage with MFA required.
+- Added `BookingHttpController` with session-CSRF and same-origin-protected POST endpoints for policy acknowledgement, safeguarding review and booking confirmation. Routes are wired only when both `BOOKING_WORKFLOWS_ENABLED` and `CONCIERGE_OPERATIONS_ENABLED` are true; both remain false in `.env.example`. The controller intentionally returns generic failure codes rather than private booking details.
+- Added CI smoke assertions that the booking action routes remain 404 while the feature flags are disabled.
+
+Verification at commit `e77046d6164f4e704867d73eaa8c5ca015f1949d`: PHP 8.5 and 8.6 each passed 125 tests, lint, preflight, database connectivity and route/asset smoke tests; Security Analysis passed. Subsequent confirmation-controller, feature-flag and documentation changes are not included in that verified commit and require a fresh full run.
+
+Remaining gaps are still material: no private intake endpoint, no queue/assignment/clarification UI, no offer persistence or companion acceptance portal, no expiry worker, no client/companion/concierge dashboards or timeline, no scheduled outbox worker, no activity-specific consent UI/API, no retention/erasure worker, no key-management integration and no full confirmation/availability concurrency integration tests.
