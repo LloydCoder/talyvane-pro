@@ -156,7 +156,11 @@ final class IdentityHttpController
         } catch (\\InvalidArgumentException) {
             return $this->json(['status' => 'INVALID_PASSWORD'], 400);
         }
-        return $this->json(['status' => $reset ? 'PASSWORD_RESET' : 'LINK_INVALID_OR_EXPIRED'], $reset ? 200 : 400);
+        return $this->json(
+            ['status' => $reset ? 'PASSWORD_RESET' : 'LINK_INVALID_OR_EXPIRED'],
+            $reset ? 200 : 400,
+            $reset ? ['Set-Cookie' => SessionCookie::clear($this->https)] : []
+        );
     }
 
     private function login(): Response
