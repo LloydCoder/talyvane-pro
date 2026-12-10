@@ -72,7 +72,7 @@ final class ProfileBadgeService
             $inserted = $insert->rowCount() === 1;
             $this->pdo->commit();
             return $inserted;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
