@@ -65,6 +65,15 @@ final class BookingCompletionService
             if (!in_array($booking['status'], ['CONFIRMED', 'DISPUTED'], true)) {
                 throw new DomainException('Only a confirmed or independently cleared disputed booking can be completed.');
             }
+            if ($booking['status'] === 'DISPUTED') {
+                $priorCompletion = $this->pdo->prepare(
+                    'SELECT id FROM booking_completion_reviews WHERE booking_id = :booking LIMIT 1 FOR UPDATE'
+                );
+                $priorCompletion->execute(['booking' => $bookingId]);
+                if ($priorCompletion->fetchColumn() !== false) {
+                    throw new DomainException('A post-completion dispute cannot be completed a second time.');
+                }
+            }
 
             $review = $this->pdo->prepare(
                 'SELECT reviewer_user_id, outcome FROM booking_safeguarding_reviews
