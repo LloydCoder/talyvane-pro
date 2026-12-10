@@ -63,6 +63,12 @@ final class AvailabilityReservationService
                 throw new DomainException('Only the assigned MFA-authenticated concierge may reserve this booking.');
             }
 
+            $profileLock = $this->pdo->prepare('SELECT id FROM companion_profiles WHERE id = :id FOR UPDATE');
+            $profileLock->execute(['id' => $booking['companion_profile_id']]);
+            if ($profileLock->fetchColumn() === false) {
+                throw new DomainException('Companion profile is unavailable.');
+            }
+
             $windowQuery = $this->pdo->prepare(
                 'SELECT id, companion_profile_id, starts_at_utc, ends_at_utc, status
                  FROM booking_availability_windows WHERE id = :id FOR UPDATE'
