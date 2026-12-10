@@ -15,6 +15,7 @@
     --color-footer-bg: #0b0c0d;
     --color-footer-text: #bdbab4;
     --color-footer-muted: #8b8984;
+    --color-footer-accent: #dfc89f;
     --color-button-primary-bg: #c5a36d;
     --color-button-primary-hover: #dfc89f;
     --color-button-primary-text: #101113;
@@ -63,6 +64,7 @@
     --color-footer-bg: #e5dfd3;
     --color-footer-text: #57534d;
     --color-footer-muted: #57534d;
+    --color-footer-accent: #6f5736;
     --color-button-primary-bg: #80643c;
     --color-button-primary-hover: #6f5736;
     --color-button-primary-text: #ffffff;
@@ -104,6 +106,7 @@
     --color-footer-bg: #16191b;
     --color-footer-text: #b9b8b2;
     --color-footer-muted: #b9b8b2;
+    --color-footer-accent: #d1c3ad;
     --color-button-primary-bg: #b7a58a;
     --color-button-primary-hover: #d1c3ad;
     --color-button-primary-text: #202326;
@@ -145,6 +148,7 @@
     --color-footer-bg: #0c130f;
     --color-footer-text: #aaa99a;
     --color-footer-muted: #aaa99a;
+    --color-footer-accent: #d7c18f;
     --color-button-primary-bg: #b69a63;
     --color-button-primary-hover: #d7c18f;
     --color-button-primary-text: #101815;
@@ -186,6 +190,7 @@
     --color-footer-bg: #0b1420;
     --color-footer-text: #b4bdc8;
     --color-footer-muted: #b4bdc8;
+    --color-footer-accent: #dbc99f;
     --color-button-primary-bg: #bba16d;
     --color-button-primary-hover: #dbc99f;
     --color-button-primary-text: #111a25;
@@ -248,8 +253,8 @@ button {
 }
 
 ::selection {
-    background: var(--color-accent);
-    color: var(--color-page-bg);
+    background: var(--color-button-primary-bg);
+    color: var(--color-button-primary-text);
 }
 
 h1,
@@ -878,8 +883,13 @@ p {
     padding-bottom: 4rem;
 }
 
-.footer-brand .brand-name {
+ .footer-brand .brand-name {
     color: var(--color-footer-text);
+}
+
+.footer-brand .brand-monogram {
+    border-color: var(--color-footer-accent);
+    color: var(--color-footer-accent);
 }
 
 .footer-brand-block > p {
@@ -903,12 +913,12 @@ p {
 }
 
 .footer-column a:hover {
-    color: var(--color-accent-on-page);
+    color: var(--color-footer-accent);
 }
 
 .footer-label {
     margin-bottom: .4rem;
-    color: var(--color-accent-on-page);
+    color: var(--color-footer-accent);
     font-size: .65rem;
     font-weight: 650;
     letter-spacing: .16em;
