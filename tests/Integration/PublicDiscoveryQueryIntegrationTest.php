@@ -165,7 +165,17 @@ return [
             );
             $diagnosticQuery->execute(['rights_now' => $timestamp, 'profile' => $profileId]);
             $diagnostic = $diagnosticQuery->fetch();
+            $searchDebugQuery = $pdo->prepare(
+                "SELECT JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.display_name')) AS display_name,
+                        JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.headline')) AS headline,
+                        JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.biography')) AS biography,
+                        JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.headline')) LIKE '%jazz%' AS headline_matches
+                 FROM companion_profile_revisions WHERE id=:revision"
+            );
+            $searchDebugQuery->execute(['revision' => $revisionId]);
+            $searchDebug = $searchDebugQuery->fetch();
             $discovery = new PublicDiscoveryQueryService($pdo);
+            $unfilteredDebug = $discovery->search(PublicDiscoveryFilters::fromQuery([]), $now);
             $profileQuery = new PublicProfileQueryService($pdo);
             $delivery = new MediaDeliveryService($pdo, $storageRoot);
 
@@ -173,7 +183,7 @@ return [
             if ($listing['total'] !== 1 || count($listing['items']) !== 1
                 || $listing['items'][0]['slug'] !== $slug
                 || $listing['items'][0]['category'] !== 'DINNER_DATES') {
-                throw new RuntimeException('Public discovery must return the eligible profile and its approved category: ' . json_encode(['listing' => $listing, 'diagnostic' => $diagnostic], JSON_THROW_ON_ERROR));
+                throw new RuntimeException('Public discovery must return the eligible profile and its approved category: ' . json_encode(['listing' => $listing, 'diagnostic' => $diagnostic, 'unfiltered' => $unfilteredDebug, 'search_debug' => $searchDebug], JSON_THROW_ON_ERROR));
             }
             if (str_contains(json_encode($listing, JSON_THROW_ON_ERROR), 'phase-five-private-sentinel')
                 || $discovery->search(PublicDiscoveryFilters::fromQuery(['q' => 'phase-five-private-sentinel']), $now)['total'] !== 0) {
