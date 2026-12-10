@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Http\\Response;
+use Talyvane\Core\\Http\\Response;
 
 return [
     'rejects response header injection' => static function (): void {
