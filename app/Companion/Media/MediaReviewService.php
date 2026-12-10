@@ -167,7 +167,7 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $row = $asset->fetch();
-            $caseId = $this->activeCaseForAsset($assetId);
+            $caseId = $this->activeCaseForAsset($assetId, $now);
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
             if (!is_array($row) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
                 || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
@@ -176,11 +176,12 @@ final class MediaReviewService
             }
 
             $rights = $this->pdo->prepare(
-                "SELECT COUNT(*) FROM media_rights_grants
-                 WHERE asset_id=:asset AND revoked_at IS NULL
-                   AND (expires_at IS NULL OR expires_at > :now)
-                   AND purpose='PROFILE_PUBLICATION'
-                   AND JSON_CONTAINS(channels_json, JSON_QUOTE('PUBLIC_PROFILE'))"
+                "SELECT COUNT(*) FROM media_rights_grants g
+                 INNER JOIN media_assets a ON a.id=g.asset_id AND a.uploader_user_id=g.subject_user_id
+                 WHERE g.asset_id=:asset AND g.revoked_at IS NULL
+                   AND (g.expires_at IS NULL OR g.expires_at > :now)
+                   AND g.purpose='PROFILE_PUBLICATION'
+                   AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))"
             );
             $rights->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
             if ((int) $rights->fetchColumn() < 1) {
