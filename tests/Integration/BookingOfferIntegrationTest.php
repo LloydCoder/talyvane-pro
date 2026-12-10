@@ -825,7 +825,7 @@ return [
         if (!$wrongCompleterRejected) {
             throw new RuntimeException('Only the assigned concierge may complete a booking.');
         }
-        $completionReviewId = $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED');
+        $completionReviewId = $completion->complete($acceptedBookingId, $conciergeId, 2, 'DISPUTE_RESOLVED');
         if (!hash_equals($completionReviewId, $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED'))) {
             throw new RuntimeException('Completion retries must return the original review without duplicate events.');
         }
@@ -863,7 +863,7 @@ return [
         }
         $postCompletionRetryRejected = false;
         try {
-            $completion->complete($acceptedBookingId, $conciergeId, 2, 'DUPLICATE_COMPLETION');
+            $completion->complete($acceptedBookingId, $conciergeId, 2, 'DISPUTE_RESOLVED');
         } catch (DomainException) {
             $postCompletionRetryRejected = true;
         }
