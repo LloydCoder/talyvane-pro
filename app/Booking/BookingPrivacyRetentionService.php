@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Booking;
+
+use DomainException;
+use PDO;
+use Throwable;
+
+final class BookingPrivacyRetentionService
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly int $retentionDays,
+    ) {
+        if ($retentionDays < 1 || $retentionDays > 3650) {
+            throw new DomainException('Private booking retention must be configured between 1 and 3650 days.');
+        }
+    }
+
+    public function purgeDue(int $limit = 50): int
+    {
+        if ($limit < 1 || $limit > 500) {
+            throw new DomainException('Private payload retention batch must be between 1 and 500.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->query(
+                "SELECT id FROM booking_requests
+                 WHERE private_payload_ciphertext IS NOT NULL
+                   AND private_payload_purged_at IS NULL
+                   AND privacy_hold_at IS NULL
+                   AND created_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL {$this->retentionDays} DAY)
+                 ORDER BY created_at, id LIMIT {$limit}"
+            );
+            $ids = $query->fetchAll(PDO::FETCH_COLUMN);
+            $count = 0;
+            foreach ($ids as $bookingId) {
+                if (is_string($bookingId) && $this->purgeLockedBooking($bookingId, 'RETENTION_POLICY')) {
+                    ++$count;
+                }
+            }
+            $this->pdo->commit();
+            return $count;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    /** Purges private payloads for an erasure request, while respecting an active legal hold. */
+    public function purgeForUser(string $userId): int
+    {
+        if ($userId === '') {
+            throw new DomainException('A user identity is required for private-data erasure.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare(
+                'SELECT id FROM booking_requests
+                 WHERE client_user_id = :user AND private_payload_ciphertext IS NOT NULL
+                   AND private_payload_purged_at IS NULL AND privacy_hold_at IS NULL
+                 ORDER BY created_at, id'
+            );
+            $query->execute(['user' => $userId]);
+            $ids = $query->fetchAll(PDO::FETCH_COLUMN);
+            $count = 0;
+            foreach ($ids as $bookingId) {
+                if (is_string($bookingId) && $this->purgeLockedBooking($bookingId, 'ERASURE_REQUEST')) {
+                    ++$count;
+                }
+            }
+            $this->pdo->commit();
+            return $count;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function purgeLockedBooking(string $bookingId, string $reason): bool
+    {
+        $lock = $this->pdo->prepare(
+            'SELECT id, private_payload_ciphertext, privacy_hold_at
+             FROM booking_requests WHERE id = :id FOR UPDATE'
+        );
+        $lock->execute(['id' => $bookingId]);
+        $booking = $lock->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($booking) || $booking['private_payload_ciphertext'] === null
+            || $booking['privacy_hold_at'] !== null) {
+            return false;
+        }
+
+        $update = $this->pdo->prepare(
+            'UPDATE booking_requests
+             SET private_payload_ciphertext = NULL, private_payload_key_version = NULL,
+                 private_payload_purged_at = UTC_TIMESTAMP(), updated_at = UTC_TIMESTAMP()
+             WHERE id = :id AND private_payload_ciphertext IS NOT NULL AND privacy_hold_at IS NULL'
+        );
+        $update->execute(['id' => $bookingId]);
+        if ($update->rowCount() !== 1) {
+            return false;
+        }
+        $audit = $this->pdo->prepare(
+            "INSERT INTO security_events (user_id, event_code, context_json, created_at)
+             VALUES (NULL, 'BOOKING_PRIVATE_PAYLOAD_PURGED', :context, UTC_TIMESTAMP())"
+        );
+        $audit->execute([
+            'context' => json_encode(['booking_id' => $bookingId, 'reason' => $reason], JSON_THROW_ON_ERROR),
+        ]);
+        return true;
+    }
+}
