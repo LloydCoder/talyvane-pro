@@ -377,13 +377,13 @@ return [
             }
             $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
 
-            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 96);
+            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
             if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
                 throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
             if (
-                $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
-                || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
+                $sessions->authenticate($completed->session->sessionToken, $now + 96) !== null
+                || $sessions->authenticate($rotatedSession->sessionToken, $now + 96) === null
             ) {
                 throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
             }
