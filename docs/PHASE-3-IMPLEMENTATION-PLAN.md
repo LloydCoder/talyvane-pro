@@ -14,7 +14,7 @@ Build a secure identity, authentication, authorization and verification foundati
 - [ ] Confirm target operating entity and launch jurisdictions before provider procurement.
 
 ### 3.1 — Credential and CSRF primitives
-- [x] PasswordHasher using PHP standard APIs, Argon2id preferred and rehash support.
+- [x] PasswordHasher using PHP standard APIs, required Argon2id and rehash support.
 - [x] CSRF token generator/constant-time verifier.
 - [x] Tests for correct/incorrect passwords, salted hashes, legacy rehash, token shape, token mismatch and malformed values.
 - [x] No database schema or public endpoints in this slice.
