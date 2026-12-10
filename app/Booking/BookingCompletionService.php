@@ -73,7 +73,24 @@ final class BookingCompletionService
             );
             $review->execute(['booking' => $bookingId]);
             $reviewer = $review->fetchColumn();
-            if (!is_string($reviewer) || hash_equals($reviewer, $conciergeUserId)) {
+            $companionOwner = null;
+            if (is_string($booking['companion_profile_id'])) {
+                $ownerQuery = $this->pdo->prepare(
+                    'SELECT owner_user_id FROM companion_profiles WHERE id = :profile LIMIT 1 FOR UPDATE'
+                );
+                $ownerQuery->execute(['profile' => $booking['companion_profile_id']]);
+                $companionOwner = $ownerQuery->fetchColumn();
+            }
+            if (!is_string($reviewer)
+                || hash_equals($reviewer, $conciergeUserId)
+                || hash_equals($reviewer, (string) $booking['client_user_id'])
+                || (is_string($companionOwner) && hash_equals($reviewer, $companionOwner))
+                || !$this->authorization->allows(
+                    $reviewer,
+                    'safety.case.manage',
+                    ['booking_id' => $bookingId],
+                    2
+                )) {
                 throw new DomainException('A current independent safeguarding clearance is required.');
             }
 
