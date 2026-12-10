@@ -2,32 +2,30 @@
 
 ## Status
 
-Phase 1 implementation is code-complete in branch phase-1/engineering-foundation, pending the final CI/security run on the latest branch head. The work is proposed in PR #2. This is not a cPanel production certification or a legal/IP clearance.
+Phase 1 code is complete and verified on branch phase-1/engineering-foundation at commit ff5ae858c59770719a85007e4e6174fd926058f8. PR #2 is ready to merge. This is not a cPanel production certification or legal/IP clearance.
 
 ## Implemented
 
 - Repository hygiene, contributor/security policies, Apache public-root fallback and private-path deny rules.
 - Dependency-free autoloader and HTTP Request, Response and Router primitives.
-- Central restrictive CSP/security headers, HTTPS-only HSTS and generic production exception handling.
-- Private environment-file loading, typed configuration access and secure application-key generation.
+- Restrictive CSP/security headers, HTTPS-only HSTS and generic production exception handling.
+- Private environment loading, typed configuration access and secure application-key generation.
 - Typed MySQL configuration and PDO factory with utf8mb4, exception mode, native prepared statements, non-persistent connections and disabled multi-statements where supported.
 - CLI database health check, migration status and migration apply commands.
 - Versioned PHP migration interface/runner, checksum ledger, MySQL advisory lock and explicit MySQL DDL implicit-commit handling.
 - CLI preflight for runtime/extensions, environment/debug mode, application key, production HTTPS URL, database configuration and private writable storage.
-- Private application logger with sensitive-context key redaction and event-code-only log messages.
-- PHP CI matrix on PHP 8.5 and 8.6 with MySQL 8.4 service; unit tests, migration integration test, app preflight and DB connectivity checks.
-- Semgrep PHP static analysis and Gitleaks full-history scanning.
+- Private application logger with sensitive-context redaction and event-code-only messages.
+- PHP CI on PHP 8.5 and 8.6 with MySQL 8.4; unit tests, migration integration test, app preflight and DB connectivity checks.
+- Semgrep PHP analysis and Gitleaks full-history scanning.
 - cPanel operations, deployment, security settings and Phase 1 exit documentation.
 
-## Test-driven development and verification
+## Verification evidence
 
-The original application-shell work used RED/GREEN tests for routing and security headers. Later changes added configuration, credential validation, logging redaction, preflight and database migration integration tests.
-
-Successful verification evidence:
-- PHP CI run #48508051218: PHP 8.5 and 8.6 both passed lint and 21 tests, 0 failures, including the MySQL 8.4 migration integration test.
-- Security Analysis run #48508051238: Semgrep PHP analysis passed; Gitleaks full Git-history scan passed.
-
-Subsequent commits strengthened preflight, added application-key generation, and expanded CI to run preflight and DB connectivity checks. The final run for the latest branch head must pass before merging.
+- PHP CI run #48508706857: PHP 8.5 and PHP 8.6 passed; 22 tests passed, 0 failed on each lane. The MySQL 8.4 migration integration test verified one-time application, repeat-run idempotency, ledger status and rejection of a changed applied-migration checksum.
+- The same CI run passed all 11 preflight checks, including PHP/extensions, environment/debug mode, application key, HTTPS URL, database configuration and private writable storage.
+- Database connectivity check returned healthy.
+- Security Analysis run #48508706834: Semgrep PHP analysis passed and Gitleaks full-history scan passed.
+- PHP lint passed, including the CLI entrypoint.
 
 ## Deliberate exclusions
 
