@@ -21,7 +21,7 @@ final class ProfileConsentService
 
     public function grant(string $sessionToken, string $profileId, string $consentVersion, ?int $now = null): bool
     {
-        if (preg_match('/\A[A-Za-z0-9._-]{1,40}\z/D', $consentVersion) !== 1) {
+        if ($consentVersion !== self::CURRENT_CONSENT_VERSION) {
             return false;
         }
         $now ??= time();
@@ -76,7 +76,7 @@ final class ProfileConsentService
 
     public function revoke(string $sessionToken, string $profileId, string $consentVersion, ?int $now = null): bool
     {
-        if (preg_match('/\A[A-Za-z0-9._-]{1,40}\z/D', $consentVersion) !== 1) {
+        if ($consentVersion !== self::CURRENT_CONSENT_VERSION) {
             return false;
         }
         $now ??= time();
