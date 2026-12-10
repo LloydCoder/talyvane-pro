@@ -10,6 +10,11 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingPolicyAcknowledgementService;
+use Talyvane\Booking\BookingSafeguardingReviewService;
+use Talyvane\Booking\Http\BookingHttpController;
 use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Admin\Http\AdminHttpController;
 use Talyvane\Admin\Http\ProfileAdminHttpController;
@@ -116,6 +121,25 @@ try {
         ))->register($router);
 
         $authorization = new AuthorizationService($pdo);
+
+        if (Config::bool('PRIVATE_BOOKING_ENABLED', false)) {
+            $bookingPolicyVersion = Config::string('BOOKING_POLICY_VERSION', '');
+            $approvedJurisdictions = array_values(array_filter(array_map(
+                static fn (string $code): string => strtoupper(trim($code)),
+                explode(',', Config::string('BOOKING_ALLOWED_JURISDICTIONS', ''))
+            )));
+            $bookingEligibility = new BookingConfirmationEligibilityPolicy(
+                $approvedJurisdictions,
+                $bookingPolicyVersion
+            );
+            (new BookingHttpController(
+                $sessions,
+                new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
+                new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
+                new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
+                $applicationUrl
+            ))->register($router);
+        }
         $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
         $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
             ? $configuredMediaPath
