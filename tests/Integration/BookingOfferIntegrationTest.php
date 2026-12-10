@@ -248,6 +248,22 @@ return [
             $authorization,
             new BookingConfirmationEligibilityPolicy(['NG'], 'booking-v1')
         );
+        $mfaBypassRejected = false;
+        try {
+            $repository->transition(
+                $acceptedBookingId,
+                $conciergeId,
+                'CONCIERGE',
+                'CANCELLED',
+                ['reason_code' => 'OPERATOR_CANCELLED'],
+                1
+            );
+        } catch (DomainException) {
+            $mfaBypassRejected = true;
+        }
+        if (!$mfaBypassRejected) {
+            throw new RuntimeException('Repository concierge transitions must honor the caller actual MFA assurance level.');
+        }
         $unassignedConfirmRejected = false;
         try {
             $confirmation->confirm($acceptedBookingId, $secondConciergeId, 2);
@@ -368,6 +384,21 @@ return [
         }
 
         [$cancelledBookingId, $cancelledOfferId] = $runOffer('OFFER_CANCEL_' . bin2hex(random_bytes(4)));
+        $windowId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_windows
+             (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
+             VALUES (:id, :profile, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 5 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        )->execute(['id' => $windowId, 'profile' => $profileId]);
+        $holdId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_holds
+             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
+             VALUES (:id, :booking, :window, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
+        )->execute(['id' => $holdId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
         $repository->transition(
             $cancelledBookingId,
             $clientId,
@@ -375,6 +406,11 @@ return [
             'CANCELLED',
             ['reason_code' => 'CLIENT_CANCELLED']
         );
+        $holdStatus = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
+        $holdStatus->execute(['id' => $holdId]);
+        if ($holdStatus->fetchColumn() !== 'RELEASED') {
+            throw new RuntimeException('Cancellation must release active and confirmed availability holds atomically.');
+        }
         $cancelledOffer = $pdo->prepare('SELECT status FROM booking_offers WHERE id = :id');
         $cancelledOffer->execute(['id' => $cancelledOfferId]);
         if ($cancelledOffer->fetchColumn() !== 'CANCELLED') {
