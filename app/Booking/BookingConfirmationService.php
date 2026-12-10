@@ -27,7 +27,7 @@ final class BookingConfirmationService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, companion_profile_id, status, jurisdiction_code
+                'SELECT id, client_user_id, companion_profile_id, assigned_concierge_user_id, status, jurisdiction_code
                  FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
@@ -43,6 +43,10 @@ final class BookingConfirmationService
                 $authLevel
             )) {
                 throw new DomainException('Concierge is not authorized to confirm this booking.');
+            }
+            if (!is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
+                throw new DomainException('Only the assigned concierge may confirm this booking.');
             }
 
             $profileQuery = $this->pdo->prepare(
@@ -152,6 +156,7 @@ final class BookingConfirmationService
 
             $safeguardingReviewer = $this->currentSafeguardingReviewer($bookingId);
             $safeguardingClear = is_string($safeguardingReviewer)
+                && !hash_equals($conciergeUserId, $safeguardingReviewer)
                 && $this->authorization->allows(
                     $safeguardingReviewer,
                     'safety.case.manage',
