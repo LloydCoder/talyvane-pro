@@ -17,7 +17,7 @@ Phase 1 code implementation is complete and verified. It is the engineering foun
 - [x] Root fallback access-deny rules and private-directory deny rules.
 - [x] PHP CI with MySQL 8.4 integration service.
 - [x] Semgrep PHP static analysis and Gitleaks full-history scanning workflows.
-- [x] 22 unit/integration tests pass on PHP 8.5 and PHP 8.6.
+- [x] 26 unit/integration tests pass on PHP 8.5 and PHP 8.6.
 - [x] All preflight checks and database connectivity check pass in CI.
 - [x] cPanel deployment and operational guidance.
 
