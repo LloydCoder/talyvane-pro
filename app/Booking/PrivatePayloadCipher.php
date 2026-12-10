@@ -59,6 +59,11 @@ final class PrivatePayloadCipher
         ];
     }
 
+    public function activeKeyVersion(): string
+    {
+        return $this->activeKeyVersion;
+    }
+
     public function fingerprint(string $plaintext): string
     {
         return hash_hmac('sha256', $plaintext, $this->fingerprintKey);
