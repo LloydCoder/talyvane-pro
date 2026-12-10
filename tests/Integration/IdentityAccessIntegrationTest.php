@@ -523,6 +523,12 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            $outboxDeadLetterMigration = require $migrationDirectory . '20261210280000_add_booking_outbox_dead_letter_metadata.php';
+            $outboxDeadLetterMigration->down($pdo);
+            $privateRetentionMigration = require $migrationDirectory . '20261210270000_add_booking_private_retention_controls.php';
+            $privateRetentionMigration->down($pdo);
+            $completionReviewMigration = require $migrationDirectory . '20261210250000_create_booking_completion_reviews.php';
+            $completionReviewMigration->down($pdo);
             $outboxLeaseMigration = require $migrationDirectory . '20261210200000_add_booking_outbox_claim_leases.php';
             $outboxLeaseMigration->down($pdo);
             $bookingOfferMigration = require $migrationDirectory . '20261210230000_create_booking_offers.php';
@@ -556,6 +562,9 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210280000_add_booking_outbox_dead_letter_metadata',
+                '20261210270000_add_booking_private_retention_controls',
+                '20261210250000_create_booking_completion_reviews',
                 '20261210230000_create_booking_offers',
                 '20261210200000_add_booking_outbox_claim_leases',
                 '20261210220000_add_booking_manage_permission',
