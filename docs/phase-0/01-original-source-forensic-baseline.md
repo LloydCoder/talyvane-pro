@@ -18,7 +18,7 @@
 - The current `database/migrations/` directory contains 35 numbered SQL migration files (001–035).
 - The current `tests/` directory contains 76 PHP test files.
 - The README describes a PHP/vanilla JavaScript/MySQL/MariaDB application for Apache/cPanel. It recommends PHP 8.5+ and documents CI across PHP 8.3–8.6.
-- The repository root has no `LICENSE` file at the time of inspection. This is a rights blocker, not an invitation to assume permission.
+- The repository root has no `LICENSE` file at the time of inspection. This means no open-source reuse licence is declared in that repository; it does not negate the owner's separate claim to commissioned/customised deliverables. The foundation template and developer assignment must be assessed separately.
 
 ## 2. Current documented capabilities
 
