@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
 use Talyvane\Booking\BookingPortalQueryService;
 use Talyvane\Booking\BookingActivityConsentPolicy;
 use Talyvane\Booking\BookingActivityConsentService;
@@ -62,6 +64,7 @@ return [
         $companionId = $makeUser('offer-companion', 'companion');
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
+        $safetyReviewerId = $makeUser('offer-safety-reviewer', 'safety_reviewer');
 
         $verifyParticipant = static function (string $userId) use ($pdo): void {
             $insert = $pdo->prepare(
@@ -240,6 +243,20 @@ return [
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
         }
+        $confirmation = new BookingConfirmationService(
+            $pdo,
+            $authorization,
+            new BookingConfirmationEligibilityPolicy(['NG'], 'booking-v1')
+        );
+        $unassignedConfirmRejected = false;
+        try {
+            $confirmation->confirm($acceptedBookingId, $secondConciergeId, 2);
+        } catch (DomainException $exception) {
+            $unassignedConfirmRejected = str_contains($exception->getMessage(), 'assigned concierge');
+        }
+        if (!$unassignedConfirmRejected) {
+            throw new RuntimeException('Only the assigned concierge may confirm an accepted booking.');
+        }
 
         $companionOffer = $portals->companionOfferDetail($companionId, $acceptedOfferId);
         $companionOfferList = $portals->companionOffers($companionId);
@@ -274,7 +291,7 @@ return [
         )->execute([
             'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
             'booking' => $acceptedBookingId,
-            'reviewer' => $conciergeId,
+            'reviewer' => $safetyReviewerId,
         ]);
         $consentId = $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
         $wrongConsentActorRejected = false;
