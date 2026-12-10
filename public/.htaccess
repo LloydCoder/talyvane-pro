@@ -5,6 +5,10 @@ DirectoryIndex index.php
     Require all denied
 </FilesMatch>
 
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+</IfModule>
+
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
