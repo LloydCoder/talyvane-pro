@@ -37,7 +37,22 @@ final class BookingCompletionService
             );
             $query->execute(['id' => $bookingId]);
             $booking = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($booking) || $booking['status'] !== 'CONFIRMED') {
+            if (!is_array($booking)) {
+                throw new DomainException('Booking request was not found.');
+            }
+            if ($booking['status'] === 'COMPLETED') {
+                $existing = $this->pdo->prepare(
+                    'SELECT id FROM booking_completion_reviews WHERE booking_id = :booking LIMIT 1'
+                );
+                $existing->execute(['booking' => $bookingId]);
+                $existingId = $existing->fetchColumn();
+                if (is_string($existingId)) {
+                    $this->pdo->commit();
+                    return $existingId;
+                }
+                throw new DomainException('Completed booking is missing its completion review.');
+            }
+            if ($booking['status'] !== 'CONFIRMED') {
                 throw new DomainException('Only a confirmed booking can be completed.');
             }
             if (!is_string($booking['assigned_concierge_user_id'])
@@ -117,22 +132,23 @@ final class BookingCompletionService
                  VALUES (:booking, :sequence, \'CONFIRMED\', \'COMPLETED\', :actor, \'CONCIERGE\',
                          :reason, :context, :occurred)'
             );
+            $sequenceNumber = (int) $sequence->fetchColumn();
             $insertEvent->execute([
                 'booking' => $bookingId,
-                'sequence' => (int) $sequence->fetchColumn(),
+                'sequence' => $sequenceNumber,
                 'actor' => $conciergeUserId,
                 'reason' => $reasonCode,
                 'context' => json_encode(['completion_review_id' => $reviewId, 'availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
                 'occurred' => $now,
             ]);
 
-            $this->enqueue($bookingId, (int) $sequence->fetchColumn(), (string) $booking['client_user_id'], $now);
+            $this->enqueue($bookingId, $sequenceNumber, (string) $booking['client_user_id'], $now);
             if (is_string($booking['companion_profile_id'])) {
                 $owner = $this->pdo->prepare('SELECT owner_user_id FROM companion_profiles WHERE id = :id LIMIT 1');
                 $owner->execute(['id' => $booking['companion_profile_id']]);
                 $companionUserId = $owner->fetchColumn();
                 if (is_string($companionUserId) && !hash_equals((string) $booking['client_user_id'], $companionUserId)) {
-                    $this->enqueue($bookingId, (int) $sequence->fetchColumn(), $companionUserId, $now);
+                    $this->enqueue($bookingId, $sequenceNumber, $companionUserId, $now);
                 }
             }
             $this->pdo->commit();
