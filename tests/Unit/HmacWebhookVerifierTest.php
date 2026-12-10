@@ -7,7 +7,7 @@ use Talyvane\Identity\Verification\HmacWebhookVerifier;
 return [
     'accepts a valid timestamped HMAC signature' => static function (): void {
         $body = '{"event":"verification.updated"}';
-        $secret = 'provider-test-secret';
+        $secret = str_repeat('y', 32);
         $timestamp = 1796880000;
         $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
         if (!HmacWebhookVerifier::verify($body, 't=' . $timestamp . ',v1=' . $signature, $secret, $timestamp)) {
