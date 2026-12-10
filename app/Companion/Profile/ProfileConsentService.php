@@ -127,7 +127,7 @@ final class ProfileConsentService
                 'created' => $timestamp,
             ]);
 
-            if (is_string($row['current_revision_id'])) {
+            if ($row['lifecycle_state'] === 'PUBLISHED' && is_string($row['current_revision_id'])) {
                 $hash = $this->pdo->prepare('SELECT content_hash FROM companion_profile_revisions WHERE id=:id');
                 $hash->execute(['id' => $row['current_revision_id']]);
                 $revisionHash = $hash->fetchColumn();
