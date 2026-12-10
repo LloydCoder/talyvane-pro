@@ -36,7 +36,7 @@ final class ProfileModerationService
                 return false;
             }
 
-            $case = $this->pdo->prepare('SELECT id, profile_id, status FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
+            $case = $this->pdo->prepare('SELECT id, profile_id, status, assigned_reviewer_id FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
             $case->execute(['id' => $caseId]);
             $caseRow = $case->fetch();
             if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)) {
@@ -57,6 +57,17 @@ final class ProfileModerationService
             if (!is_string($roleId) && !is_int($roleId)) {
                 $this->pdo->rollBack();
                 return false;
+            }
+
+            if (is_string($caseRow['assigned_reviewer_id']) && $caseRow['assigned_reviewer_id'] !== $reviewerUserId) {
+                $revokePrevious = $this->pdo->prepare(
+                    "DELETE FROM user_roles WHERE user_id=:user AND role_id=:role AND scope_type='case' AND scope_id=:case"
+                );
+                $revokePrevious->execute([
+                    'user' => $caseRow['assigned_reviewer_id'],
+                    'role' => $roleId,
+                    'case' => $caseId,
+                ]);
             }
 
             $grant = $this->pdo->prepare(
@@ -135,7 +146,7 @@ final class ProfileModerationService
 
             $query = $this->pdo->prepare(
                 'SELECT c.profile_id, c.revision_id, c.status, c.assigned_reviewer_id,
-                        p.lifecycle_state, r.content_hash
+                        p.lifecycle_state, r.content_hash, r.snapshot_json
                  FROM profile_moderation_cases c
                  INNER JOIN companion_profiles p ON p.id=c.profile_id
                  INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
@@ -146,6 +157,9 @@ final class ProfileModerationService
             if (!is_array($row)
                 || !in_array($row['status'], ['OPEN', 'IN_REVIEW'], true)
                 || !in_array($row['lifecycle_state'], ['SUBMITTED', 'IN_REVIEW'], true)
+                || !is_string($row['snapshot_json'])
+                || !is_string($row['content_hash'])
+                || !hash_equals((string) $row['content_hash'], hash('sha256', (string) $row['snapshot_json']))
                 || ($row['assigned_reviewer_id'] !== null && $row['assigned_reviewer_id'] !== $reviewer->userId)
                 || !$this->lifecycle->canTransition((string) $row['lifecycle_state'], $targets[$decision][0])) {
                 $this->pdo->rollBack();
@@ -186,6 +200,21 @@ final class ProfileModerationService
                 'note' => $privateNote,
                 'created' => $timestamp,
             ]);
+            if (is_string($row['assigned_reviewer_id'])) {
+                $role = $this->pdo->prepare("SELECT id FROM roles WHERE role_slug='profile_moderator'");
+                $role->execute();
+                $roleId = $role->fetchColumn();
+                if (is_string($roleId) || is_int($roleId)) {
+                    $revoke = $this->pdo->prepare(
+                        "DELETE FROM user_roles WHERE user_id=:user AND role_id=:role AND scope_type='case' AND scope_id=:case"
+                    );
+                    $revoke->execute([
+                        'user' => $row['assigned_reviewer_id'],
+                        'role' => $roleId,
+                        'case' => $caseId,
+                    ]);
+                }
+            }
             $this->pdo->commit();
             return true;
         } catch (Throwable $exception) {
