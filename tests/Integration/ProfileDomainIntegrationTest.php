@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Talyvane\Companion\Media\MediaRightsService;
 use Talyvane\Companion\Profile\CompanionProfileService;
+use Talyvane\Companion\Profile\ProfileConsentService;
+use Talyvane\Companion\Profile\ProfileMediaService;
 use Talyvane\Core\Database\Migration;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
