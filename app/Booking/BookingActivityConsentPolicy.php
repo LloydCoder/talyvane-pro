@@ -24,6 +24,12 @@ final class BookingActivityConsentPolicy
         $this->allowedActivities = array_values(array_unique($normalized));
     }
 
+    /** @return list<string> */
+    public function allowedActivities(): array
+    {
+        return $this->allowedActivities;
+    }
+
     public function bookingImpliesConsent(): bool
     {
         return false;
