@@ -375,12 +375,7 @@ return [
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
-            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
-
-            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
-            if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
-                throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
-            }
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, now: $now + 95);
             $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
             if ($oldAfterRotation !== null) {
                 throw new RuntimeException('Session rotation must revoke the old token.');
@@ -388,6 +383,10 @@ return [
             $newAfterRotation = $sessions->authenticate($rotatedSession->sessionToken, $now + 96);
             if ($newAfterRotation === null) {
                 throw new RuntimeException('Session rotation must issue a live replacement token.');
+            }
+            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
+            if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
+                throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
 
             $clientLowSession = $sessions->create($userId, now: $now + 96);
