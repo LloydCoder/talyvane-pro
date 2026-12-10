@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\AvailabilityReservationService;
+use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
@@ -38,6 +39,7 @@ return [
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $availability = new AvailabilityReservationService($pdo, $authorization);
+        $availabilityWindows = new BookingAvailabilityWindowService($pdo, $sessions, ['NG']);
         $completion = new BookingCompletionService($pdo, $authorization);
         $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
         $sessions = new SessionService($pdo);
@@ -75,6 +77,7 @@ return [
         $clientId = $makeUser('offer-client', 'client');
         $clientSession = $sessions->create($clientId);
         $companionId = $makeUser('offer-companion', 'companion');
+        $companionSession = $sessions->create($companionId);
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
         $safetyReviewerId = $makeUser('offer-safety-reviewer', 'safety_reviewer');
@@ -273,13 +276,30 @@ return [
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
         }
-        $availabilityWindowId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
-        $pdo->prepare(
-            "INSERT INTO booking_availability_windows
-             (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
-             VALUES (:id, :profile, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 5 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
-        )->execute(['id' => $availabilityWindowId, 'profile' => $profileId]);
+        $availabilityWindowId = $availabilityWindows->create(
+            $companionSession->sessionToken,
+            $profileId,
+            gmdate('Y-m-d H:i:s', time() + 3600),
+            gmdate('Y-m-d H:i:s', time() + 18000)
+        );
+        $ownerWindows = $availabilityWindows->listForOwner($companionSession->sessionToken, $profileId);
+        if (!in_array($availabilityWindowId, array_column($ownerWindows, 'id'), true)) {
+            throw new RuntimeException('Companion owners must be able to view their own availability windows.');
+        }
+        $overlapWindowRejected = false;
+        try {
+            $availabilityWindows->create(
+                $companionSession->sessionToken,
+                $profileId,
+                gmdate('Y-m-d H:i:s', time() + 7200),
+                gmdate('Y-m-d H:i:s', time() + 21600)
+            );
+        } catch (DomainException) {
+            $overlapWindowRejected = true;
+        }
+        if (!$overlapWindowRejected) {
+            throw new RuntimeException('Companion availability windows must reject overlapping intervals.');
+        }
         $holdId = $availability->hold(
             $acceptedBookingId,
             $conciergeId,
@@ -316,6 +336,12 @@ return [
         $holdExpiryStatus->execute(['id' => $holdId]);
         if ($holdExpiryStatus->fetchColumn() !== 'EXPIRED') {
             throw new RuntimeException('Expired availability holds must leave the active reservation set.');
+        }
+        $availabilityWindows->close($companionSession->sessionToken, $availabilityWindowId);
+        $closedWindow = $pdo->prepare('SELECT status FROM booking_availability_windows WHERE id = :id');
+        $closedWindow->execute(['id' => $availabilityWindowId]);
+        if ($closedWindow->fetchColumn() !== 'CLOSED') {
+            throw new RuntimeException('Profile owners must be able to close windows after all active holds are released.');
         }
         $confirmation = new BookingConfirmationService(
             $pdo,
