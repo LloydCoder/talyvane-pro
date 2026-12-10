@@ -273,7 +273,7 @@ return [
 
             $adminActorSession = $adminOneAuthenticated->session;
             $secondAdminSession = $adminTwoAuthenticated->session;
-            $adminLowSession = $sessions->create($adminIds[0], now: $now + 90);
+            $adminLowSession = $sessions->create($adminIds[2], now: $now + 90);
             $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
 
             try {
