@@ -383,6 +383,10 @@ return [
             if ($lowQueue !== null && $lowQueue['items'] !== []) {
                 throw new RuntimeException('A low-assurance session must not read a verification review queue.');
             }
+            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
+            if ($verification->recordManualDecision($otherCase, $rotatedSession->sessionToken, 'FAILED', 'CROSS_CASE_ATTEMPT', null, $now + 97)) {
+                throw new RuntimeException('A case-scoped reviewer must not decide another account verification case.');
+            }
             if ($authorization->allows($userId, 'verification.review', ['case_id' => $caseId], 1)) {
                 throw new RuntimeException('MFA-required verification permission was granted to auth level 1.');
             }
@@ -488,6 +492,14 @@ return [
                 throw new RuntimeException('An ordinary client must not access the admin dashboard.');
             }
         } finally {
+            putenv('APP_KEY');
+            $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
+            // Reverse dependent migrations before deleting users referenced by their foreign keys.
+            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
+            $verificationOperationsMigration->down($pdo);
+            $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
+            $profileMigration->down($pdo);
+
             if (is_string($otherUserId)) {
                 $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
                 $deleteOther->execute(['id' => $otherUserId]);
@@ -502,13 +514,6 @@ return [
                     $deleteAdmins->execute(['id' => $adminId]);
                 }
             }
-            putenv('APP_KEY');
-            $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
-            // Reverse every migration applied by MigrationRunner, in strict reverse dependency order.
-            $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
-            $profileMigration->down($pdo);
-            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
-            $verificationOperationsMigration->down($pdo);
             $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
