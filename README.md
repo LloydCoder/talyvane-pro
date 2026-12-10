@@ -59,6 +59,7 @@ This is an independent implementation. No historical V-Prive source or assets ha
 - [Admin operations charter](docs/PHASE-4-ADMIN-OPERATIONS-CHARTER.md)
 - [Implementation plan](docs/PHASE-4-IMPLEMENTATION-PLAN.md)
 - [Implementation log](docs/PHASE-4-IMPLEMENTATION-LOG.md)
+- [Security research log](docs/PHASE-4-RESEARCH-LOG.md)
 - [Profile data dictionary and authorization matrix](docs/PHASE-4-DATA-DICTIONARY.md)
 - [Companion profile and media workflow plan](docs/PHASE-4-COMPANION-PROFILE-PLAN.md)
 
