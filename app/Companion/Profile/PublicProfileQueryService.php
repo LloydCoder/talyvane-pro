@@ -123,7 +123,7 @@ final class PublicProfileQueryService
         }
 
         $categories = $this->pdo->prepare(
-            "SELECT c.label FROM companion_profile_categories pc
+            "SELECT c.category_key FROM companion_profile_categories pc
              INNER JOIN companion_categories c ON c.id=pc.category_id AND c.is_active=1
              WHERE pc.profile_id=(SELECT id FROM companion_profiles WHERE slug=:slug)
                AND pc.approved_at IS NOT NULL ORDER BY c.sort_order ASC"
