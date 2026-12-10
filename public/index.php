@@ -10,6 +10,9 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Admin\Dashboard\AdminDashboardService;
+use Talyvane\Admin\Http\AdminHttpController;
+use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\IdentityLinkNotifier;
@@ -86,6 +89,12 @@ try {
             new LoginThrottle($pdo, hash('sha256', $applicationKey . '|public-actions'), 5, 3600, 900),
             $applicationUrl
         ))->register($router);
+
+        if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
+            $authorization = new AuthorizationService($pdo);
+            $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
+            (new AdminHttpController($dashboard, $applicationUrl))->register($router);
+        }
     }
 
     $response = $router->dispatch($request);
