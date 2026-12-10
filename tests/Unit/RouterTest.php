@@ -37,6 +37,12 @@ return [
             throw new RuntimeException('HEAD should return GET headers and no body.');
         }
     },
+    'returns an empty 404 response for HEAD on an unknown route' => static function (): void {
+        $response = (new Router())->dispatch(Request::create('HEAD', '/missing'));
+        if ($response->status() !== 404 || $response->body() !== '') {
+            throw new RuntimeException('HEAD on an unknown route must return an empty 404.');
+        }
+    },
     'rejects duplicate method and path registrations' => static function (): void {
         $router = new Router();
         $handler = static fn (Request $request): Response => Response::text('ok');
