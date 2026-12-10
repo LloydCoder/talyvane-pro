@@ -351,7 +351,7 @@ final class IdentityHttpController
         $safeAction = htmlspecialchars($action, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $safeHeading = htmlspecialchars($heading, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $passwordField = $purpose === 'reset-password'
-            ? '<label>New password <input type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>'
+            ? '<label>New password <input type="password" name="password" minlength="15" maxlength="1024" autocomplete="new-password" required></label>'
             : '';
 
         $html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
