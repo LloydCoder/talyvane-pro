@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Identity\Verification;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Throwable;
 
 final class VerificationPolicy
@@ -16,7 +17,7 @@ final class VerificationPolicy
         }
 
         try {
-            $expiry = new DateTimeImmutable($expiresAt);
+            $expiry = new DateTimeImmutable($expiresAt, new DateTimeZone('UTC'));
         } catch (Throwable) {
             return false;
         }
