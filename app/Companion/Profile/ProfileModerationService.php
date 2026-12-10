@@ -20,6 +20,59 @@ final class ProfileModerationService
     ) {
     }
 
+    /** @return list<array<string, string|null>> */
+    public function queue(string $reviewerSessionToken, int $limit = 25, ?int $now = null): array
+    {
+        $now ??= time();
+        $limit = max(1, min(50, $limit));
+        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+        if ($reviewer === null) {
+            return [];
+        }
+        $global = $this->authorization->allows(
+            $reviewer->userId,
+            'profile.moderate',
+            [],
+            $reviewer->authLevel
+        );
+        $query = $this->pdo->prepare(
+            "SELECT c.id, c.profile_id, c.revision_id, c.status, c.opened_at,
+                    c.assigned_reviewer_id, p.slug, p.display_name, r.revision_number
+             FROM profile_moderation_cases c
+             INNER JOIN companion_profiles p ON p.id=c.profile_id
+             INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
+             WHERE c.status IN ('OPEN', 'IN_REVIEW')
+             ORDER BY c.opened_at ASC LIMIT :limit"
+        );
+        $query->bindValue('limit', $limit, PDO::PARAM_INT);
+        $query->execute();
+        $items = [];
+        foreach ($query->fetchAll() as $row) {
+            if (!$global && !$this->authorization->allows(
+                $reviewer->userId,
+                'profile.moderate',
+                ['case_id' => (string) $row['id']],
+                $reviewer->authLevel
+            )) {
+                continue;
+            }
+            if (!$global && $row['assigned_reviewer_id'] !== $reviewer->userId) {
+                continue;
+            }
+            $items[] = [
+                'case_id' => (string) $row['id'],
+                'profile_slug' => (string) $row['slug'],
+                'display_name' => (string) $row['display_name'],
+                'revision_number' => (string) $row['revision_number'],
+                'status' => (string) $row['status'],
+                'opened_at' => (string) $row['opened_at'],
+                'assigned' => $row['assigned_reviewer_id'] === null ? null : 'assigned',
+            ];
+        }
+
+        return $items;
+    }
+
     public function assignCase(string $adminSessionToken, string $caseId, string $reviewerUserId, ?int $now = null): bool
     {
         $now ??= time();
@@ -82,13 +135,19 @@ final class ProfileModerationService
                  WHERE id=:id"
             );
             $update->execute(['reviewer' => $reviewerUserId, 'id' => $caseId]);
-            $profileUpdate = $this->pdo->prepare(
-                "UPDATE companion_profiles SET lifecycle_state='IN_REVIEW'
-                 WHERE id=:profile AND lifecycle_state='SUBMITTED'"
+            $profileState = $this->pdo->prepare(
+                'SELECT lifecycle_state FROM companion_profiles WHERE id=:profile FOR UPDATE'
             );
-            $profileUpdate->execute(['profile' => $caseRow['profile_id']]);
-            if ($profileUpdate->rowCount() > 1) {
-                throw new RuntimeException('Invalid profile review state.');
+            $profileState->execute(['profile' => $caseRow['profile_id']]);
+            $currentProfileState = $profileState->fetchColumn();
+            if (!in_array($currentProfileState, ['SUBMITTED', 'IN_REVIEW'], true)) {
+                throw new RuntimeException('Profile is not in a reviewable lifecycle state.');
+            }
+            if ($currentProfileState === 'SUBMITTED') {
+                $profileUpdate = $this->pdo->prepare(
+                    "UPDATE companion_profiles SET lifecycle_state='IN_REVIEW' WHERE id=:profile"
+                );
+                $profileUpdate->execute(['profile' => $caseRow['profile_id']]);
             }
 
             $event = $this->pdo->prepare(
