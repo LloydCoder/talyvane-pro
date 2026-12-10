@@ -17,49 +17,74 @@ final class SessionService
     ) {
     }
 
+    /**
+     * Creates an ordinary password-authenticated session (assurance level 1).
+     * Elevated sessions can only be issued by consuming a verified MFA challenge.
+     */
     public function create(
         string $userId,
-        int $authLevel = 1,
         ?string $ipFingerprint = null,
         ?string $userAgentFingerprint = null,
         ?int $now = null,
     ): SessionGrant {
-        if ($userId === '' || !in_array($authLevel, [1, 2, 3], true)) {
-            throw new RuntimeException('Invalid session identity or assurance level.');
-        }
+        return $this->insertSession($userId, 1, $ipFingerprint, $userAgentFingerprint, $now ?? time());
+    }
 
+    public function createFromMfaChallenge(string $userId, string $challengeId, ?int $now = null): SessionGrant
+    {
         $now ??= time();
-        $token = self::base64Url(random_bytes(32));
-        $csrf = CsrfToken::generate();
-        $expires = $now + 28800;
-        $id = self::uuid();
-
-        $statement = $this->pdo->prepare(
-            'INSERT INTO auth_sessions
-                (id, user_id, token_hash, csrf_hash, auth_level, created_at, last_activity_at, expires_at, ip_fingerprint, user_agent_fingerprint)
-             SELECT :id, u.id, :token_hash, :csrf_hash, :auth_level, :created_at, :last_activity_at, :expires_at, :ip_fingerprint, :user_agent_fingerprint
-             FROM users u WHERE u.id = :user_id AND u.status = :active AND u.email_verified_at IS NOT NULL'
-        );
-        $date = gmdate('Y-m-d H:i:s', $now);
-        $statement->execute([
-            'id' => $id,
-            'token_hash' => hash('sha256', $token),
-            'csrf_hash' => hash('sha256', $csrf),
-            'auth_level' => $authLevel,
-            'created_at' => $date,
-            'last_activity_at' => $date,
-            'expires_at' => gmdate('Y-m-d H:i:s', $expires),
-            'ip_fingerprint' => $ipFingerprint,
-            'user_agent_fingerprint' => $userAgentFingerprint,
-            'user_id' => $userId,
-            'active' => 'ACTIVE',
-        ]);
-
-        if ($statement->rowCount() !== 1) {
-            throw new RuntimeException('Active, email-verified account is required to create a session.');
+        if ($userId === '' || $challengeId === '') {
+            throw new RuntimeException('A verified MFA challenge is required for an elevated session.');
         }
 
-        return new SessionGrant($token, $csrf, $expires);
+        $ownsTransaction = !$this->pdo->inTransaction();
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
+        }
+
+        try {
+            $proof = $this->pdo->prepare(
+                'SELECT id FROM auth_challenges
+                 WHERE id = :id AND user_id = :user_id
+                   AND consumed_at IS NOT NULL AND verified_at IS NOT NULL
+                   AND assurance_consumed_at IS NULL
+                   AND verified_at <= :now AND verified_at >= :valid_after
+                 FOR UPDATE'
+            );
+            $proof->execute([
+                'id' => $challengeId,
+                'user_id' => $userId,
+                'now' => gmdate('Y-m-d H:i:s', $now),
+                'valid_after' => gmdate('Y-m-d H:i:s', $now - 300),
+            ]);
+            if (!is_string($proof->fetchColumn())) {
+                throw new RuntimeException('The MFA challenge is invalid, expired or already consumed.');
+            }
+
+            $consume = $this->pdo->prepare(
+                'UPDATE auth_challenges SET assurance_consumed_at = :consumed_at
+                 WHERE id = :id AND user_id = :user_id AND assurance_consumed_at IS NULL'
+            );
+            $consume->execute([
+                'consumed_at' => gmdate('Y-m-d H:i:s', $now),
+                'id' => $challengeId,
+                'user_id' => $userId,
+            ]);
+            if ($consume->rowCount() !== 1) {
+                throw new RuntimeException('The MFA challenge has already issued an elevated session.');
+            }
+
+            $grant = $this->insertSession($userId, 2, null, null, $now);
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            }
+            return $grant;
+        } catch (Throwable $exception) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function authenticate(string $token, ?int $now = null): ?SessionIdentity
@@ -129,7 +154,8 @@ final class SessionService
             "SELECT s.csrf_hash FROM auth_sessions s
              INNER JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = :token_hash AND s.revoked_at IS NULL
-               AND s.expires_at > UTC_TIMESTAMP() AND u.status = 'ACTIVE'"
+               AND s.expires_at > UTC_TIMESTAMP() AND u.status = 'ACTIVE'
+               AND u.email_verified_at IS NOT NULL"
         );
         $statement->execute(['token_hash' => hash('sha256', $sessionToken)]);
         $stored = $statement->fetchColumn();
@@ -166,18 +192,23 @@ final class SessionService
         ]);
     }
 
-    public function rotate(string $oldToken, string $userId, int $authLevel = 1, ?int $now = null): SessionGrant
+    /**
+     * Rotates a live session without allowing the caller to raise its assurance level.
+     * The new session inherits the old session's verified level and device fingerprints.
+     */
+    public function rotate(string $oldToken, string $userId, ?int $now = null): SessionGrant
     {
         $now ??= time();
         $this->pdo->beginTransaction();
 
         try {
-            if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $oldToken) !== 1) {
+            if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $oldToken) !== 1) {
                 throw new RuntimeException('An active session is required for rotation.');
             }
 
             $current = $this->pdo->prepare(
-                'SELECT user_id, UNIX_TIMESTAMP(created_at) AS created_at,
+                'SELECT user_id, auth_level, ip_fingerprint, user_agent_fingerprint,
+                        UNIX_TIMESTAMP(created_at) AS created_at,
                         UNIX_TIMESTAMP(last_activity_at) AS last_activity_at,
                         UNIX_TIMESTAMP(expires_at) AS expires_at,
                         UNIX_TIMESTAMP(revoked_at) AS revoked_at
@@ -200,7 +231,13 @@ final class SessionService
             }
 
             $this->revoke($oldToken, $now);
-            $grant = $this->create($userId, $authLevel, now: $now);
+            $grant = $this->insertSession(
+                $userId,
+                (int) $row['auth_level'],
+                $row['ip_fingerprint'] === null ? null : (string) $row['ip_fingerprint'],
+                $row['user_agent_fingerprint'] === null ? null : (string) $row['user_agent_fingerprint'],
+                $now
+            );
             $this->pdo->commit();
             return $grant;
         } catch (Throwable $exception) {
@@ -209,6 +246,50 @@ final class SessionService
             }
             throw $exception;
         }
+    }
+
+    private function insertSession(
+        string $userId,
+        int $authLevel,
+        ?string $ipFingerprint,
+        ?string $userAgentFingerprint,
+        int $now,
+    ): SessionGrant {
+        if ($userId === '' || !in_array($authLevel, [1, 2], true)) {
+            throw new RuntimeException('Invalid session identity or assurance level.');
+        }
+
+        $token = self::base64Url(random_bytes(32));
+        $csrf = CsrfToken::generate();
+        $expires = $now + 28800;
+        $id = self::uuid();
+        $date = gmdate('Y-m-d H:i:s', $now);
+
+        $statement = $this->pdo->prepare(
+            'INSERT INTO auth_sessions
+                (id, user_id, token_hash, csrf_hash, auth_level, created_at, last_activity_at, expires_at, ip_fingerprint, user_agent_fingerprint)
+             SELECT :id, u.id, :token_hash, :csrf_hash, :auth_level, :created_at, :last_activity_at, :expires_at, :ip_fingerprint, :user_agent_fingerprint
+             FROM users u WHERE u.id = :user_id AND u.status = :active AND u.email_verified_at IS NOT NULL'
+        );
+        $statement->execute([
+            'id' => $id,
+            'token_hash' => hash('sha256', $token),
+            'csrf_hash' => hash('sha256', $csrf),
+            'auth_level' => $authLevel,
+            'created_at' => $date,
+            'last_activity_at' => $date,
+            'expires_at' => gmdate('Y-m-d H:i:s', $expires),
+            'ip_fingerprint' => $ipFingerprint,
+            'user_agent_fingerprint' => $userAgentFingerprint,
+            'user_id' => $userId,
+            'active' => 'ACTIVE',
+        ]);
+
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('Active, email-verified account is required to create a session.');
+        }
+
+        return new SessionGrant($token, $csrf, $expires);
     }
 
     private function revokeById(string $id, int $now): void
