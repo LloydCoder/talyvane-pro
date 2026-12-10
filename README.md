@@ -23,6 +23,7 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 
 - [Design system and public experience](docs/PHASE-2-DESIGN-SYSTEM.md)
 - [Benchmark research log](docs/PHASE-2-RESEARCH-LOG.md)
+- [Accessibility and performance baseline](docs/PHASE-2-ACCESSIBILITY-PERFORMANCE.md)
 - [Implementation log](docs/PHASE-2-IMPLEMENTATION-LOG.md)
 
 ## Phase 1 documentation
