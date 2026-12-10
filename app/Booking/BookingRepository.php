@@ -51,10 +51,10 @@ final class BookingRepository
         if (($encryptedPrivatePayload === null) !== ($keyVersion === null)) {
             throw new DomainException('Encrypted private payload and key version must be supplied together.');
         }
-        if ($bookingId !== null && preg_match('/\\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\z/iD', $bookingId) !== 1) {
+        if ($bookingId !== null && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/iD', $bookingId) !== 1) {
             throw new DomainException('Booking identifier is invalid.');
         }
-        if ($requestFingerprint !== null && preg_match('/\\A[a-f0-9]{64}\\z/iD', $requestFingerprint) !== 1) {
+        if ($requestFingerprint !== null && preg_match('/\A[a-f0-9]{64}\z/iD', $requestFingerprint) !== 1) {
             throw new DomainException('Booking request fingerprint is invalid.');
         }
 
