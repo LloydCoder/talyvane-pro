@@ -57,7 +57,7 @@ final class PublicDiscoveryHttpController
             $this->applicationUrl,
             $this->indexingEnabled
         ), 200, [
-            'X-Robots-Tag' => $this->indexingEnabled && !$filters->hasFilters() && $filters->locale === 'en'
+            'X-Robots-Tag' => $this->indexingEnabled && !$filters->hasFilters() && $filters->page === 1 && $filters->locale === 'en'
                 ? 'index, follow' : 'noindex, follow',
             'Cache-Control' => 'private, no-cache, max-age=0',
             'Vary' => 'Accept-Encoding',

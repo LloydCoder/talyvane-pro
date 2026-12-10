@@ -84,14 +84,6 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8090/ >/tmp/talyvane-home.html; then break; fi
             sleep 1
           done
-          echo "ROUTE_DIAGNOSTICS"
-          for path in / /services /missing /companions /companions/hidden-profile /media/r/00000000-0000-4000-8000-000000000000 /sitemap.xml /robots.txt /assets/css/discovery.css; do
-            printf '%s %s\n' "$path" "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8090$path")"
-          done
-          printf 'ROBOTS_BODY='
-          curl -s http://127.0.0.1:8090/robots.txt
-          printf 'SITEMAP_BODY='
-          curl -s http://127.0.0.1:8090/sitemap.xml
 
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/services)" = "200"
