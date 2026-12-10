@@ -7,6 +7,8 @@ The initial pure PHP booking state machine was implemented and its transition po
 - Added tests/Unit/BookingStateMachineTest.php to cover state vocabulary, client authority, companion response, all confirmation gates, completion review, mandatory reason codes, expiry, invalid transitions and consent separation.
 - Added database/migrations/20261210160000_create_private_booking_domain.php with InnoDB tables for private booking requests, transition event ledger, idempotency, availability windows/holds, policy acknowledgements, safeguarding reviews and transactional notification outbox.
 - Added app/Booking/BookingRepository.php with transactional draft creation, active/verified client check, caller-encrypted payload storage, idempotency record, initial event, row-locked transitions, role/resource authorization and append-only transition events.
+- Added app/Booking/AvailabilityReservationService.php with companion-profile serialization locking, accepted-request/window ownership checks, overlap rejection, expiring holds and concierge-authorized hold confirmation/release.
+- Added tests/Integration/BookingSchemaIntegrationTest.php to verify all eight booking tables use InnoDB, private-payload metadata exists and booking event sequence uniqueness is enforced.
 - The repository requires concierge permission booking.manage through the existing authorization service. Companion actions are tied to the owner of the selected companion profile.
 - The private payload must be encrypted by an upstream service. No encryption implementation is claimed by this commit.
 
