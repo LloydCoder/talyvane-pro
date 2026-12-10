@@ -93,3 +93,29 @@ Source:
 ## Existing project legal baseline
 
 Phase 0 already records the Nigeria Data Protection Act 2023 and NDPC GAID 2025, cross-border transfer considerations, DPIA triggers, retention, data subject rights and processor governance. The target operating jurisdictions remain unconfirmed, so no vendor, lawful basis or retention period is selected in this phase.
+
+## Phase 3 implementation review — 10 December 2026
+
+### Authentication and session assurance
+- NIST SP 800-63-4 and SP 800-63B-4 remain the reference for authenticator lifecycle, verifier controls, rate limits and assurance terminology. The application calls its post-TOTP session "auth level 2"; this is an application permission tier and is not a claim of NIST certification.
+- W3C Web Authentication Level 3 is a Recommendation, but the PHP implementation must use a vetted, maintained server library rather than custom CBOR/COSE parsing or signature verification.
+- The web-auth/webauthn-lib Packagist listing reported version 5.3.18 published 4 December 2026. A current package-health result reports a medium advisory affecting versions 5.3.14 through 5.3.18. The project therefore does not pin or ship that candidate until a fixed release and advisory disposition are confirmed. TOTP is implemented as the current second factor; passkeys remain a documented gap.
+- PHP password hashing and password verification use native APIs. Argon2id support must be checked in the selected domain's runtime; a shared-hosting provider's general PHP version listing is not proof that Argon2id is enabled for this account.
+
+### Age assurance and data protection
+- Nigeria's Data Protection Act 2023 and NDPC GAID 2025 remain relevant if the operating entity or processing falls within their scope. Lawful basis, purpose limitation, data minimisation, retention, data-subject rights, security and international transfers require a project-specific assessment.
+- The provider adapter is intentionally not tied to a vendor. The project has not selected a provider, established the launch countries or completed a DPIA; therefore no vendor credentials or live verification flow are enabled.
+- Provider callback handling validates an HMAC signature and timestamp, binds the signed payload to provider and case identifiers, hashes the payload, rejects duplicate provider event IDs and stores no raw payload or identity evidence.
+
+### Current online references
+- NIST SP 800-63-4: https://csrc.nist.gov/pubs/sp/800/63/4/final
+- NIST SP 800-63B-4: https://csrc.nist.gov/pubs/sp/800/63/b/4/final
+- OWASP Authentication Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+- OWASP Authorization Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+- OWASP Session Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+- OWASP MFA Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
+- OWASP Forgot Password Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+- W3C Web Authentication Level 3: https://www.w3.org/TR/webauthn-3/
+- PHP password hashing: https://www.php.net/manual/en/function.password-hash.php
+- Packagist WebAuthn library listing: https://packagist.org/packages/web-auth/webauthn-lib
+- Package-health advisory summary: https://intel.aikido.dev/packages/packagist/web-auth-webauthn-lib
