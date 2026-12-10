@@ -17,7 +17,7 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Argon2id password hashing with runtime capability checks and rehash support.
 - [x] Cryptographically random CSRF tokens with constant-time verification.
 - [x] Password and CSRF primitive tests.
-- [x] Password policy: 12-byte minimum for client accounts; 16-byte minimum for the first administrator; 1,024-byte upper bound.
+- [x] Password policy: 15-character minimum for client single-factor passwords; 16-character minimum for initial administrator; 1,024-byte upper bound; no composition rules.
 - [ ] Benchmark Argon2id latency and memory pressure on the selected cPanel host.
 
 ### 3.2 — Account lifecycle and email ownership
