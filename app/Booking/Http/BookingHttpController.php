@@ -6,6 +6,7 @@ namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingConciergeOperationsService;
+use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
@@ -34,6 +35,8 @@ final class BookingHttpController
         private readonly BookingSafeguardingReviewService $safeguarding,
         private readonly BookingOfferService $offers,
         private readonly BookingConciergeOperationsService $conciergeOperations,
+        private readonly BookingActivityConsentService $activityConsent,
+        private readonly string $activityPolicyVersion,
         private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
@@ -55,6 +58,14 @@ final class BookingHttpController
         $router->post(
             '/account/bookings/{booking_id}/policy-acknowledgement',
             fn (Request $request): Response => $this->acknowledgePolicy($request)
+        );
+        $router->post(
+            '/account/bookings/{booking_id}/activity-consent',
+            fn (Request $request): Response => $this->grantActivityConsent($request)
+        );
+        $router->post(
+            '/account/activity-consents/{consent_id}/withdraw',
+            fn (Request $request): Response => $this->withdrawActivityConsent($request)
         );
         $router->post(
             '/concierge/bookings/{booking_id}/confirm',
@@ -175,6 +186,52 @@ final class BookingHttpController
             return $this->json(['status' => 'REQUEST_NOT_ACCEPTED'], 404);
         }
         return $this->json(['status' => 'ACKNOWLEDGED'], 202);
+    }
+
+    private function grantActivityConsent(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $activityCode = $this->postString('activity_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($activityCode === null || $this->activityPolicyVersion === '') {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $consentId = $this->activityConsent->grant(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                strtoupper($activityCode),
+                $this->activityPolicyVersion
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'CONSENT_NOT_RECORDED'], 409);
+        }
+        return $this->json(['consent_id' => $consentId, 'status' => 'GRANTED'], 201);
+    }
+
+    private function withdrawActivityConsent(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            $this->activityConsent->withdraw(
+                $request->routeParameter('consent_id') ?? '',
+                $identity->userId
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'CONSENT_NOT_WITHDRAWN'], 409);
+        }
+        return $this->json(['status' => 'WITHDRAWN'], 202);
     }
 
     private function confirmBooking(Request $request): Response
