@@ -180,7 +180,7 @@ final class PublicDiscoveryRenderer
         $labels = self::LABELS[$filters->locale] ?? self::LABELS['en'];
         $categoryLabels = self::CATEGORY_LABELS[$filters->locale] ?? self::CATEGORY_LABELS['en'];
         $canonical = rtrim($applicationUrl, '/') . '/companions';
-        $robots = $indexingEnabled && !$filters->hasFilters() ? 'index,follow' : 'noindex,follow';
+        $robots = $indexingEnabled && !$filters->hasFilters() && $filters->locale === 'en' ? 'index,follow' : 'noindex,follow';
         $title = $labels['listing_title'];
         $description = $labels['listing_description'];
 
@@ -191,7 +191,8 @@ final class PublicDiscoveryRenderer
             $headline = (string) ($profile['headline'] ?? '');
             $region = trim((string) ($profile['region_label'] ?? ''));
             $country = strtoupper((string) ($profile['country_code'] ?? ''));
-            $category = (string) ($profile['category'] ?? '');
+            $categoryKey = (string) ($profile['category'] ?? '');
+            $category = $categoryLabels[$categoryKey] ?? $categoryKey;
             $cover = is_array($profile['cover'] ?? null) ? $profile['cover'] : null;
             $bio = trim((string) ($profile['biography'] ?? ''));
             if (function_exists('mb_strlen') && mb_strlen($bio, 'UTF-8') > 150) {
@@ -263,7 +264,7 @@ final class PublicDiscoveryRenderer
         $canonical = rtrim($applicationUrl, '/') . '/companions/' . rawurlencode($slug);
         $title = $name . ' — Maison Privé';
         $description = $headline !== '' ? $headline : $labels['profile'];
-        $robots = $indexingEnabled ? 'index,follow' : 'noindex,follow';
+        $robots = $indexingEnabled && $locale === 'en' ? 'index,follow' : 'noindex,follow';
 
         $media = '';
         foreach (($profile['media'] ?? []) as $image) {
@@ -283,7 +284,8 @@ final class PublicDiscoveryRenderer
         $badges = '';
         foreach (($profile['badges'] ?? []) as $badge) {
             if (is_string($badge)) {
-                $badges .= '<span class="discovery-verified">' . $this->e($badge) . '</span>';
+                $badgeLabel = $badge === 'Verified' ? $labels['verified'] : $badge;
+                $badges .= '<span class="discovery-verified">' . $this->e($badgeLabel) . '</span>';
             }
         }
 
@@ -304,7 +306,10 @@ final class PublicDiscoveryRenderer
             . '<p class="discovery-disclaimer">' . $this->e($labels['adults']) . ' ' . $this->e($labels['no_prices']) . '</p>'
             . '</div></section></main>';
 
-        return $this->document($locale, $title, $description, $canonical, $robots, $content, $this->languageSelector($locale, $labels['language']), null);
+        return $this->document($locale, $title, $description, $canonical, $robots, $content, $this->languageSelector($locale, $labels['language'], '/companions/' . rawurlencode($slug)),
+            isset($profile['media'][0]['url']) && is_string($profile['media'][0]['url'])
+                ? rtrim($applicationUrl, '/') . $profile['media'][0]['url']
+                : null);
     }
 
     private function pagination(array $result, PublicDiscoveryFilters $filters, array $labels, string $canonical): string
@@ -333,14 +338,14 @@ final class PublicDiscoveryRenderer
         return $links . '</nav>';
     }
 
-    private function languageSelector(string $locale, string $label): string
+    private function languageSelector(string $locale, string $label, string $action = '/companions'): string
     {
         $options = '';
         foreach (PublicDiscoveryFilters::LOCALES as $code) {
             $selected = $locale === $code ? ' selected' : '';
             $options .= '<option value="' . $this->e($code) . '"' . $selected . '>' . strtoupper($code) . '</option>';
         }
-        return '<form class="language-selector" method="get" action="/companions"><label>'
+        return '<form class="language-selector" method="get" action="' . $this->e($action) . '"><label>'
             . $this->e($label) . '<select name="lang">' . $options . '</select></label>'
             . '<button type="submit">OK</button></form>';
     }
