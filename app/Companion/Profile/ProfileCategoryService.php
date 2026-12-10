@@ -100,7 +100,8 @@ final class ProfileCategoryService
                    AND (c.jurisdiction_code IS NULL OR c.jurisdiction_code=p.country_code)"
             );
             $category->execute(['profile' => $profileId, 'category' => $categoryId]);
-            if (!is_string($category->fetchColumn()) && !is_int($category->fetchColumn())) {
+            $categoryValue = $category->fetchColumn();
+            if (!is_string($categoryValue) && !is_int($categoryValue)) {
                 $this->pdo->rollBack();
                 return false;
             }
