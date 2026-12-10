@@ -7,6 +7,7 @@ namespace Talyvane\Booking\Http;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\AvailabilityReservationService;
+use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingPortalQueryService;
@@ -34,6 +35,7 @@ final class BookingHttpController
         private readonly BookingIntakeService $intake,
         private readonly BookingRepository $bookings,
         private readonly AvailabilityReservationService $availability,
+        private readonly BookingAvailabilityWindowService $availabilityWindows,
         private readonly BookingPolicyAcknowledgementService $acknowledgements,
         private readonly BookingConfirmationService $confirmation,
         private readonly BookingCompletionService $completion,
@@ -88,6 +90,18 @@ final class BookingHttpController
         $router->post(
             '/concierge/availability-holds/{hold_id}/release',
             fn (Request $request): Response => $this->releaseAvailabilityHold($request)
+        );
+        $router->post(
+            '/companion/profiles/{profile_id}/availability-windows',
+            fn (Request $request): Response => $this->createAvailabilityWindow($request)
+        );
+        $router->get(
+            '/companion/profiles/{profile_id}/availability-windows',
+            fn (Request $request): Response => $this->listAvailabilityWindows($request)
+        );
+        $router->post(
+            '/companion/availability-windows/{window_id}/close',
+            fn (Request $request): Response => $this->closeAvailabilityWindow($request)
         );
         $router->post(
             '/concierge/bookings/{booking_id}/safeguarding-review',
@@ -324,6 +338,59 @@ final class BookingHttpController
             return $this->json(['status' => 'COMPLETION_NOT_AVAILABLE'], 409);
         }
         return $this->json(['completion_review_id' => $reviewId, 'status' => 'COMPLETED'], 200);
+    }
+
+    private function createAvailabilityWindow(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $start = $this->postString('starts_at_utc');
+        $end = $this->postString('ends_at_utc');
+        if ($start === null || $end === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $windowId = $this->availabilityWindows->create(
+                $this->sessionToken(),
+                $request->routeParameter('profile_id') ?? '',
+                $start,
+                $end
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'AVAILABILITY_NOT_CREATED'], 409);
+        }
+        return $this->json(['window_id' => $windowId, 'status' => 'OPEN'], 201);
+    }
+
+    private function listAvailabilityWindows(Request $request): Response
+    {
+        try {
+            return $this->json([
+                'items' => $this->availabilityWindows->listForOwner(
+                    $this->sessionToken(),
+                    $request->routeParameter('profile_id') ?? ''
+                ),
+            ]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'AVAILABILITY_NOT_FOUND'], 404);
+        }
+    }
+
+    private function closeAvailabilityWindow(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        try {
+            $this->availabilityWindows->close(
+                $this->sessionToken(),
+                $request->routeParameter('window_id') ?? ''
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'AVAILABILITY_NOT_CLOSED'], 409);
+        }
+        return $this->json(['status' => 'CLOSED'], 202);
     }
 
     private function createAvailabilityHold(Request $request): Response
