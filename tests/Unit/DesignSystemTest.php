@@ -45,6 +45,7 @@ return [
                 '--color-accent-on-paper',
                 '--color-footer-bg',
                 '--color-footer-muted',
+                '--color-footer-accent',
                 '--color-button-primary-bg',
                 '--color-button-primary-text',
                 '--color-focus',
@@ -62,6 +63,7 @@ return [
             assertContrast($tokens['--color-accent-on-page'], $tokens['--color-page-bg'], 4.5, $theme . ' page accent');
             assertContrast($tokens['--color-accent-on-paper'], $tokens['--color-paper-bg'], 4.5, $theme . ' editorial accent');
             assertContrast($tokens['--color-footer-muted'], $tokens['--color-footer-bg'], 4.5, $theme . ' footer text');
+            assertContrast($tokens['--color-footer-accent'], $tokens['--color-footer-bg'], 4.5, $theme . ' footer accent');
             assertContrast($tokens['--color-button-primary-text'], $tokens['--color-button-primary-bg'], 4.5, $theme . ' primary button');
             assertContrast($tokens['--color-focus'], $tokens['--color-page-bg'], 3.0, $theme . ' focus indicator');
         }
@@ -76,7 +78,7 @@ return [
         if (!is_string($js) || !str_contains($js, "window.matchMedia('(prefers-reduced-motion: reduce)'")) {
             throw new RuntimeException('Reduced-motion JavaScript support is required.');
         }
-        if (!str_contains($js, "event.key === 'Escape'") || !str_contains($js, 'navigation.is-open')) {
+        if (!str_contains($js, "event.key === 'Escape'") || !str_contains($js, "classList.toggle('is-open'") || !str_contains($js, "aria-label',\n                nextExpanded ? 'Close navigation' : 'Open navigation'")) {
             throw new RuntimeException('Keyboard-accessible mobile navigation behavior is incomplete.');
         }
     },
