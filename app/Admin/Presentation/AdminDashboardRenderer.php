@@ -52,7 +52,7 @@ final class AdminDashboardRenderer
 <a class="skip-link" href="#main">Skip to content</a>
 <aside class="admin-sidebar" aria-label="Administration navigation">
 <a class="admin-brand" href="/admin"><span class="brand-mark" aria-hidden="true">MP</span><span>MAISON PRIVÉ<small>ADMINISTRATION</small></span></a>
-<nav><a class="active" href="/admin" aria-current="page">Overview</a><span class="nav-section">OPERATIONS</span><a class="nav-item" href="/admin/profile-queue">Profile moderation</a><a class="nav-item" href="/admin/verification-queue">Verification centre</a><span class="nav-item">Accounts</span><span class="nav-item">Security centre</span><span class="nav-section">CONFIGURATION</span><span class="nav-item">Website &amp; themes</span></nav>
+<nav><a class="active" href="/admin" aria-current="page">Overview</a><span class="nav-section">OPERATIONS</span><a class="nav-item" href="/admin/profile-queue">Profile moderation</a><a class="nav-item" href="/admin/media-queue">Private media review</a><a class="nav-item" href="/admin/verification-queue">Verification centre</a><span class="nav-item">Accounts</span><span class="nav-item">Security centre</span><span class="nav-section">CONFIGURATION</span><span class="nav-item">Website &amp; themes</span></nav>
 <div class="sidebar-foot">Restricted staff workspace<br>Every action is permission checked.</div>
 </aside>
 <div class="admin-main">
