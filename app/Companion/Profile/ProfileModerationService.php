@@ -85,6 +85,111 @@ final class ProfileModerationService
         return $items;
     }
 
+    public function suspendOrArchive(
+        string $adminSessionToken,
+        string $profileId,
+        string $action,
+        string $reasonCode,
+        ?int $now = null,
+    ): bool {
+        $target = ['SUSPEND' => 'SUSPENDED', 'ARCHIVE' => 'ARCHIVED'][$action] ?? null;
+        if ($target === null || preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
+            return false;
+        }
+        $now ??= time();
+        $this->pdo->beginTransaction();
+        try {
+            $admin = $this->sessions->authenticate($adminSessionToken, $now);
+            if ($admin === null || !$this->authorization->allows(
+                $admin->userId,
+                'profile.publication.manage',
+                [],
+                $admin->authLevel
+            )) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $query = $this->pdo->prepare(
+                'SELECT lifecycle_state, current_revision_id FROM companion_profiles WHERE id=:id FOR UPDATE'
+            );
+            $query->execute(['id' => $profileId]);
+            $profile = $query->fetch();
+            if (!is_array($profile)
+                || !$this->lifecycle->canTransition((string) $profile['lifecycle_state'], $target)
+                || !is_string($profile['current_revision_id'])) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $revision = $this->pdo->prepare(
+                'SELECT content_hash FROM companion_profile_revisions WHERE id=:id AND profile_id=:profile'
+            );
+            $revision->execute(['id' => $profile['current_revision_id'], 'profile' => $profileId]);
+            $hash = $revision->fetchColumn();
+            if (!is_string($hash)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $timestamp = gmdate('Y-m-d H:i:s', $now);
+            $update = $this->pdo->prepare(
+                'UPDATE companion_profiles SET lifecycle_state=:state,
+                    suspended_at=CASE WHEN :state_for_time=\'SUSPENDED\' THEN :suspended ELSE suspended_at END,
+                    archived_at=CASE WHEN :state_for_archive=\'ARCHIVED\' THEN :archived ELSE archived_at END,
+                    updated_at=:updated WHERE id=:id'
+            );
+            $update->execute([
+                'state' => $target,
+                'state_for_time' => $target,
+                'suspended' => $timestamp,
+                'state_for_archive' => $target,
+                'archived' => $timestamp,
+                'updated' => $timestamp,
+                'id' => $profileId,
+            ]);
+            if ($profile['lifecycle_state'] === 'PUBLISHED') {
+                $publication = $this->pdo->prepare(
+                    "INSERT INTO companion_profile_publications
+                        (profile_id, revision_id, revision_hash, actor_user_id, action, reason_code, created_at)
+                     VALUES (:profile, :revision, :hash, :actor, 'UNPUBLISH', :reason, :created)"
+                );
+                $publication->execute([
+                    'profile' => $profileId,
+                    'revision' => $profile['current_revision_id'],
+                    'hash' => $hash,
+                    'actor' => $admin->userId,
+                    'reason' => $reasonCode,
+                    'created' => $timestamp,
+                ]);
+            }
+            $case = $this->pdo->prepare(
+                'SELECT id FROM profile_moderation_cases WHERE profile_id=:profile ORDER BY opened_at DESC LIMIT 1'
+            );
+            $case->execute(['profile' => $profileId]);
+            $caseId = $case->fetchColumn();
+            if (is_string($caseId)) {
+                $event = $this->pdo->prepare(
+                    'INSERT INTO profile_moderation_events
+                        (case_id, actor_user_id, event_type, reason_code, created_at)
+                     VALUES (:case, :actor, :type, :reason, :created)'
+                );
+                $event->execute([
+                    'case' => $caseId,
+                    'actor' => $admin->userId,
+                    'type' => $target,
+                    'reason' => $reasonCode,
+                    'created' => $timestamp,
+                ]);
+            }
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public function assignCase(string $adminSessionToken, string $caseId, string $reviewerUserId, ?int $now = null): bool
     {
         $now ??= time();

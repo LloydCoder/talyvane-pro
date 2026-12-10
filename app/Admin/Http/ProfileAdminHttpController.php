@@ -43,7 +43,7 @@ final class ProfileAdminHttpController
         $router->post('/admin/profile/assign', fn (Request $request): Response => $this->assign());
         $router->post('/admin/profile/decision', fn (Request $request): Response => $this->decision());
         $router->post('/admin/profile/jurisdiction', fn (Request $request): Response => $this->jurisdiction());
-        $router->post('/admin/profile/publish', fn (Request $request): Response => $this->publish());
+        $router->post('/admin/profile/publish', fn (Request $request): Response => $this->publish());\n        $router->post('/admin/profile/suspend', fn (Request $request): Response => $this->changeState('SUSPEND'));\n        $router->post('/admin/profile/archive', fn (Request $request): Response => $this->changeState('ARCHIVE'));
         $router->post('/admin/profile/badge/assign', fn (Request $request): Response => $this->assignBadge());
         $router->post('/admin/profile/badge/revoke', fn (Request $request): Response => $this->revokeBadge());
         $router->post('/admin/profile/category/approve', fn (Request $request): Response => $this->approveCategory());
@@ -182,6 +182,20 @@ final class ProfileAdminHttpController
         }
         $ok = $this->publication->publish($this->sessionToken(), $profile);
         return $this->json(['status' => $ok ? 'PROFILE_PUBLISHED' : 'PUBLICATION_BLOCKED'], $ok ? 200 : 409);
+    }
+
+    private function changeState(string $action): Response
+    {
+        if (!$this->validPost()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $profile = $this->postString('profile_id');
+        $reason = $this->postString('reason_code');
+        if ($profile === null || $reason === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        $ok = $this->moderation->suspendOrArchive($this->sessionToken(), $profile, $action, $reason);
+        return $this->json(['status' => $ok ? 'PROFILE_' . $action . 'D' : 'PROFILE_STATE_CHANGE_REJECTED'], $ok ? 200 : 409);
     }
 
     private function assignBadge(): Response

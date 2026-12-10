@@ -27,7 +27,7 @@ final class CompanionProfileHttpController
         private readonly ProfileCategoryService $categories,
         private readonly MediaIntakeService $mediaIntake,
         private readonly MediaRightsService $mediaRights,
-        private readonly ProfileMediaService $profileMedia,
+        private readonly ProfileMediaService $profileMedia,\n        private readonly ProfileAgencyAffiliationService $agencyAffiliations,
         private readonly SessionService $sessions,
         private readonly string $applicationUrl,
     ) {
@@ -49,7 +49,7 @@ final class CompanionProfileHttpController
         $router->post('/companion/profile/media/rights/grant', fn (Request $request): Response => $this->grantMediaRights());
         $router->post('/companion/profile/media/rights/revoke', fn (Request $request): Response => $this->revokeMediaRights());
         $router->post('/companion/profile/media/attach', fn (Request $request): Response => $this->attachMedia());
-        $router->post('/companion/profile/categories/request', fn (Request $request): Response => $this->requestCategory());
+        $router->post('/companion/profile/categories/request', fn (Request $request): Response => $this->requestCategory());\n        $router->post('/companion/profile/agency/invite', fn (Request $request): Response => $this->inviteAgency());\n        $router->post('/companion/profile/agency/revoke', fn (Request $request): Response => $this->revokeAgency());\n        $router->post('/agency/profile-affiliation/accept', fn (Request $request): Response => $this->acceptAgencyInvitation());\n        $router->post('/agency/profile-affiliation/revoke', fn (Request $request): Response => $this->revokeAgencyAffiliation());
     }
 
     private function page(): Response
@@ -304,6 +304,64 @@ final class CompanionProfileHttpController
         } catch (RuntimeException) {
             return $this->json(['status' => 'MEDIA_ASSOCIATION_REJECTED'], 403);
         }
+    }
+
+    private function inviteAgency(): Response
+    {
+        if ($this->postIdentity() === null) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $profile = $this->postString('profile_id');
+        $agency = $this->postString('agency_user_id');
+        if ($profile === null || $agency === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        $scope = ['profile.read'];
+        if ($this->postString('allow_media_read') === '1') {
+            $scope[] = 'profile.media.read';
+        }
+        $id = $this->agencyAffiliations->invite($this->sessionToken(), $profile, $agency, $scope);
+        return $this->json(['status' => $id === null ? 'AGENCY_INVITATION_REJECTED' : 'AGENCY_INVITED', 'affiliation_id' => $id], $id === null ? 409 : 201);
+    }
+
+    private function revokeAgency(): Response
+    {
+        if ($this->postIdentity() === null) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $id = $this->postString('affiliation_id');
+        if ($id === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        $ok = $this->agencyAffiliations->revoke($this->sessionToken(), $id, 'OWNER_REVOKED');
+        return $this->json(['status' => $ok ? 'AGENCY_ACCESS_REVOKED' : 'AGENCY_REVOCATION_REJECTED'], $ok ? 200 : 409);
+    }
+
+    private function acceptAgencyInvitation(): Response
+    {
+        if ($this->postIdentity() === null) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $id = $this->postString('affiliation_id');
+        if ($id === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        $ok = $this->agencyAffiliations->accept($this->sessionToken(), $id);
+        return $this->json(['status' => $ok ? 'AGENCY_INVITATION_ACCEPTED' : 'AGENCY_ACCEPTANCE_REJECTED'], $ok ? 200 : 409);
+    }
+
+    private function revokeAgencyAffiliation(): Response
+    {
+        if ($this->postIdentity() === null) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $id = $this->postString('affiliation_id');
+        $reason = $this->postString('reason_code');
+        if ($id === null || $reason === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        $ok = $this->agencyAffiliations->revoke($this->sessionToken(), $id, $reason);
+        return $this->json(['status' => $ok ? 'AGENCY_ACCESS_REVOKED' : 'AGENCY_REVOCATION_REJECTED'], $ok ? 200 : 409);
     }
 
     private function requestCategory(): Response

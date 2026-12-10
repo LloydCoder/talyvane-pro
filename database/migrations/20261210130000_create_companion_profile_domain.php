@@ -67,6 +67,17 @@ return new class implements Migration {
                 CONSTRAINT fk_profile_agency_user FOREIGN KEY (agency_user_id) REFERENCES users(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_agency_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE companion_agency_affiliation_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                affiliation_id CHAR(36) NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                event_type VARCHAR(24) NOT NULL,
+                reason_code VARCHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_agency_affiliation_event (affiliation_id, created_at),
+                CONSTRAINT fk_agency_affiliation_event FOREIGN KEY (affiliation_id) REFERENCES companion_agency_affiliations(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_agency_affiliation_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE companion_categories (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 category_key VARCHAR(64) NOT NULL,
@@ -337,6 +348,7 @@ return new class implements Migration {
             'media_assets',
             'companion_profile_categories',
             'companion_categories',
+            'companion_agency_affiliation_events',
             'companion_agency_affiliations',
             'companion_profile_revisions',
             'companion_profiles',
