@@ -58,6 +58,10 @@ final class BookingHttpController
     public function register(Router $router): void
     {
         $router->post('/account/csrf-token', fn (Request $request): Response => $this->issueCsrfToken($request));
+        $router->get('/account/booking-portal', fn (Request $request): Response => $this->renderPortal('client'));
+        $router->get('/companion/booking-portal', fn (Request $request): Response => $this->renderPortal('companion'));
+        $router->get('/concierge/booking-portal', fn (Request $request): Response => $this->renderPortal('concierge'));
+        $router->get('/safety/booking-portal', fn (Request $request): Response => $this->renderPortal('safety'));
         $router->post('/account/bookings', fn (Request $request): Response => $this->createDraft($request));
         $router->post('/account/bookings/{booking_id}/submit', fn (Request $request): Response => $this->submitDraft($request));
         $router->post(
@@ -166,6 +170,43 @@ final class BookingHttpController
             '/concierge/bookings/{booking_id}/request-information',
             fn (Request $request): Response => $this->requestBookingInformation($request)
         );
+    }
+
+    private function renderPortal(string $role): Response
+    {
+        $pages = [
+            'client' => ['Client booking portal', 'Review private requests, policy acknowledgements and activity-specific consent.'],
+            'companion' => ['Companion portal', 'Respond to offers and manage your published availability windows.'],
+            'concierge' => ['Concierge operations', 'Triage requests, coordinate offers and manage confirmed bookings.'],
+            'safety' => ['Safeguarding review', 'Review limited operational metadata and record independent safeguarding decisions.'],
+        ];
+        if (!isset($pages[$role])) {
+            return new Response('Not found', 404, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        [$title, $description] = $pages[$role];
+        $html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="robots" content="noindex,nofollow">'
+            . '<title>' . htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</title>'
+            . '<link rel="stylesheet" href="/assets/css/booking-portals.css">'
+            . '<script src="/assets/js/booking-portals.js" defer></script></head><body>'
+            . '<header class="portal-header"><p class="eyebrow">PRIVATE OPERATIONS</p><h1>'
+            . htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+            . '</h1><p>' . htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+            . '</p></header><main id="booking-portal" data-portal="' . $role . '">'
+            . '<p id="portal-status" class="status" role="status" aria-live="polite">Loading secure portal…</p>'
+            . '<section id="portal-actions" class="panel" aria-label="Portal actions"></section>'
+            . '<section id="portal-items" class="items" aria-label="Records"></section>'
+            . '<section id="portal-detail" class="panel detail" aria-label="Selected record" hidden></section>'
+            . '</main><footer class="portal-footer">Private booking operations · No public checkout or payment capture</footer>'
+            . '</body></html>';
+        return new Response($html, 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'Content-Security-Policy' => "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        ]);
     }
 
     private function issueCsrfToken(Request $request): Response
