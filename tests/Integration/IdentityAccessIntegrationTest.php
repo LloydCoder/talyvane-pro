@@ -199,6 +199,13 @@ return [
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, 2, $now + 95);
+            if (
+                $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
+                || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
+            ) {
+                throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
+            }
 
             $rateLimit = new LoginThrottle($pdo, $key, 2, 900, 300);
             $rateLimit->recordFailure('unknown@example.test', '203.0.113.11', $now);
@@ -215,7 +222,7 @@ return [
             if (!$lifecycle->transition($userId, AccountStatus::SUSPENDED, 'SAFETY_REVIEW', $now + 100)) {
                 throw new RuntimeException('Active account should be suspendable through the lifecycle service.');
             }
-            if ($sessions->authenticate($completed->session->sessionToken, $now + 101) !== null) {
+            if ($sessions->authenticate($rotatedSession->sessionToken, $now + 101) !== null) {
                 throw new RuntimeException('Account suspension must revoke all active sessions.');
             }
             if (!$lifecycle->transition($userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
