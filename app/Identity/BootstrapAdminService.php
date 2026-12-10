@@ -26,7 +26,7 @@ final class BootstrapAdminService
             || filter_var($email, FILTER_VALIDATE_EMAIL) === false
             || $password === ''
         ) {
-            throw new RuntimeException('A valid email and a password of at least 16 bytes are required.');
+            throw new RuntimeException('A valid email and a password of at least 16 characters are required.');
         }
 
         PasswordPolicy::assertValid($password, 16);
