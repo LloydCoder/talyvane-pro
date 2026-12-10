@@ -8,6 +8,7 @@ use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingPortalQueryService;
 use Talyvane\Booking\BookingActivityConsentPolicy;
 use Talyvane\Booking\BookingActivityConsentService;
@@ -388,20 +389,35 @@ return [
         if (!$unassignedHoldRejected) {
             throw new RuntimeException('Only the assigned concierge may reserve companion availability.');
         }
+        $expiryWindowId = $availabilityWindows->create(
+            $companionSession->sessionToken,
+            $profileId,
+            gmdate('Y-m-d H:i:s', time() + 28800),
+            gmdate('Y-m-d H:i:s', time() + 43200)
+        );
+        $expiryHoldId = $availability->hold(
+            $acceptedBookingId,
+            $conciergeId,
+            $expiryWindowId,
+            gmdate('Y-m-d H:i:s', time() + 32400),
+            gmdate('Y-m-d H:i:s', time() + 36000),
+            gmdate('Y-m-d H:i:s', time() + 25200),
+            2
+        );
         $pdo->prepare(
             'UPDATE booking_availability_holds SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id'
-        )->execute(['id' => $holdId]);
+        )->execute(['id' => $expiryHoldId]);
         if ($availability->expireDue(10) !== 1 || $availability->expireDue(10) !== 0) {
             throw new RuntimeException('Availability expiry must process due holds exactly once.');
         }
         $holdExpiryStatus = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
-        $holdExpiryStatus->execute(['id' => $holdId]);
+        $holdExpiryStatus->execute(['id' => $expiryHoldId]);
         if ($holdExpiryStatus->fetchColumn() !== 'EXPIRED') {
             throw new RuntimeException('Expired availability holds must leave the active reservation set.');
         }
-        $availabilityWindows->close($companionSession->sessionToken, $availabilityWindowId);
+        $availabilityWindows->close($companionSession->sessionToken, $expiryWindowId);
         $closedWindow = $pdo->prepare('SELECT status FROM booking_availability_windows WHERE id = :id');
-        $closedWindow->execute(['id' => $availabilityWindowId]);
+        $closedWindow->execute(['id' => $expiryWindowId]);
         if ($closedWindow->fetchColumn() !== 'CLOSED') {
             throw new RuntimeException('Profile owners must be able to close windows after all active holds are released.');
         }
@@ -410,6 +426,20 @@ return [
             $authorization,
             new BookingConfirmationEligibilityPolicy(['NG'], 'booking-v1')
         );
+        $policyAcknowledgements = new BookingPolicyAcknowledgementService($pdo, $sessions, 'booking-v1');
+        if (!$policyAcknowledgements->acknowledge($clientSession->sessionToken, $acceptedBookingId)
+            || !$policyAcknowledgements->acknowledge($companionSession->sessionToken, $acceptedBookingId)) {
+            throw new RuntimeException('Both booking participants must acknowledge the current confirmation policy.');
+        }
+        $pdo->prepare(
+            "INSERT INTO booking_safeguarding_reviews
+             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
+             VALUES (:id, :booking, :reviewer, 'CLEARED', 'TEST_CLEARANCE', UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'booking' => $acceptedBookingId,
+            'reviewer' => $safetyReviewerId,
+        ]);
         $mfaBypassRejected = false;
         try {
             $repository->transition(
@@ -451,6 +481,38 @@ return [
         if (!$unassignedConfirmRejected) {
             throw new RuntimeException('Only the assigned concierge may confirm an accepted booking.');
         }
+        $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        )->execute(['user' => $clientId]);
+        $staleConfirmationRejected = false;
+        try {
+            $confirmation->confirm($acceptedBookingId, $conciergeId, 2);
+        } catch (DomainException) {
+            $staleConfirmationRejected = true;
+        }
+        if (!$staleConfirmationRejected) {
+            throw new RuntimeException('Booking confirmation must reject expired client age assurance.');
+        }
+        $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        )->execute(['user' => $clientId]);
+        $confirmation->confirm($acceptedBookingId, $conciergeId, 2);
+        $confirmation->confirm($acceptedBookingId, $conciergeId, 2);
+        $confirmedStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $confirmedStatus->execute(['id' => $acceptedBookingId]);
+        $confirmedHoldStatus = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
+        $confirmedHoldStatus->execute(['id' => $holdId]);
+        $confirmationEventCount = $pdo->prepare(
+            "SELECT COUNT(*) FROM booking_events WHERE booking_id = :booking AND to_state = 'CONFIRMED'"
+        );
+        $confirmationEventCount->execute(['booking' => $acceptedBookingId]);
+        if ($confirmedStatus->fetchColumn() !== 'CONFIRMED'
+            || $confirmedHoldStatus->fetchColumn() !== 'CONFIRMED'
+            || (int) $confirmationEventCount->fetchColumn() !== 1) {
+            throw new RuntimeException('Confirmation must atomically reserve availability, record the transition and tolerate retries.');
+        }
 
         $companionOffer = $portals->companionOfferDetail($companionId, $acceptedOfferId);
         $companionOfferList = $portals->companionOffers($companionId);
@@ -477,16 +539,6 @@ return [
             throw new RuntimeException('Every decrypted private booking detail read must be audited.');
         }
 
-        $pdo->prepare("UPDATE booking_requests SET status = 'CONFIRMED' WHERE id = :id")->execute(['id' => $acceptedBookingId]);
-        $pdo->prepare(
-            "INSERT INTO booking_safeguarding_reviews
-             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
-             VALUES (:id, :booking, :reviewer, 'CLEARED', 'TEST_CLEARANCE', UTC_TIMESTAMP())"
-        )->execute([
-            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
-            'booking' => $acceptedBookingId,
-            'reviewer' => $safetyReviewerId,
-        ]);
         $consentId = $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
         $wrongConsentActorRejected = false;
         try {
@@ -573,21 +625,7 @@ return [
             'booking' => $acceptedBookingId,
             'reviewer' => $safetyReviewerId,
         ]);
-        $completionWindowId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
-        $pdo->prepare(
-            "INSERT INTO booking_availability_windows
-             (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
-             VALUES (:id, :profile, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
-        )->execute(['id' => $completionWindowId, 'profile' => $profileId]);
-        $completionHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
-        $pdo->prepare(
-            "INSERT INTO booking_availability_holds
-             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
-             VALUES (:id, :booking, :window, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), 'CONFIRMED',
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY), UTC_TIMESTAMP())"
-        )->execute(['id' => $completionHoldId, 'booking' => $acceptedBookingId, 'window' => $completionWindowId]);
+        $completionHoldId = $holdId;
         $wrongCompleterRejected = false;
         try {
             $completion->complete($acceptedBookingId, $secondConciergeId, 2, 'SERVICE_COMPLETED');
