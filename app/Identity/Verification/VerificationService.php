@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Identity\Verification;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use RuntimeException;
 use Throwable;
@@ -107,7 +108,7 @@ final class VerificationService
                 return false;
             }
             try {
-                if (new DateTimeImmutable($expiresAt) <= new DateTimeImmutable('@' . ($now ?? time()))) {
+                if (new DateTimeImmutable($expiresAt, new DateTimeZone('UTC')) <= new DateTimeImmutable('@' . ($now ?? time()))) {
                     return false;
                 }
             } catch (Throwable) {
