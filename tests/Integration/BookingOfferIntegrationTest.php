@@ -510,6 +510,18 @@ return [
             || (int) $confirmationEventCount->fetchColumn() !== 1) {
             throw new RuntimeException('Confirmation must atomically reserve availability, record the transition and tolerate retries.');
         }
+        $pdo->prepare(
+            'UPDATE booking_availability_holds SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id'
+        )->execute(['id' => $holdId]);
+        $confirmedWindowCloseRejected = false;
+        try {
+            $availabilityWindows->close($companionSession->sessionToken, $availabilityWindowId);
+        } catch (DomainException) {
+            $confirmedWindowCloseRejected = true;
+        }
+        if (!$confirmedWindowCloseRejected) {
+            throw new RuntimeException('A confirmed reservation must continue to block window closure after the temporary hold lease expires.');
+        }
 
         $companionOffer = $portals->companionOfferDetail($companionId, $acceptedOfferId);
         $companionOfferList = $portals->companionOffers($companionId);
@@ -643,6 +655,12 @@ return [
         if ($completedStatus->fetchColumn() !== 'COMPLETED'
             || $completedHold->fetchColumn() !== 'RELEASED') {
             throw new RuntimeException('Completion must atomically close the booking and release confirmed availability.');
+        }
+        $availabilityWindows->close($companionSession->sessionToken, $availabilityWindowId);
+        $closedConfirmedWindow = $pdo->prepare('SELECT status FROM booking_availability_windows WHERE id = :id');
+        $closedConfirmedWindow->execute(['id' => $availabilityWindowId]);
+        if ($closedConfirmedWindow->fetchColumn() !== 'CLOSED') {
+            throw new RuntimeException('Completion must release reservations so companions can close the now-unused window.');
         }
 
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
