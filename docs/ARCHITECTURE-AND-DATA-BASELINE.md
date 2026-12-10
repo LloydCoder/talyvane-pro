@@ -3,6 +3,18 @@
 ## Direction
 PHP-first modular monolith on Apache/cPanel shared hosting, using MySQL or MariaDB. No mandatory cloud, Node build, Docker, Redis or external queue. Optional integrations must degrade safely and be replaceable.
 
+## PHP support policy
+As of 10 December 2026, PHP 8.6 is a stable supported branch, and PHP 8.5 is actively supported. cPanel's EasyApache 4 availability varies by operating system; cPanel's published support table currently lists PHP 8.5 as available/supported on several modern OS families but not all. Therefore:
+- Primary compatibility baseline: PHP 8.5, because it is a current actively supported branch and is available in common current cPanel environments.
+- Forward-compatibility CI lane: PHP 8.6 after all tests and dependencies support it.
+- PHP 8.4 may be a temporary compatibility lane for hosts, but its active-support period ends 31 December 2026; it must not become the long-term production baseline.
+- Installer must detect PHP version and required extensions and fail clearly when unsupported.
+- Before selecting a host, verify the exact cPanel OS, PHP-FPM/handler, extensions, MySQL/MariaDB version, document-root control, cron and outbound mail. Never rely on a generic cPanel capability statement as proof about a specific account.
+
+Official sources:
+- PHP supported versions: https://www.php.net/supported-versions.php
+- cPanel PHP availability: https://support.cpanel.net/hc/en-us/articles/4412144152855-What-versions-of-PHP-does-cPanel-support
+
 ## Domain boundaries
 Core/configuration; Identity/access; Companions; Clients; Agencies/staff; Discovery; Services; Enquiries/bookings; Concierge; Membership; Payments/commercial; Jurisdiction/legal; Verification; Media rights; Safeguarding; Privacy; CMS/content; Themes; Notifications; Analytics; Security/audit; Operations/install/upgrade.
 
