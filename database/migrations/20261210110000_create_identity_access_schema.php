@@ -101,9 +101,12 @@ return new class implements Migration {
                 attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
                 expires_at DATETIME NOT NULL,
                 consumed_at DATETIME NULL,
+                verified_at DATETIME NULL,
+                assurance_consumed_at DATETIME NULL,
                 created_at DATETIME NOT NULL,
                 UNIQUE KEY uq_auth_challenges_hash (challenge_hash),
                 KEY idx_auth_challenges_user (user_id, expires_at),
+                KEY idx_auth_challenges_assurance (user_id, assurance_consumed_at, verified_at),
                 CONSTRAINT fk_auth_challenges_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE mfa_methods (
