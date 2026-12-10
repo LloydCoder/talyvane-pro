@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Booking;
+namespace Talyvane\Booking;
 
 use DomainException;
 
@@ -26,12 +26,12 @@ final class PrivatePayloadCipher
         if (!extension_loaded('sodium') || !function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt')) {
             throw new DomainException('Authenticated encryption support is unavailable.');
         }
-        if (!preg_match('/\\A[a-zA-Z0-9._-]{1,32}\\z/D', $activeKeyVersion)
+        if (!preg_match('/\A[a-zA-Z0-9._-]{1,32}\z/D', $activeKeyVersion)
             || !isset($keyring[$activeKeyVersion])) {
             throw new DomainException('Active private-payload key version is not configured.');
         }
         foreach ($keyring as $version => $key) {
-            if (!is_string($version) || preg_match('/\\A[a-zA-Z0-9._-]{1,32}\\z/D', $version) !== 1
+            if (!is_string($version) || preg_match('/\A[a-zA-Z0-9._-]{1,32}\z/D', $version) !== 1
                 || !is_string($key) || strlen($key) !== self::KEY_BYTES) {
                 throw new DomainException('Private-payload keyring configuration is invalid.');
             }
@@ -93,7 +93,7 @@ final class PrivatePayloadCipher
 
     private static function base64UrlDecode(string $value): ?string
     {
-        if ($value === '' || preg_match('/\\A[A-Za-z0-9_-]+\\z/D', $value) !== 1) {
+        if ($value === '' || preg_match('/\A[A-Za-z0-9_-]+\z/D', $value) !== 1) {
             return null;
         }
         $decoded = base64_decode(strtr($value, '-_', '+/') . str_repeat('=', (4 - strlen($value) % 4) % 4), true);
