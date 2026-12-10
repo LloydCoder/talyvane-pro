@@ -41,8 +41,6 @@ final class BookingOfferService
             if (!is_array($booking) || $booking['status'] !== 'TRIAGED') {
                 throw new DomainException('Only a triaged request can receive an offer.');
             }
-            (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
-            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
@@ -51,6 +49,8 @@ final class BookingOfferService
             )) {
                 throw new DomainException('Concierge is not authorized to create this offer.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
 
             $profileQuery = $this->pdo->prepare(
                 'SELECT id, owner_user_id, lifecycle_state, publication_consent_at,
