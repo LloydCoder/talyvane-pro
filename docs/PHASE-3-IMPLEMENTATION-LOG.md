@@ -54,7 +54,7 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 
 ## Explicitly deferred / external gates
 
-- WebAuthn/passkey ceremonies are not implemented. A current PHP package candidate has a published security advisory affecting its latest 5.3.18 release; no safe patched version was confirmed during this review. TOTP is the current MFA implementation.
+- WebAuthn/passkey ceremonies are not implemented. The latest web-auth/webauthn-lib 5.3.18 release fixes the recently reported security advisories and requires PHP 8.2+, ext-json and ext-openssl. Passkey integration is deferred until a deterministic Composer lockfile, dependency audit, ceremony tests and cPanel vendor packaging are completed. TOTP is the current MFA implementation.
 - No age/identity provider is selected or contracted. The provider boundary is implemented; provider-specific onboarding, DPIA, data transfer review and production credentials are not.
 - The actual cPanel host is not connected to this workflow. Argon2id performance, PHP handler, mail delivery, TLS, cookie behavior, database version, storage permissions and backup/restore must be tested there.
 - The CLI bootstrap command requires APP_BOOTSTRAP_ADMIN_EMAIL and APP_BOOTSTRAP_ADMIN_PASSWORD to be injected into the one-time CLI process environment. Do not place the bootstrap password in a committed file or persistent .env.
