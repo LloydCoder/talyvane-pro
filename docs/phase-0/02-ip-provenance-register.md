@@ -7,7 +7,7 @@
 
 The Talyvane Pro codebase is being developed as an independent implementation. A functional requirement or publicly visible UX pattern may inform our own design, but this does not grant permission to copy the underlying source, text, imagery, brand identity, data or distinctive visual expression.
 
-The project owner has stated that the original foundation was associated with Scent and that the user previously extracted and modified it. This is recorded as **user-provided provenance information**, not independently established legal title. The public repository is owned on GitHub by `awilliam8911`; repository account ownership, commit authorship and legal copyright ownership are not interchangeable.
+The project owner has explicitly declared that they own the complete customised V-Prive implementation, including images, profiles, content, locations, backend, Super Admin, PHP files and database, and that their developer built those customised components from the foundation template. This declaration is recorded as **owner-provided provenance evidence** and is the working ownership position for the customised deliverables. It has not yet been independently corroborated by contracts, assignments, invoices, source history or asset releases. The project owner has also identified Scent as associated with the original foundation template. Ownership of the customised deliverables must be distinguished from rights in the underlying template, any third-party packages/assets, and any personal data or likenesses. The public repository is owned on GitHub by `awilliam8911`; repository account ownership, commit authorship and legal copyright ownership are not interchangeable.
 
 ## 2. Initial provenance entries
 
