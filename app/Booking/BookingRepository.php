@@ -218,7 +218,8 @@ final class BookingRepository
         $owner = $this->pdo->prepare('SELECT owner_user_id FROM companion_profiles WHERE id = :id LIMIT 1');
         $owner->execute(['id' => $booking['companion_profile_id']]);
         $companionUserId = $owner->fetchColumn();
-        if (!is_string($companionUserId) || $companionUserId === '') {
+        if (!is_string($companionUserId) || $companionUserId === ''
+            || hash_equals((string) $booking['client_user_id'], $companionUserId)) {
             return;
         }
 
