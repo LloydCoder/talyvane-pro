@@ -44,7 +44,8 @@ final class ProfileCategoryService
              WHERE id=:id AND is_active=1 AND (jurisdiction_code IS NULL OR jurisdiction_code=:country)'
         );
         $category->execute(['id' => $categoryId, 'country' => $country]);
-        if (!is_string($category->fetchColumn()) && !is_int($category->fetchColumn())) {
+        $categoryIdValue = $category->fetchColumn();
+        if (!is_string($categoryIdValue) && !is_int($categoryIdValue)) {
             return false;
         }
 
@@ -99,6 +100,18 @@ final class ProfileCategoryService
             'profile' => $profileId,
             'category' => $categoryId,
         ]);
-        return $update->rowCount() === 1;
+        if ($update->rowCount() !== 1) {
+            return false;
+        }
+        $event = $this->pdo->prepare(
+            "INSERT INTO profile_moderation_events (case_id, actor_user_id, event_type, reason_code, created_at)
+             VALUES (:case, :actor, 'CATEGORY_APPROVED', 'CATEGORY_REVIEWED', :created)"
+        );
+        $event->execute([
+            'case' => $caseId,
+            'actor' => $reviewer->userId,
+            'created' => gmdate('Y-m-d H:i:s', $now),
+        ]);
+        return true;
     }
 }
