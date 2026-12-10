@@ -142,6 +142,29 @@ return [
                 'asset' => $assetId, 'rights' => $rightsId, 'approved' => $timestamp, 'created' => $timestamp,
             ]);
 
+            $diagnosticQuery = $pdo->prepare(
+                "SELECT p.lifecycle_state,p.jurisdiction_status,p.publication_consent_at,p.publication_consent_revoked_at,p.published_at,
+                        u.status AS user_status,u.email_verified_at,r.moderation_status,JSON_VALID(r.snapshot_json) AS json_valid,
+                        r.content_hash,SHA2(r.snapshot_json,256) AS db_hash,
+                        (SELECT v.status FROM verification_cases v WHERE v.user_id=p.owner_user_id AND v.verification_type='AGE' ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS age_status,
+                        (SELECT v.expires_at FROM verification_cases v WHERE v.user_id=p.owner_user_id AND v.verification_type='AGE' ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS age_expiry,
+                        (SELECT v.status FROM verification_cases v WHERE v.user_id=p.owner_user_id AND v.verification_type='IDENTITY' ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS identity_status,
+                        (SELECT v.expires_at FROM verification_cases v WHERE v.user_id=p.owner_user_id AND v.verification_type='IDENTITY' ORDER BY v.created_at DESC,v.id DESC LIMIT 1) AS identity_expiry,
+                        (SELECT COUNT(*) FROM companion_profile_media pm WHERE pm.profile_id=p.id AND pm.revision_id=p.current_revision_id) AS media_count,
+                        (SELECT COUNT(*) FROM companion_profile_media pm
+                         INNER JOIN media_assets a ON a.id=pm.asset_id INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
+                         WHERE pm.profile_id=p.id AND pm.revision_id=p.current_revision_id AND pm.approved_at IS NOT NULL
+                           AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
+                           AND a.uploader_user_id=p.owner_user_id AND g.subject_user_id=p.owner_user_id
+                           AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+                           AND (g.expires_at IS NULL OR g.expires_at>:rights_now)
+                           AND JSON_CONTAINS(g.channels_json,JSON_QUOTE('PUBLIC_PROFILE'))
+                           AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id AND rd.rendition_type='PUBLIC' AND rd.revoked_at IS NULL)) AS eligible_media
+                 FROM companion_profiles p INNER JOIN users u ON u.id=p.owner_user_id
+                 INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id WHERE p.id=:profile"
+            );
+            $diagnosticQuery->execute(['rights_now' => $timestamp, 'profile' => $profileId]);
+            $diagnostic = $diagnosticQuery->fetch();
             $discovery = new PublicDiscoveryQueryService($pdo);
             $profileQuery = new PublicProfileQueryService($pdo);
             $delivery = new MediaDeliveryService($pdo, $storageRoot);
@@ -150,7 +173,7 @@ return [
             if ($listing['total'] !== 1 || count($listing['items']) !== 1
                 || $listing['items'][0]['slug'] !== $slug
                 || $listing['items'][0]['category'] !== 'DINNER_DATES') {
-                throw new RuntimeException('Public discovery must return the eligible profile and its approved category: ' . json_encode($listing, JSON_THROW_ON_ERROR));
+                throw new RuntimeException('Public discovery must return the eligible profile and its approved category: ' . json_encode(['listing' => $listing, 'diagnostic' => $diagnostic], JSON_THROW_ON_ERROR));
             }
             if (str_contains(json_encode($listing, JSON_THROW_ON_ERROR), 'phase-five-private-sentinel')
                 || $discovery->search(PublicDiscoveryFilters::fromQuery(['q' => 'phase-five-private-sentinel']), $now)['total'] !== 0) {
