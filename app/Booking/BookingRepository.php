@@ -156,6 +156,7 @@ final class BookingRepository
         string $actorRole,
         string $nextState,
         array $context = [],
+        int $authLevel = 1,
     ): void {
         if ($bookingId === '' || $actorUserId === '') {
             throw new DomainException('Booking actor and resource are required.');
@@ -177,7 +178,7 @@ final class BookingRepository
                 throw new DomainException('Booking request was not found.');
             }
 
-            $this->assertActorCanAccess($booking, $actorUserId, $actorRole);
+            $this->assertActorCanAccess($booking, $actorUserId, $actorRole, $authLevel);
             $fromState = (string) $booking['status'];
             $toState = $this->stateMachine->transition($fromState, $nextState, $actorRole, $context);
             $sequenceQuery = $this->pdo->prepare(
@@ -226,6 +227,14 @@ final class BookingRepository
                      WHERE booking_id = :booking AND status = 'OPEN'"
                 );
                 $closeOffer->execute(['booking' => $bookingId]);
+            }
+            if ($toState === 'CANCELLED') {
+                $releaseHolds = $this->pdo->prepare(
+                    "UPDATE booking_availability_holds
+                     SET status = 'RELEASED'
+                     WHERE booking_id = :booking AND status IN ('HELD', 'CONFIRMED')"
+                );
+                $releaseHolds->execute(['booking' => $bookingId]);
             }
             $this->enqueueStatusNotifications($booking, $bookingId, $sequence, $toState, $now);
             $this->pdo->commit();
@@ -278,7 +287,7 @@ final class BookingRepository
     }
 
     /** @param array<string, mixed> $booking */
-    private function assertActorCanAccess(array $booking, string $actorUserId, string $actorRole): void
+    private function assertActorCanAccess(array $booking, string $actorUserId, string $actorRole, int $authLevel): void
     {
         if ($actorRole === 'CLIENT' && hash_equals((string) $booking['client_user_id'], $actorUserId)) {
             $this->assertActiveVerifiedClient($actorUserId);
@@ -296,7 +305,7 @@ final class BookingRepository
             $actorUserId,
             'booking.manage',
             ['owner_id' => (string) $booking['client_user_id']],
-            2
+            $authLevel
         )) {
             return;
         }
