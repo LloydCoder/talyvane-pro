@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\IdentityNotifier;
+use Talyvane\Identity\Mfa\MfaService;
+use Talyvane\Identity\Mfa\Totp;
+use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\Verification\HmacWebhookVerifier;
+use Talyvane\Identity\Verification\VerificationService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'runs account, email token, password recovery, session, MFA, RBAC and verification flows' => static function (): void {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+
+        $notifier = new class implements IdentityNotifier {
+            public array $verificationTokens = [];
+            public array $resetTokens = [];
+            public function sendEmailVerification(string $email, string $token): void { $this->verificationTokens[] = $token; }
+            public function sendPasswordReset(string $email, string $token): void { $this->resetTokens[] = $token; }
+        };
+
+        $userId = null;
+        try {
+            $key = bin2hex(random_bytes(32));
+            putenv('APP_KEY=' . $key);
+            $hasher = new PasswordHasher();
+            $sessions = new SessionService($pdo);
+            $accounts = new AccountService($pdo, $hasher, $notifier, $sessions);
+            $email = 'phase3-' . bin2hex(random_bytes(6)) . '@example.test';
+            $password = 'correct horse battery staple 2026';
+
+            if (!$accounts->registerClient($email, $password)) {
+                throw new RuntimeException('A new client account was not registered.');
+            }
+            $userQuery = $pdo->prepare('SELECT id, status, email_verified_at FROM users WHERE email_normalized = :email');
+            $userQuery->execute(['email' => strtolower($email)]);
+            $user = $userQuery->fetch();
+            if (!is_array($user) || $user['status'] !== 'PENDING_EMAIL' || $user['email_verified_at'] !== null) {
+                throw new RuntimeException('New account must remain pending until email ownership is verified.');
+            }
+            $userId = (string) $user['id'];
+
+            $tokenQuery = $pdo->prepare('SELECT token_hash FROM identity_tokens WHERE user_id = :user_id AND purpose = :purpose');
+            $tokenQuery->execute(['user_id' => $userId, 'purpose' => 'EMAIL_VERIFICATION']);
+            $storedHash = $tokenQuery->fetchColumn();
+            $emailToken = $notifier->verificationTokens[0] ?? '';
+            if (!is_string($storedHash) || !hash_equals($storedHash, hash('sha256', $emailToken))) {
+                throw new RuntimeException('Only the hash of the email verification token may be stored.');
+            }
+            if (!$accounts->verifyEmail($emailToken) || $accounts->verifyEmail($emailToken)) {
+                throw new RuntimeException('Email verification must be valid once and single-use.');
+            }
+
+            $attempt = $accounts->authenticate($email, $password);
+            if (!$attempt->authenticated || $attempt->userId !== $userId || $attempt->requiresMfa) {
+                throw new RuntimeException('Verified client credentials should authenticate without an MFA requirement.');
+            }
+
+            $grant = $sessions->create($userId, 1, now: time());
+            $identity = $sessions->authenticate($grant->sessionToken);
+            if ($identity === null || $identity->userId !== $userId || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
+                throw new RuntimeException('Session authentication or session-bound CSRF verification failed.');
+            }
+
+            $accounts->requestPasswordReset($email);
+            $resetToken = $notifier->resetTokens[0] ?? '';
+            if ($resetToken === '' || !$accounts->resetPassword($resetToken, 'new secure passphrase 2026')) {
+                throw new RuntimeException('Single-use password reset flow failed.');
+            }
+            if ($sessions->authenticate($grant->sessionToken) !== null || $accounts->resetPassword($resetToken, 'another passphrase 2026')) {
+                throw new RuntimeException('Password reset must revoke sessions and consume the reset token.');
+            }
+
+            $mfa = new MfaService($pdo, $key);
+            $enrollment = $mfa->beginTotpEnrollment($userId);
+            $now = time();
+            $codes = $mfa->confirmTotpEnrollment(
+                $userId,
+                $enrollment['method_id'],
+                Totp::codeAt($enrollment['secret'], $now),
+                $now
+            );
+            if (count($codes) !== 10 || !$mfa->hasActiveMfa($userId)) {
+                throw new RuntimeException('TOTP enrollment and recovery code generation failed.');
+            }
+            $code = Totp::codeAt($enrollment['secret'], $now + 30);
+            if (!$mfa->verifyTotp($userId, $code, $now + 30) || $mfa->verifyTotp($userId, $code, $now + 30)) {
+                throw new RuntimeException('TOTP must verify once and reject replay.');
+            }
+            if (!$mfa->consumeRecoveryCode($userId, $codes[0]) || $mfa->consumeRecoveryCode($userId, $codes[0])) {
+                throw new RuntimeException('Recovery codes must be single-use.');
+            }
+            $mfaAttempt = $accounts->authenticate($email, 'new secure passphrase 2026');
+            if (!$mfaAttempt->authenticated || !$mfaAttempt->requiresMfa) {
+                throw new RuntimeException('An account with enrolled MFA must require the second factor.');
+            }
+
+            $authorization = new AuthorizationService($pdo);
+            $verification = new VerificationService($pdo, $authorization);
+            $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
+            $authorization->assignRole($userId, 'verification_reviewer', 'case', $caseId);
+            $expires = gmdate('Y-m-d H:i:s', time() + 3600);
+            if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time())) {
+                throw new RuntimeException('Assigned MFA-authenticated reviewer should be able to complete a case.');
+            }
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
+            }
+
+            $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
+            $body = '{"event":"age.check.completed","result":"passed"}';
+            $eventId = 'evt_' . bin2hex(random_bytes(8));
+            $timestamp = time();
+            $secret = 'provider-webhook-test-secret';
+            $signature = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+            if (!HmacWebhookVerifier::verify($body, 't=' . $timestamp . ',v1=' . $signature, $secret, $timestamp)) {
+                throw new RuntimeException('Provider webhook signature should verify.');
+            }
+            $payloadHash = hash('sha256', $body);
+            if (!$verification->applyVerifiedProviderResult(
+                $providerCase,
+                'test-provider',
+                $eventId,
+                'PASSED',
+                'AGE_18_PLUS',
+                $expires,
+                $payloadHash,
+                $timestamp
+            )) {
+                throw new RuntimeException('A verified, unexpired provider result was not applied.');
+            }
+            if ($verification->applyVerifiedProviderResult(
+                $providerCase,
+                'test-provider',
+                $eventId,
+                'PASSED',
+                'AGE_18_PLUS',
+                $expires,
+                $payloadHash,
+                $timestamp
+            )) {
+                throw new RuntimeException('Provider webhook replay must be rejected.');
+            }
+        } finally {
+            if (is_string($userId)) {
+                $delete = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                $delete->execute(['id' => $userId]);
+            }
+            putenv('APP_KEY');
+        }
+    },
+];
