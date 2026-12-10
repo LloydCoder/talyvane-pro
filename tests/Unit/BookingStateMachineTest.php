@@ -86,6 +86,15 @@ return [
             }
         }
     },
+    'safeguarding can freeze a confirmed booking and only concierge can resolve it' => static function (): void {
+        $machine = new BookingStateMachine();
+        if (!$machine->canTransition('CONFIRMED', 'DISPUTED', 'SAFETY', ['reason_code' => 'SAFEGUARDING_ESCALATION'])
+            || $machine->canTransition('ACCEPTED', 'DISPUTED', 'SAFETY', ['reason_code' => 'SAFEGUARDING_ESCALATION'])
+            || !$machine->canTransition('DISPUTED', 'COMPLETED', 'CONCIERGE', ['completion_reviewed' => true])
+            || $machine->canTransition('DISPUTED', 'COMPLETED', 'SAFETY', ['completion_reviewed' => true])) {
+            throw new RuntimeException('Safeguarding freeze and concierge resolution transitions must remain narrowly scoped.');
+        }
+    },
     'system expiry is restricted to offers and accepted offers' => static function (): void {
         $machine = new BookingStateMachine();
         if (!$machine->canTransition('OFFERED', 'EXPIRED', 'SYSTEM')
