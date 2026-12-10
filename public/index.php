@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Http\\Request;
-use Talyvane\\Core\\Http\\Response;
-use Talyvane\\Core\\Http\\Router;
-use Talyvane\\Core\\Security\\SecurityHeaders;
+use Talyvane\Core\\Http\\Request;
+use Talyvane\Core\\Http\\Response;
+use Talyvane\Core\\Http\\Router;
+use Talyvane\Core\\Security\\SecurityHeaders;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
