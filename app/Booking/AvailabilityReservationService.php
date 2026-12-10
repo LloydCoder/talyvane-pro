@@ -37,7 +37,7 @@ final class AvailabilityReservationService
         $end = self::utc($endsAtUtc);
         $expiry = self::utc($expiresAtUtc);
         $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        if ($start >= $end || $expiry <= $now) {
+        if ($start <= $now || $start >= $end || $expiry <= $now || $expiry >= $start) {
             throw new DomainException('Availability interval or hold expiry is invalid.');
         }
 
@@ -154,24 +154,35 @@ final class AvailabilityReservationService
     {
         $this->pdo->beginTransaction();
         try {
-            $query = $this->pdo->prepare(
-                'SELECT h.id, h.booking_id, h.status, h.expires_at, b.client_user_id, b.assigned_concierge_user_id
-                 FROM booking_availability_holds h
-                 INNER JOIN booking_requests b ON b.id = h.booking_id
-                 WHERE h.id = :id FOR UPDATE'
+            $reference = $this->pdo->prepare(
+                'SELECT booking_id FROM booking_availability_holds WHERE id = :id LIMIT 1'
             );
-            $query->execute(['id' => $holdId]);
-            $hold = $query->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($hold) || $hold['status'] !== 'HELD') {
+            $reference->execute(['id' => $holdId]);
+            $bookingId = $reference->fetchColumn();
+            if (!is_string($bookingId)) {
+                throw new DomainException('Availability hold is not active.');
+            }
+            $bookingQuery = $this->pdo->prepare(
+                'SELECT client_user_id, assigned_concierge_user_id FROM booking_requests WHERE id = :id FOR UPDATE'
+            );
+            $bookingQuery->execute(['id' => $bookingId]);
+            $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
+            $holdQuery = $this->pdo->prepare(
+                'SELECT id, status, expires_at FROM booking_availability_holds
+                 WHERE id = :id AND booking_id = :booking FOR UPDATE'
+            );
+            $holdQuery->execute(['id' => $holdId, 'booking' => $bookingId]);
+            $hold = $holdQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($booking) || !is_array($hold) || $hold['status'] !== 'HELD') {
                 throw new DomainException('Availability hold is not active.');
             }
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
-                ['owner_id' => (string) $hold['client_user_id']],
+                ['owner_id' => (string) $booking['client_user_id']],
                 $authLevel
-            ) || !is_string($hold['assigned_concierge_user_id'])
-                || !hash_equals($conciergeUserId, $hold['assigned_concierge_user_id'])) {
+            ) || !is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
                 throw new DomainException('Only the assigned MFA-authenticated concierge may change this hold.');
             }
             if ($status === 'CONFIRMED'
@@ -181,6 +192,27 @@ final class AvailabilityReservationService
             }
             $update = $this->pdo->prepare('UPDATE booking_availability_holds SET status = :status WHERE id = :id');
             $update->execute(['status' => $status, 'id' => $holdId]);
+            $sequence = $this->pdo->prepare(
+                'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
+            );
+            $sequence->execute(['booking' => $bookingId]);
+            $currentState = $this->pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+            $currentState->execute(['id' => $bookingId]);
+            $state = (string) $currentState->fetchColumn();
+            $event = $this->pdo->prepare(
+                'INSERT INTO booking_events
+                 (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
+                  reason_code, context_json, occurred_at)
+                 VALUES (:booking, :sequence, :state, :state, :actor, \'CONCIERGE\',
+                         \'AVAILABILITY_HOLD_RELEASED\', :context, UTC_TIMESTAMP())'
+            );
+            $event->execute([
+                'booking' => $bookingId,
+                'sequence' => (int) $sequence->fetchColumn(),
+                'state' => $state,
+                'actor' => $conciergeUserId,
+                'context' => json_encode(['availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
+            ]);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -197,15 +229,37 @@ final class AvailabilityReservationService
         }
         $this->pdo->beginTransaction();
         try {
+            // Discover candidates without locking holds. Then lock booking -> hold,
+            // matching cancellation and manual release to avoid lock-order deadlocks.
             $query = $this->pdo->query(
                 "SELECT id, booking_id FROM booking_availability_holds
                  WHERE status = 'HELD'
                    AND (expires_at <= UTC_TIMESTAMP() OR ends_at_utc <= UTC_TIMESTAMP())
-                 ORDER BY expires_at, id LIMIT " . $limit . " FOR UPDATE SKIP LOCKED"
+                 ORDER BY expires_at, id LIMIT " . $limit
             );
-            $holds = $query->fetchAll(PDO::FETCH_ASSOC);
+            $candidates = $query->fetchAll(PDO::FETCH_ASSOC);
             $count = 0;
-            foreach ($holds as $hold) {
+            foreach ($candidates as $candidate) {
+                $bookingQuery = $this->pdo->prepare(
+                    'SELECT status FROM booking_requests WHERE id = :id FOR UPDATE'
+                );
+                $bookingQuery->execute(['id' => $candidate['booking_id']]);
+                $bookingState = $bookingQuery->fetchColumn();
+                if (!is_string($bookingState)) {
+                    continue;
+                }
+                $holdQuery = $this->pdo->prepare(
+                    'SELECT id, status, expires_at, ends_at_utc
+                     FROM booking_availability_holds
+                     WHERE id = :id AND booking_id = :booking FOR UPDATE'
+                );
+                $holdQuery->execute(['id' => $candidate['id'], 'booking' => $candidate['booking_id']]);
+                $hold = $holdQuery->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($hold) || $hold['status'] !== 'HELD'
+                    || (strtotime((string) $hold['expires_at'] . ' UTC') > time()
+                        && strtotime((string) $hold['ends_at_utc'] . ' UTC') > time())) {
+                    continue;
+                }
                 $update = $this->pdo->prepare(
                     "UPDATE booking_availability_holds SET status = 'EXPIRED'
                      WHERE id = :id AND status = 'HELD'"
@@ -217,18 +271,17 @@ final class AvailabilityReservationService
                 $sequence = $this->pdo->prepare(
                     'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
                 );
-                $sequence->execute(['booking' => $hold['booking_id']]);
+                $sequence->execute(['booking' => $candidate['booking_id']]);
                 $event = $this->pdo->prepare(
                     'INSERT INTO booking_events
                      (booking_id, sequence_number, from_state, to_state, actor_role, reason_code, context_json, occurred_at)
-                     SELECT :booking, :sequence, status, status, \'SYSTEM\', \'AVAILABILITY_HOLD_EXPIRED\',
-                            :context, UTC_TIMESTAMP()
-                     FROM booking_requests WHERE id = :booking'
+                     VALUES (:booking, :sequence, :state, :state, \'SYSTEM\', \'AVAILABILITY_HOLD_EXPIRED\',
+                             :context, UTC_TIMESTAMP())'
                 );
                 $event->execute([
-                    'booking' => $hold['booking_id'],
-                    'booking_id' => $hold['booking_id'],
+                    'booking' => $candidate['booking_id'],
                     'sequence' => (int) $sequence->fetchColumn(),
+                    'state' => $bookingState,
                     'context' => json_encode(['availability_hold_id' => $hold['id']], JSON_THROW_ON_ERROR),
                 ]);
                 ++$count;
