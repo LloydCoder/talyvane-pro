@@ -139,7 +139,7 @@ final class BookingOfferService
             }
 
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, status FROM booking_requests WHERE id = :id FOR UPDATE'
+                'SELECT id, client_user_id, jurisdiction_code, status FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $offer['booking_id']]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
@@ -162,7 +162,10 @@ final class BookingOfferService
                 throw new DomainException('Only the selected companion may respond to this offer.');
             }
 
-            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult($companionUserId);
+            $eligibility = new BookingParticipantEligibility($this->pdo);
+            $eligibility->assertVerifiedAdult($companionUserId);
+            $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            $eligibility->assertVerifiedAdult((string) $booking['client_user_id']);
             $now = gmdate('Y-m-d H:i:s');
             $accepted = $decision === 'ACCEPT';
             $next = $accepted ? 'ACCEPTED' : 'DECLINED';
