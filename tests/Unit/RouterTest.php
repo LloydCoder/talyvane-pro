@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Http\\Request;
-use Talyvane\\Core\\Http\\Response;
-use Talyvane\\Core\\Http\\Router;
+use Talyvane\Core\\Http\\Request;
+use Talyvane\Core\\Http\\Response;
+use Talyvane\Core\\Http\\Router;
 
 return [
     'dispatches a registered GET route' => static function (): void {
