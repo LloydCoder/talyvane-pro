@@ -1,10 +1,11 @@
 Options -Indexes
 RewriteEngine On
 
-# Keep application source, metadata, tests and operational files outside public access.
-RewriteRule ^(?:app|config|database|docs|storage|tests|vendor|scripts|\.git|\.github)(?:/|$) - [F,END,NC]
+# Keep application source, configuration, database, logs and operational files private.
+RewriteRule ^(?:app|bin|config|database|docs|storage|tests|vendor|scripts|\.git|\.github)(?:/|$) - [F,END,NC]
 RewriteRule ^(?:composer\.(?:json|lock)|\.env(?:\..*)?|README\.md|SECURITY\.md|CONTRIBUTING\.md|Makefile)$ - [F,END,NC]
+RewriteRule ^(?:.*\.(?:sql|log|bak|dump|pem|key))$ - [F,END,NC]
 
-# Fallback for hosts where the document root cannot be set to /public.
+# Fallback only when the host cannot point its document root to /public.
 RewriteRule ^public(?:/|$) - [END]
 RewriteRule ^(.*)$ public/$1 [END]
