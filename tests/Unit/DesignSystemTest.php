@@ -49,6 +49,8 @@ return [
                 '--color-button-primary-bg',
                 '--color-button-primary-text',
                 '--color-focus',
+                '--color-focus-on-paper',
+                '--color-focus-on-footer',
             ] as $requiredToken) {
                 if (!isset($tokens[$requiredToken])) {
                     throw new RuntimeException($theme . ' is missing ' . $requiredToken);
@@ -65,7 +67,9 @@ return [
             assertContrast($tokens['--color-footer-muted'], $tokens['--color-footer-bg'], 4.5, $theme . ' footer text');
             assertContrast($tokens['--color-footer-accent'], $tokens['--color-footer-bg'], 4.5, $theme . ' footer accent');
             assertContrast($tokens['--color-button-primary-text'], $tokens['--color-button-primary-bg'], 4.5, $theme . ' primary button');
-            assertContrast($tokens['--color-focus'], $tokens['--color-page-bg'], 3.0, $theme . ' focus indicator');
+            assertContrast($tokens['--color-focus'], $tokens['--color-page-bg'], 3.0, $theme . ' page focus indicator');
+            assertContrast($tokens['--color-focus-on-paper'], $tokens['--color-paper-bg'], 3.0, $theme . ' paper focus indicator');
+            assertContrast($tokens['--color-focus-on-footer'], $tokens['--color-footer-bg'], 3.0, $theme . ' footer focus indicator');
         }
     },
     'supports reduced motion and progressive enhancement in the public script and stylesheet' => static function (): void {
