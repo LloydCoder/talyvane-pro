@@ -772,6 +772,35 @@ return [
             'booking' => $acceptedBookingId,
             'reviewer' => $safetyReviewerId,
         ]);
+        $safeguarding->review($safetySessionToken, $acceptedBookingId, 'ESCALATE', 'COERCION_REPORT');
+        $frozenStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $frozenStatus->execute(['id' => $acceptedBookingId]);
+        if ($frozenStatus->fetchColumn() !== 'DISPUTED') {
+            throw new RuntimeException('A blocked or escalated safeguarding decision must freeze a confirmed booking as disputed.');
+        }
+        $sameReviewerClearRejected = false;
+        try {
+            $safeguarding->review($safetySessionToken, $acceptedBookingId, 'CLEARED', 'SELF_CLEARANCE');
+        } catch (DomainException) {
+            $sameReviewerClearRejected = true;
+        }
+        if (!$sameReviewerClearRejected) {
+            throw new RuntimeException('The reviewer who escalated a confirmed booking must not clear it.');
+        }
+        $safeguarding->review($secondSafetySessionToken, $acceptedBookingId, 'CLEARED', 'INDEPENDENT_CLEARANCE');
+        $participantStatusNotice = $pdo->prepare(
+            "SELECT COUNT(*) FROM booking_notification_outbox
+             WHERE booking_id = :booking AND template_key = 'booking.status_updated'
+               AND recipient_user_id IN (:client, :companion)"
+        );
+        $participantStatusNotice->execute([
+            'booking' => $acceptedBookingId,
+            'client' => $clientId,
+            'companion' => $companionId,
+        ]);
+        if ((int) $participantStatusNotice->fetchColumn() !== 2) {
+            throw new RuntimeException('Safeguarding freeze must notify both participants with generic status-only content.');
+        }
         $completionHoldId = $holdId;
         $wrongCompleterRejected = false;
         try {
