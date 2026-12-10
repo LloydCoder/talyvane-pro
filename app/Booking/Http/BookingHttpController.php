@@ -49,6 +49,10 @@ final class BookingHttpController
         $router->post('/account/bookings', fn (Request $request): Response => $this->createDraft($request));
         $router->post('/account/bookings/{booking_id}/submit', fn (Request $request): Response => $this->submitDraft($request));
         $router->post(
+            '/account/bookings/{booking_id}/information',
+            fn (Request $request): Response => $this->submitClarification($request)
+        );
+        $router->post(
             '/account/bookings/{booking_id}/policy-acknowledgement',
             fn (Request $request): Response => $this->acknowledgePolicy($request)
         );
@@ -136,6 +140,29 @@ final class BookingHttpController
             return $this->json(['status' => 'REQUEST_NOT_ACCEPTED'], 404);
         }
         return $this->json(['status' => 'SUBMITTED'], 202);
+    }
+
+    private function submitClarification(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $payload = $this->postString('private_payload');
+        $idempotencyKey = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '';
+        if ($payload === null || !is_string($idempotencyKey) || $idempotencyKey === '') {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->intake->appendClarification(
+                $this->sessionToken(),
+                $request->routeParameter('booking_id') ?? '',
+                $idempotencyKey,
+                $payload
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'CLARIFICATION_NOT_ACCEPTED'], 409);
+        }
+        return $this->json(['status' => 'TRIAGED'], 202);
     }
 
     private function acknowledgePolicy(Request $request): Response
