@@ -170,8 +170,8 @@ try {
                 new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
                 new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
-                new BookingOfferService($pdo, $authorization),
-                new BookingConciergeOperationsService($pdo, $authorization),
+                new BookingOfferService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
+                new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
                 $applicationUrl
             ))->register($router);
         }
