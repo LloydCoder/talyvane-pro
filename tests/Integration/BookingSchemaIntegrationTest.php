@@ -83,5 +83,15 @@ return [
                 throw new RuntimeException('Booking outbox schema is missing lease/retry column: ' . $column);
             }
         }
+        $permission = $pdo->query(
+            "SELECT p.requires_mfa
+             FROM permissions p
+             INNER JOIN role_permissions rp ON rp.permission_id = p.id
+             INNER JOIN roles r ON r.id = rp.role_id
+             WHERE p.permission_key = 'booking.manage' AND r.role_slug = 'concierge_operator'"
+        )->fetchColumn();
+        if ((int) $permission !== 1) {
+            throw new RuntimeException('Concierge booking management must be explicitly granted and MFA-gated.');
+        }
     },
 ];
