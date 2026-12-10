@@ -40,6 +40,16 @@ final class BookingCompletionService
             if (!is_array($booking)) {
                 throw new DomainException('Booking request was not found.');
             }
+            if (!is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])
+                || !$this->authorization->allows(
+                    $conciergeUserId,
+                    'booking.manage',
+                    ['owner_id' => (string) $booking['client_user_id']],
+                    $authLevel
+                )) {
+                throw new DomainException('Only the assigned MFA-authenticated concierge may complete this booking.');
+            }
             if ($booking['status'] === 'COMPLETED') {
                 $existing = $this->pdo->prepare(
                     'SELECT id FROM booking_completion_reviews WHERE booking_id = :booking LIMIT 1'
@@ -54,16 +64,6 @@ final class BookingCompletionService
             }
             if ($booking['status'] !== 'CONFIRMED') {
                 throw new DomainException('Only a confirmed booking can be completed.');
-            }
-            if (!is_string($booking['assigned_concierge_user_id'])
-                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])
-                || !$this->authorization->allows(
-                    $conciergeUserId,
-                    'booking.manage',
-                    ['owner_id' => (string) $booking['client_user_id']],
-                    $authLevel
-                )) {
-                throw new DomainException('Only the assigned MFA-authenticated concierge may complete this booking.');
             }
 
             $review = $this->pdo->prepare(
