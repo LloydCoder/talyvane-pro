@@ -38,7 +38,7 @@ final class PublicDiscoveryQueryService
         $items = $this->pdo->prepare(
             "SELECT p.slug, p.display_name, p.headline, p.region_label, p.country_code, p.published_at,
                     r.snapshot_json, r.content_hash,
-                    (SELECT c.label FROM companion_profile_categories pc
+                    (SELECT c.category_key FROM companion_profile_categories pc
                      INNER JOIN companion_categories c ON c.id=pc.category_id
                      WHERE pc.profile_id=p.id AND pc.approved_at IS NOT NULL AND c.is_active=1
                        AND (c.jurisdiction_code IS NULL OR c.jurisdiction_code=p.country_code)
