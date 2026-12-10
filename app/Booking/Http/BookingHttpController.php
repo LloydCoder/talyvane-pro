@@ -12,7 +12,7 @@ use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
-use Throwable;
+use DomainException;
 
 final class BookingHttpController
 {
@@ -79,7 +79,7 @@ final class BookingHttpController
                 $identity->userId,
                 $identity->authLevel
             );
-        } catch (Throwable) {
+        } catch (DomainException) {
             return $this->json(['status' => 'BOOKING_NOT_ELIGIBLE'], 409);
         }
         return $this->json(['status' => 'CONFIRMED'], 200);
