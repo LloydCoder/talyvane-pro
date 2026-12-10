@@ -10,6 +10,7 @@ final readonly class AuthenticationAttempt
         public bool $authenticated,
         public ?string $userId = null,
         public bool $requiresMfa = false,
+        public bool $mfaEnrolled = false,
     ) {
     }
 
