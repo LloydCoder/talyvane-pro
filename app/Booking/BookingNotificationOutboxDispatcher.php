@@ -33,6 +33,24 @@ final class BookingNotificationOutboxDispatcher
 
         $this->pdo->beginTransaction();
         try {
+            $suppress = $this->pdo->prepare(
+                "UPDATE booking_notification_outbox o
+                 LEFT JOIN users u ON u.id = o.recipient_user_id
+                 SET o.status = 'FAILED', o.last_error_code = 'RECIPIENT_UNAVAILABLE',
+                     o.failed_at = UTC_TIMESTAMP(), o.claim_token = NULL, o.claimed_at = NULL
+                 WHERE o.status = 'PENDING'
+                   AND (u.id IS NULL OR u.status <> 'ACTIVE' OR u.email_verified_at IS NULL)"
+            );
+            $suppress->execute();
+            $exhausted = $this->pdo->prepare(
+                "UPDATE booking_notification_outbox
+                 SET status = 'FAILED', last_error_code = 'LEASE_ATTEMPTS_EXHAUSTED',
+                     failed_at = UTC_TIMESTAMP(), claim_token = NULL, claimed_at = NULL
+                 WHERE status = 'PROCESSING'
+                   AND claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE
+                   AND attempts >= :max_attempts"
+            );
+            $exhausted->execute(['max_attempts' => $this->maxAttempts]);
             $query = $this->pdo->query(
                 "SELECT o.id, o.recipient_user_id, o.template_key, o.attempts, o.claim_token, u.email
                  FROM booking_notification_outbox o
@@ -42,7 +60,7 @@ final class BookingNotificationOutboxDispatcher
                    AND u.email_verified_at IS NOT NULL
                    AND o.available_at <= UTC_TIMESTAMP()
                    AND (o.status = 'PENDING'
-                        OR (o.status = 'PROCESSING' AND o.claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE))
+                        OR (o.status = 'PROCESSING' AND o.claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE AND o.attempts < ' . $this->maxAttempts . '))
                  ORDER BY o.available_at, o.id
                  LIMIT " . $batchSize . " FOR UPDATE SKIP LOCKED"
             );
