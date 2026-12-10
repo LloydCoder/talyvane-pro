@@ -110,7 +110,7 @@ final class BookingHttpController
             fn (Request $request): Response => $this->closeAvailabilityWindow($request)
         );
         $router->post(
-            '/concierge/bookings/{booking_id}/safeguarding-review',
+            '/safety/bookings/{booking_id}/review',
             fn (Request $request): Response => $this->reviewSafeguarding($request)
         );
         $router->post(
