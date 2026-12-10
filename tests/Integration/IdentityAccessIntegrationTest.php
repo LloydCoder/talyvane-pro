@@ -197,7 +197,6 @@ return [
                  SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug = 'super_admin'"
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
-
             // A separate third administrator supplies a low-assurance session without
             // rotating either elevated administrator session used for dual approval.
             $thirdAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -397,8 +396,7 @@ return [
             $lowQueue = $verificationQueue->queue($clientLowSession->sessionToken, now: $now + 97);
             if ($lowQueue !== null && $lowQueue['items'] !== []) {
                 throw new RuntimeException('A low-assurance session must not read a verification review queue.');
-            }
-            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
+            }            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
             if ($verification->recordManualDecision($otherCase, $rotatedSession->sessionToken, 'FAILED', 'CROSS_CASE_ATTEMPT', null, $now + 97)) {
                 throw new RuntimeException('A case-scoped reviewer must not decide another account verification case.');
             }
@@ -524,7 +522,15 @@ return [
         } finally {
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
-            // Reverse dependent migrations before deleting users referenced by their foreign keys.
+            // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            $outboxLeaseMigration = require $migrationDirectory . '20261210200000_add_booking_outbox_claim_leases.php';
+            $outboxLeaseMigration->down($pdo);
+            $bookingPermissionMigration = require $migrationDirectory . '20261210220000_add_booking_manage_permission.php';
+            $bookingPermissionMigration->down($pdo);
+            $activityConsentMigration = require $migrationDirectory . '20261210190000_create_booking_activity_consent_events.php';
+            $activityConsentMigration->down($pdo);
+            $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
+            $bookingMigration->down($pdo);
             $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
             $verificationOperationsMigration->down($pdo);
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
@@ -548,6 +554,10 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210200000_add_booking_outbox_claim_leases',
+                '20261210220000_add_booking_manage_permission',
+                '20261210190000_create_booking_activity_consent_events',
+                '20261210160000_create_private_booking_domain',
                 '20261210140000_verification_operations',
                 '20261210130000_create_companion_profile_domain',
                 '20261210110000_create_identity_access_schema',

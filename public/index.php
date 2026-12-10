@@ -10,6 +10,14 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingRepository;
+use Talyvane\Booking\PrivatePayloadCipher;
+use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingPolicyAcknowledgementService;
+use Talyvane\Booking\BookingSafeguardingReviewService;
+use Talyvane\Booking\Http\BookingHttpController;
 use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Admin\Http\AdminHttpController;
 use Talyvane\Admin\Http\ProfileAdminHttpController;
@@ -116,6 +124,53 @@ try {
         ))->register($router);
 
         $authorization = new AuthorizationService($pdo);
+
+        if (Config::bool('BOOKING_WORKFLOWS_ENABLED', false)
+            && Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)) {
+            $bookingPolicyVersion = Config::string('BOOKING_POLICY_VERSION', '');
+            $approvedJurisdictions = array_values(array_filter(array_map(
+                static fn (string $code): string => strtoupper(trim($code)),
+                explode(',', Config::string('BOOKING_ALLOWED_JURISDICTIONS', ''))
+            )));
+            $bookingEligibility = new BookingConfirmationEligibilityPolicy(
+                $approvedJurisdictions,
+                $bookingPolicyVersion
+            );
+            $payloadKeyring = [];
+            foreach (explode(',', Config::string('BOOKING_PAYLOAD_KEYRING', '')) as $entry) {
+                if (trim($entry) === '') {
+                    continue;
+                }
+                $parts = explode(':', trim($entry), 2);
+                if (count($parts) !== 2) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $decodedKey = base64_decode($parts[1], true);
+                if (!is_string($decodedKey) || strlen($decodedKey) !== 32) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $payloadKeyring[$parts[0]] = $decodedKey;
+            }
+            $fingerprintKey = base64_decode(Config::string('BOOKING_PAYLOAD_FINGERPRINT_KEY', ''), true);
+            if (!is_string($fingerprintKey) || strlen($fingerprintKey) !== 32) {
+                throw new RuntimeException('Booking payload fingerprint key configuration is invalid.');
+            }
+            $payloadCipher = new PrivatePayloadCipher(
+                $payloadKeyring,
+                Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''),
+                $fingerprintKey
+            );
+            $bookingRepository = new BookingRepository($pdo, $authorization);
+            (new BookingHttpController(
+                $sessions,
+                new BookingIntakeService($pdo, $sessions, $bookingRepository, $payloadCipher),
+                $bookingRepository,
+                new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
+                new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
+                new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
+                $applicationUrl
+            ))->register($router);
+        }
         $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
         $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
             ? $configuredMediaPath
