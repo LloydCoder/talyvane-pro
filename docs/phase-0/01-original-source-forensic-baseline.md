@@ -4,7 +4,7 @@
 **Source repository:** https://github.com/awilliam8911/v-prive-website  
 **Source production URL:** https://www.velorapriveag.com/  
 **Source staging URL:** https://staging.velorapriveag.com/  
-**Status:** Initial repository metadata and documentation inspection; source-code/runtime verification remains incomplete.
+**Status:** Initial repository metadata and documentation inspection; owner asserts ownership of the customised deliverables built from a foundation template; source-code/runtime and chain-of-title verification remain incomplete.
 
 ## 1. Repository facts verified
 
