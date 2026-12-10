@@ -26,13 +26,16 @@ The project owner has explicitly declared that they own the complete customised 
 
 ## 3. Evidence required to clear inherited material
 
-For any material proposed for reuse, obtain:
-1. Identity of the actual copyright owner(s) and all relevant contributors.
-2. Written assignment, employment/contractor agreement or explicit licence covering modification, commercial use, sublicensing, distribution and white-label resale as applicable.
-3. A file/commit-level map identifying the covered material.
-4. Third-party asset and dependency licences, including any attribution, share-alike, non-commercial or redistribution restrictions.
-5. Confirmation that profile content, images, personal data and customer/companion records are not being transferred without a lawful basis and appropriate consent.
-6. Written permission for any brand, domain, logo or trade name that is not newly created.
+For any material proposed for reuse, obtain or record:
+1. The exact foundation template identity, seller/author and purchase or commission evidence.
+2. The foundation template licence/contract and its permissions for modification, commercial use, redistribution, sublicensing and white-label resale.
+3. The developer's contract, invoices/payment evidence, written IP assignment or other applicable ownership terms for commissioned modifications.
+4. A file/commit-level map separating template-origin files, developer-authored modifications, owner-authored content and third-party material.
+5. Third-party asset and dependency licences, including attribution, share-alike, non-commercial or redistribution restrictions.
+6. Image/model releases, profile-content permissions and lawful basis/consent for personal data and location records.
+7. Written permission for any brand, domain, logo or trade name that is not newly created.
+
+The owner declaration is sufficient to update the working project record, but is not a substitute for the underlying documents if ownership is later challenged or commercial redistribution is planned.
 
 A GitHub public repository is not a substitute for a licence. GitHub's licensing guidance explains that without a licence, default copyright law applies and others do not receive general rights to reproduce, distribute or create derivative works: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository
 
