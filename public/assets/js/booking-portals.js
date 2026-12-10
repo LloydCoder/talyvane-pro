@@ -444,6 +444,19 @@
             timeline.append(element('li', '', event.occurred_at + ' · ' + event.from_state + ' → ' + event.to_state + ' · ' + (event.reason_code || 'state update')));
           }
           detailHost.append(element('h3', 'form-title', 'Audit timeline'), timeline);
+          if (detail.availability_hold) {
+            const hold = detail.availability_hold;
+            detailHost.append(element('h3', 'form-title', 'Availability reservation'));
+            const holdSummary = element('p', 'record-meta',
+              hold.status + ' · ' + hold.starts_at_utc + ' — ' + hold.ends_at_utc + ' · expires ' + hold.expires_at);
+            detailHost.append(holdSummary);
+            if (hold.status === 'HELD' && booking.status === 'ACCEPTED') {
+              detailHost.append(button('Release temporary availability hold', () => runAction(async () => {
+                await api('/concierge/availability-holds/' + encodeURIComponent(hold.id) + '/release', 'POST', {});
+                await loadConcierge();
+              }, 'Temporary availability hold released.'), 'button-danger'));
+            }
+          }
           const controls = element('div', 'action-grid');
           const state = booking.status;
           const path = '/concierge/bookings/' + encodeURIComponent(booking.booking_id);
