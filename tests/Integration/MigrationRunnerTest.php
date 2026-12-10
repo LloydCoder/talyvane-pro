@@ -37,7 +37,10 @@ return new class implements \Talyvane\Core\Database\Migration {
 };
 MIGRATION;
         file_put_contents($file, $source);
+        $ledgerExisted = false;
         try {
+            $ledgerExisted = (bool) $pdo->query("SHOW TABLES LIKE 'app_migrations'")->fetchColumn();
+            $baseline = $ledgerExisted ? count($pdo->query('SELECT migration FROM app_migrations')->fetchAll()) : 0;
             $runner = new MigrationRunner($pdo, $directory);
             $applied = $runner->migrate();
             if ($applied !== [$name]) {
@@ -47,8 +50,9 @@ MIGRATION;
                 throw new RuntimeException('Expected a second migration run to be idempotent.');
             }
             $status = $runner->status();
-            if (count($status) !== 1 || $status[0]['name'] !== $name) {
-                throw new RuntimeException('Expected one migration ledger entry.');
+            if (count($status) !== $baseline + 1
+                || !in_array($name, array_column($status, 'name'), true)) {
+                throw new RuntimeException('Expected exactly one new migration ledger entry without disturbing prior migrations.');
             }
             file_put_contents($file, $source . "\n// checksum mutation\n");
             try {
@@ -62,7 +66,12 @@ MIGRATION;
             throw new RuntimeException('Expected an applied migration checksum mutation to be rejected.');
         } finally {
             $pdo->exec('DROP TABLE IF EXISTS migration_probe');
-            $pdo->exec('DROP TABLE IF EXISTS app_migrations');
+            if ($ledgerExisted) {
+                $remove = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
+                $remove->execute(['migration' => $name]);
+            } else {
+                $pdo->exec('DROP TABLE IF EXISTS app_migrations');
+            }
             @unlink($file);
             @rmdir($directory);
         }
