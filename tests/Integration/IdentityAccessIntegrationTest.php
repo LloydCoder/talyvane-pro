@@ -384,6 +384,22 @@ return [
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
             $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, now: $now + 95);
+            if ($rotatedSession->expiresAt !== $completed->session->expiresAt) {
+                throw new RuntimeException('Session rotation must preserve the original absolute expiry and must not extend the session lifetime.');
+            }
+            $rotatedIdentity = $sessions->authenticate($rotatedSession->sessionToken, $now + 96);
+            if ($rotatedIdentity === null || $rotatedIdentity->authLevel !== 2) {
+                throw new RuntimeException('Session rotation must preserve the verified MFA assurance level.');
+            }
+            $wrongOwnerRejected = false;
+            try {
+                $sessions->rotate($rotatedSession->sessionToken, 'not-the-session-owner', now: $now + 96);
+            } catch (RuntimeException) {
+                $wrongOwnerRejected = true;
+            }
+            if (!$wrongOwnerRejected) {
+                throw new RuntimeException('A user must not rotate another account’s session.');
+            }
             $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
             if ($oldAfterRotation !== null) {
                 throw new RuntimeException('Session rotation must revoke the old token.');
