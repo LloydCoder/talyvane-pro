@@ -105,6 +105,17 @@ return new class implements Migration {
                 KEY idx_media_content_hash (content_sha256),
                 CONSTRAINT fk_media_asset_uploader FOREIGN KEY (uploader_user_id) REFERENCES users(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE media_review_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                asset_id CHAR(36) NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                event_type VARCHAR(32) NOT NULL,
+                reason_code VARCHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_media_review_event_asset (asset_id, created_at),
+                CONSTRAINT fk_media_review_event_asset FOREIGN KEY (asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_media_review_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE media_renditions (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 asset_id CHAR(36) NOT NULL,
@@ -295,6 +306,7 @@ return new class implements Migration {
             'companion_profile_media',
             'media_rights_grants',
             'media_renditions',
+            'media_review_events',
             'media_assets',
             'companion_profile_categories',
             'companion_categories',
