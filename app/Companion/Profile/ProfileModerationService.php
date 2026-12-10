@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Companion\Profile;
+
+use PDO;
+use RuntimeException;
+use Throwable;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+
+final class ProfileModerationService
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly SessionService $sessions,
+        private readonly AuthorizationService $authorization,
+        private readonly ProfileLifecyclePolicy $lifecycle = new ProfileLifecyclePolicy(),
+    ) {
+    }
+
+    public function assignCase(string $adminSessionToken, string $caseId, string $reviewerUserId, ?int $now = null): bool
+    {
+        $now ??= time();
+        $this->pdo->beginTransaction();
+        try {
+            $admin = $this->sessions->authenticate($adminSessionToken, $now);
+            if ($admin === null || !$this->authorization->allows(
+                $admin->userId,
+                'profile.case.assign',
+                [],
+                $admin->authLevel
+            )) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $case = $this->pdo->prepare('SELECT id, status FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
+            $case->execute(['id' => $caseId]);
+            $caseRow = $case->fetch();
+            if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $reviewer = $this->pdo->prepare("SELECT id FROM users WHERE id=:id AND status='ACTIVE' AND email_verified_at IS NOT NULL");
+            $reviewer->execute(['id' => $reviewerUserId]);
+            if (!is_string($reviewer->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $role = $this->pdo->prepare("SELECT id FROM roles WHERE role_slug='profile_moderator' AND is_active=1");
+            $role->execute();
+            $roleId = $role->fetchColumn();
+            if (!is_string($roleId) && !is_int($roleId)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $grant = $this->pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 VALUES (:user, :role, 'case', :case)
+                 ON DUPLICATE KEY UPDATE scope_id=VALUES(scope_id)"
+            );
+            $grant->execute(['user' => $reviewerUserId, 'role' => $roleId, 'case' => $caseId]);
+
+            $update = $this->pdo->prepare(
+                "UPDATE profile_moderation_cases SET assigned_reviewer_id=:reviewer, status='IN_REVIEW'
+                 WHERE id=:id"
+            );
+            $update->execute(['reviewer' => $reviewerUserId, 'id' => $caseId]);
+            $event = $this->pdo->prepare(
+                "INSERT INTO profile_moderation_events
+                    (case_id, actor_user_id, event_type, reason_code, created_at)
+                 VALUES (:case, :actor, 'ASSIGNED', 'REVIEWER_ASSIGNED', :created)"
+            );
+            $event->execute([
+                'case' => $caseId,
+                'actor' => $admin->userId,
+                'created' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function decide(
+        string $reviewerSessionToken,
+        string $caseId,
+        string $decision,
+        string $reasonCode,
+        ?string $privateNote = null,
+        ?int $now = null,
+    ): bool {
+        $targets = [
+            'APPROVE' => ['APPROVED', 'APPROVED'],
+            'REJECT' => ['REJECTED', 'REJECTED'],
+            'REQUEST_CHANGES' => ['CHANGES_REQUESTED', 'CHANGES_REQUESTED'],
+        ];
+        if (!isset($targets[$decision])
+            || preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1
+            || ($privateNote !== null && mb_strlen($privateNote) > 2000)) {
+            return false;
+        }
+
+        $now ??= time();
+        $this->pdo->beginTransaction();
+        try {
+            $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+            if ($reviewer === null || !$this->authorization->allows(
+                $reviewer->userId,
+                'profile.moderate',
+                ['case_id' => $caseId],
+                $reviewer->authLevel
+            )) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $query = $this->pdo->prepare(
+                'SELECT c.profile_id, c.revision_id, c.status, c.assigned_reviewer_id,
+                        p.lifecycle_state, r.content_hash
+                 FROM profile_moderation_cases c
+                 INNER JOIN companion_profiles p ON p.id=c.profile_id
+                 INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
+                 WHERE c.id=:id FOR UPDATE'
+            );
+            $query->execute(['id' => $caseId]);
+            $row = $query->fetch();
+            if (!is_array($row)
+                || !in_array($row['status'], ['OPEN', 'IN_REVIEW'], true)
+                || !in_array($row['lifecycle_state'], ['SUBMITTED', 'IN_REVIEW'], true)
+                || ($row['assigned_reviewer_id'] !== null && $row['assigned_reviewer_id'] !== $reviewer->userId)
+                || !$this->lifecycle->canTransition((string) $row['lifecycle_state'], $targets[$decision][0])) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $timestamp = gmdate('Y-m-d H:i:s', $now);
+            $updateCase = $this->pdo->prepare(
+                'UPDATE profile_moderation_cases SET status=:status, closed_at=:closed WHERE id=:id'
+            );
+            $updateCase->execute([
+                'status' => $decision === 'REQUEST_CHANGES' ? 'CHANGES_REQUESTED' : 'CLOSED',
+                'closed' => $timestamp,
+                'id' => $caseId,
+            ]);
+            $updateRevision = $this->pdo->prepare(
+                'UPDATE companion_profile_revisions SET moderation_status=:status WHERE id=:id'
+            );
+            $updateRevision->execute(['status' => $targets[$decision][1], 'id' => $row['revision_id']]);
+            $updateProfile = $this->pdo->prepare(
+                'UPDATE companion_profiles SET lifecycle_state=:state, updated_at=:updated WHERE id=:id'
+            );
+            $updateProfile->execute([
+                'state' => $targets[$decision][0],
+                'updated' => $timestamp,
+                'id' => $row['profile_id'],
+            ]);
+            $event = $this->pdo->prepare(
+                'INSERT INTO profile_moderation_events
+                    (case_id, actor_user_id, event_type, reason_code, note_private, created_at)
+                 VALUES (:case, :actor, :event, :reason, :note, :created)'
+            );
+            $event->execute([
+                'case' => $caseId,
+                'actor' => $reviewer->userId,
+                'event' => $decision,
+                'reason' => $reasonCode,
+                'note' => $privateNote,
+                'created' => $timestamp,
+            ]);
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+}
