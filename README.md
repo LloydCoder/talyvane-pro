@@ -4,7 +4,7 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 ## Project status
 
-Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation started on a separate branch. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
+Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation implementation and verification in progress on PR #2. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
 
 ## Phase 0 documentation
 
@@ -18,9 +18,15 @@ Phase 0 — engineering discovery and specification baseline closed. Phase 1 —
 - [Phase 0 decisions and exit register](docs/PHASE-0-DECISIONS-AND-EXIT-REGISTER.md)
 - [Phase 0 forensic research log](docs/PHASE-0-RESEARCH-LOG.md)
 - [Contributor and asset rights checklist](docs/CONTRIBUTOR-AND-ASSET-RIGHTS-CHECKLIST.md)
-- [Phase 1 implementation plan](docs/PHASE-1-IMPLEMENTATION-PLAN.md)
-- [Phase 1 architecture decisions](docs/PHASE-1-ARCHITECTURE-DECISIONS.md)
-- [Phase 1 implementation log](docs/PHASE-1-IMPLEMENTATION-LOG.md)
+
+## Phase 1 documentation
+
+- [Architecture decisions](docs/PHASE-1-ARCHITECTURE-DECISIONS.md)
+- [Implementation log](docs/PHASE-1-IMPLEMENTATION-LOG.md)
+- [Operations and deployment](docs/PHASE-1-OPERATIONS.md)
+- [Exit checklist](docs/PHASE-1-EXIT-CHECKLIST.md)
+- [Security operations](docs/PHASE-1-SECURITY-OPERATIONS.md)
+- [Implementation plan](docs/PHASE-1-IMPLEMENTATION-PLAN.md)
 
 ## Ownership and third-party materials
 
@@ -30,11 +36,11 @@ Do not submit credentials, personal data, identity evidence, private media, prod
 
 ## Technical direction
 
-PHP-first modular monolith; MySQL/MariaDB; Apache/cPanel shared-hosting compatibility; one unified database with versioned migrations. No mandatory Node, Docker, Redis, AWS or VPS dependency. These are design constraints, not yet implemented capabilities.
+PHP-first modular monolith; MySQL/MariaDB; Apache/cPanel shared-hosting compatibility; one unified database with versioned migrations. No mandatory Node, Docker, Redis, AWS or VPS dependency. These are design constraints, not yet certified host capabilities.
 
 ## Development checks
 
-Run `make verify` to lint all PHP files and execute the native test suite. The initial foundation has no runtime Composer dependencies.
+Run make verify to lint PHP files and execute unit and integration tests. Use make preflight and the database CLI commands described in the operations guide. The foundation has no runtime Composer dependencies.
 
 ## Important release gates
 
