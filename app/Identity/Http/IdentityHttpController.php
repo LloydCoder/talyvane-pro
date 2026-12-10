@@ -37,6 +37,7 @@ final class IdentityHttpController
         $router->get('/account/reset-password', fn (Request $request): Response => $this->tokenForm('reset-password', 'Choose a new password'));
         $router->post('/account/reset-password', fn (Request $request): Response => $this->resetPassword());
         $router->post('/account/register', fn (Request $request): Response => $this->registerClient());
+        $router->post('/account/email-verification/request', fn (Request $request): Response => $this->requestEmailVerification());
         $router->post('/account/password-reset/request', fn (Request $request): Response => $this->requestPasswordReset());
         $router->post('/account/login', fn (Request $request): Response => $this->login());
         $router->post('/account/mfa/complete', fn (Request $request): Response => $this->completeMfa());
@@ -65,11 +66,33 @@ final class IdentityHttpController
             return $this->json(['status' => 'INVALID_REQUEST'], 400);
         }
 
-        $this->accounts->registerClient($email, $password);
+        try {
+            $this->accounts->registerClient($email, $password);
+        } catch (\\InvalidArgumentException) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
         return $this->json([
             'status' => 'REQUEST_ACCEPTED',
             'message' => 'If the request can be processed, an email with the next step will be sent.',
         ], 202);
+    }
+
+    private function requestEmailVerification(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+
+        $email = $this->postString('email');
+        if ($email !== null) {
+            try {
+                $this->accounts->requestEmailVerification($email);
+            } catch (\\InvalidArgumentException) {
+                // Keep the public response indistinguishable for unknown and malformed addresses.
+            }
+        }
+
+        return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
     }
 
     private function requestPasswordReset(): Response
@@ -83,7 +106,11 @@ final class IdentityHttpController
             return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
         }
 
-        $this->accounts->requestPasswordReset($email);
+        try {
+            $this->accounts->requestPasswordReset($email);
+        } catch (\\InvalidArgumentException) {
+            // Keep the public response indistinguishable for unknown and malformed addresses.
+        }
         return $this->json([
             'status' => 'REQUEST_ACCEPTED',
             'message' => 'If the account is eligible, password-reset instructions will be sent.',
@@ -113,7 +140,11 @@ final class IdentityHttpController
             return $this->json(['status' => 'LINK_INVALID_OR_EXPIRED'], 400);
         }
 
-        $reset = $this->accounts->resetPassword($token, $password);
+        try {
+            $reset = $this->accounts->resetPassword($token, $password);
+        } catch (\\InvalidArgumentException) {
+            return $this->json(['status' => 'INVALID_PASSWORD'], 400);
+        }
         return $this->json(['status' => $reset ? 'PASSWORD_RESET' : 'LINK_INVALID_OR_EXPIRED'], $reset ? 200 : 400);
     }
 
@@ -129,12 +160,16 @@ final class IdentityHttpController
             return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
         }
 
-        $result = $this->authentication->login(
-            $email,
-            $password,
-            (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
-            (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
-        );
+        try {
+            $result = $this->authentication->login(
+                $email,
+                $password,
+                (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
+                (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
+            );
+        } catch (\\InvalidArgumentException) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
 
         if ($result->status === 'MFA_REQUIRED') {
             return $this->json([
