@@ -172,7 +172,7 @@ try {
 
     $discoveryEnabled = Config::bool('PUBLIC_DISCOVERY_ENABLED', false);
     $indexingEnabled = $discoveryEnabled && Config::bool('PUBLIC_DISCOVERY_INDEXING_ENABLED', false);
-    $applicationUrl = Config::string('APP_URL', 'https://example.test');
+    $applicationUrl = Config::string('APP_URL');
     $urlParts = parse_url($applicationUrl);
     if (!is_array($urlParts) || !isset($urlParts['scheme'], $urlParts['host'])
         || !in_array(strtolower((string) $urlParts['scheme']), ['http', 'https'], true)

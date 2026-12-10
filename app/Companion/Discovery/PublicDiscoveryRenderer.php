@@ -180,7 +180,7 @@ final class PublicDiscoveryRenderer
         $labels = self::LABELS[$filters->locale] ?? self::LABELS['en'];
         $categoryLabels = self::CATEGORY_LABELS[$filters->locale] ?? self::CATEGORY_LABELS['en'];
         $canonical = rtrim($applicationUrl, '/') . '/companions';
-        $robots = $indexingEnabled && !$filters->hasFilters() && $filters->locale === 'en' ? 'index,follow' : 'noindex,follow';
+        $robots = $indexingEnabled && !$filters->hasFilters() && $filters->page === 1 && $filters->locale === 'en' ? 'index,follow' : 'noindex,follow';
         $title = $labels['listing_title'];
         $description = $labels['listing_description'];
 
