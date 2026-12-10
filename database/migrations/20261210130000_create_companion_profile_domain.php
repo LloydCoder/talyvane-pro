@@ -145,6 +145,7 @@ return new class implements Migration {
                 revoked_at DATETIME NULL,
                 revoked_by CHAR(36) NULL,
                 revocation_reason VARCHAR(64) NULL,
+                UNIQUE KEY uq_media_rights_identity (id, asset_id),
                 KEY idx_media_rights_active (asset_id, subject_user_id, revoked_at, expires_at),
                 CONSTRAINT fk_media_rights_asset FOREIGN KEY (asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_media_rights_subject FOREIGN KEY (subject_user_id) REFERENCES users(id) ON DELETE RESTRICT,
