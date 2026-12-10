@@ -19,8 +19,12 @@ try {
     $request = Request::fromGlobals();
     $views = new ViewRenderer();
     $router = new Router();
-    $router->get('/', static fn (Request $request): Response => Response::html($views->render('home')));
-    $router->get('/services', static fn (Request $request): Response => Response::html($views->render('services')));
+    $router->get('/', static function (Request $request) use ($views): Response {
+        return Response::html($views->render('home'));
+    });
+    $router->get('/services', static function (Request $request) use ($views): Response {
+        return Response::html($views->render('services'));
+    });
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {
