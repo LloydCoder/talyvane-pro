@@ -2,8 +2,6 @@
 
 ## Status
 
-<badge-placeholder>
-
 Phase 4 was merged to `main` in PR #7 (squash merge `4fb5b8335e0e49dd5a38265198c1564155a02608`). The merged head passed PHP 8.5 and 8.6 CI with 80 tests and 0 failures on each version, application preflight, DB connectivity and route/asset smoke tests. Semgrep and full-history Gitleaks passed. No unresolved review threads remained.
 
 This confirms engineering completion of Phase 4, not production launch approval. External legal, privacy, safeguarding, provider and cPanel gates remain separate.
