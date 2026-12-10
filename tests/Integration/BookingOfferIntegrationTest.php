@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
 use Talyvane\Booking\BookingPortalQueryService;
@@ -35,6 +36,7 @@ return [
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
+        $availability = new AvailabilityReservationService($pdo, $authorization);
         $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
         $sessions = new SessionService($pdo);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
@@ -242,6 +244,50 @@ return [
         $accepted->execute(['id' => $acceptedBookingId]);
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
+        }
+        $availabilityWindowId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_windows
+             (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
+             VALUES (:id, :profile, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 5 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        )->execute(['id' => $availabilityWindowId, 'profile' => $profileId]);
+        $holdId = $availability->hold(
+            $acceptedBookingId,
+            $conciergeId,
+            $availabilityWindowId,
+            gmdate('Y-m-d H:i:s', time() + 7200),
+            gmdate('Y-m-d H:i:s', time() + 10800),
+            gmdate('Y-m-d H:i:s', time() + 3600),
+            2
+        );
+        $unassignedHoldRejected = false;
+        try {
+            $availability->hold(
+                $acceptedBookingId,
+                $secondConciergeId,
+                $availabilityWindowId,
+                gmdate('Y-m-d H:i:s', time() + 7200),
+                gmdate('Y-m-d H:i:s', time() + 10800),
+                gmdate('Y-m-d H:i:s', time() + 3600),
+                2
+            );
+        } catch (DomainException) {
+            $unassignedHoldRejected = true;
+        }
+        if (!$unassignedHoldRejected) {
+            throw new RuntimeException('Only the assigned concierge may reserve companion availability.');
+        }
+        $pdo->prepare(
+            'UPDATE booking_availability_holds SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id'
+        )->execute(['id' => $holdId]);
+        if ($availability->expireDue(10) !== 1 || $availability->expireDue(10) !== 0) {
+            throw new RuntimeException('Availability expiry must process due holds exactly once.');
+        }
+        $holdExpiryStatus = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
+        $holdExpiryStatus->execute(['id' => $holdId]);
+        if ($holdExpiryStatus->fetchColumn() !== 'EXPIRED') {
+            throw new RuntimeException('Expired availability holds must leave the active reservation set.');
         }
         $confirmation = new BookingConfirmationService(
             $pdo,
