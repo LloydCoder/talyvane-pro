@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
-$files = glob(__DIR__ . '/Unit/*Test.php') ?: [];
+$files = array_merge(
+    glob(__DIR__ . '/Unit/*Test.php') ?: [],
+    glob(__DIR__ . '/Integration/*Test.php') ?: []
+);
+sort($files, SORT_STRING);
 $passed = 0;
 $failed = 0;
 
