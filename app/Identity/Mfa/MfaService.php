@@ -20,21 +20,24 @@ final class MfaService
         $this->encryptionKey = hash('sha256', hex2bin($applicationKey), true);
     }
 
-    public function beginTotpEnrollment(string $userId): array
+    public function beginTotpEnrollment(string $userId, ?int $now = null): array
     {
+        $now ??= time();
         $secret = Totp::generateSecret();
         $methodId = self::uuid();
         $statement = $this->pdo->prepare(
-            "INSERT INTO mfa_methods (id, user_id, method_type, secret_ciphertext, status, created_at)
-             VALUES (:id, :user_id, 'TOTP', :secret, 'PENDING', UTC_TIMESTAMP())"
+            "INSERT INTO mfa_methods (id, user_id, method_type, secret_ciphertext, status, attempts, expires_at, created_at)
+             VALUES (:id, :user_id, 'TOTP', :secret, 'PENDING', 0, :expires_at, :created_at)"
         );
         $statement->execute([
             'id' => $methodId,
             'user_id' => $userId,
             'secret' => $this->encrypt($secret),
+            'expires_at' => gmdate('Y-m-d H:i:s', $now + 900),
+            'created_at' => gmdate('Y-m-d H:i:s', $now),
         ]);
 
-        return ['method_id' => $methodId, 'secret' => $secret];
+        return ['method_id' => $methodId, 'secret' => $secret, 'expires_at' => $now + 900];
     }
 
     /** @return list<string> */
@@ -42,28 +45,48 @@ final class MfaService
     {
         $now ??= time();
         $query = $this->pdo->prepare(
-            "SELECT secret_ciphertext FROM mfa_methods
-             WHERE id = :id AND user_id = :user_id AND method_type = 'TOTP' AND status = 'PENDING' LIMIT 1"
+            "SELECT secret_ciphertext, attempts FROM mfa_methods
+             WHERE id = :id AND user_id = :user_id AND method_type = 'TOTP'
+               AND status = 'PENDING' AND attempts < 5 AND expires_at > :now LIMIT 1"
         );
-        $query->execute(['id' => $methodId, 'user_id' => $userId]);
-        $ciphertext = $query->fetchColumn();
-        if (!is_string($ciphertext)) {
+        $query->execute([
+            'id' => $methodId,
+            'user_id' => $userId,
+            'now' => gmdate('Y-m-d H:i:s', $now),
+        ]);
+        $row = $query->fetch();
+        if (!is_array($row)) {
             return [];
         }
 
-        $secret = $this->decrypt($ciphertext);
+        $secret = $this->decrypt((string) $row['secret_ciphertext']);
         $step = Totp::verify($secret, $code, $now);
         if ($step === null) {
+            $failed = $this->pdo->prepare(
+                "UPDATE mfa_methods SET attempts = attempts + 1,
+                 status = IF(attempts + 1 >= 5, 'EXPIRED', status)
+                 WHERE id = :id AND user_id = :user_id AND status = 'PENDING' AND attempts < 5"
+            );
+            $failed->execute(['id' => $methodId, 'user_id' => $userId]);
             return [];
         }
 
         $this->pdo->beginTransaction();
         try {
             $update = $this->pdo->prepare(
-                "UPDATE mfa_methods SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP(), last_used_step = :step
-                 WHERE id = :id AND user_id = :user_id AND status = 'PENDING'"
+                "UPDATE mfa_methods SET status = 'ACTIVE', confirmed_at = :confirmed_at,
+                    last_used_step = :step, expires_at = NULL
+                 WHERE id = :id AND user_id = :user_id AND status = 'PENDING'
+                   AND attempts < 5 AND expires_at > :now"
             );
-            $update->execute(['step' => $step, 'id' => $methodId, 'user_id' => $userId]);
+            $date = gmdate('Y-m-d H:i:s', $now);
+            $update->execute([
+                'confirmed_at' => $date,
+                'step' => $step,
+                'id' => $methodId,
+                'user_id' => $userId,
+                'now' => $date,
+            ]);
             if ($update->rowCount() !== 1) {
                 $this->pdo->rollBack();
                 return [];
@@ -72,7 +95,7 @@ final class MfaService
             $codes = [];
             $insert = $this->pdo->prepare(
                 'INSERT INTO mfa_recovery_codes (id, user_id, code_hash, created_at)
-                 VALUES (:id, :user_id, :code_hash, UTC_TIMESTAMP())'
+                 VALUES (:id, :user_id, :code_hash, :created_at)'
             );
             for ($index = 0; $index < 10; ++$index) {
                 $codeValue = bin2hex(random_bytes(10));
@@ -81,6 +104,7 @@ final class MfaService
                     'id' => self::uuid(),
                     'user_id' => $userId,
                     'code_hash' => hash('sha256', $codeValue),
+                    'created_at' => $date,
                 ]);
             }
 
@@ -152,6 +176,45 @@ final class MfaService
         $statement = $this->pdo->prepare("SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE'");
         $statement->execute(['user_id' => $userId]);
         return (int) $statement->fetchColumn() > 0;
+    }
+
+    public function disableTotp(string $userId, string $methodId, int $authLevel, ?int $now = null): bool
+    {
+        if ($authLevel < 2) {
+            return false;
+        }
+
+        $required = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id
+             WHERE ur.user_id = :user_id AND r.mfa_required = 1'
+        );
+        $required->execute(['user_id' => $userId]);
+        $active = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE'"
+        );
+        $active->execute(['user_id' => $userId]);
+        if ((int) $required->fetchColumn() > 0 && (int) $active->fetchColumn() <= 1) {
+            return false;
+        }
+
+        $statement = $this->pdo->prepare(
+            "UPDATE mfa_methods SET status = 'REVOKED', secret_ciphertext = '', expires_at = NULL
+             WHERE id = :id AND user_id = :user_id AND status = 'ACTIVE'"
+        );
+        $statement->execute(['id' => $methodId, 'user_id' => $userId]);
+        if ($statement->rowCount() !== 1) {
+            return false;
+        }
+
+        $revoke = $this->pdo->prepare(
+            'UPDATE auth_sessions SET revoked_at = :revoked_at WHERE user_id = :user_id AND revoked_at IS NULL'
+        );
+        $revoke->execute([
+            'revoked_at' => gmdate('Y-m-d H:i:s', $now ?? time()),
+            'user_id' => $userId,
+        ]);
+
+        return true;
     }
 
     private function encrypt(string $plaintext): string
