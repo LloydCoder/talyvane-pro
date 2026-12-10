@@ -40,9 +40,10 @@ final class MediaRightsService
             throw new RuntimeException('Media rights grant is invalid or not authorized.');
         }
 
-        $asset = $this->pdo->prepare('SELECT uploader_user_id FROM media_assets WHERE id=:id');
+        $asset = $this->pdo->prepare("SELECT uploader_user_id, retention_status FROM media_assets WHERE id=:id");
         $asset->execute(['id' => $assetId]);
-        if ($asset->fetchColumn() !== $subjectUserId) {
+        $assetRow = $asset->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($assetRow) || $assetRow['uploader_user_id'] !== $subjectUserId || $assetRow['retention_status'] !== 'ACTIVE') {
             throw new RuntimeException('Media asset ownership could not be verified.');
         }
 
