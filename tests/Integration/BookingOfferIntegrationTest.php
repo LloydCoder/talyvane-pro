@@ -593,8 +593,13 @@ return [
         $failedState = $pdo->prepare('SELECT status, attempts FROM booking_notification_outbox WHERE id = :id');
         $failedState->execute(['id' => $failedId]);
         $failedRow = $failedState->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($failedRow) || $failedRow['status'] !== 'FAILED' || (int) $failedRow['attempts'] !== 2) {
-            throw new RuntimeException('Outbox retries must stop at the configured maximum and mark the item FAILED.');
+        if (!is_array($failedRow) || $failedRow['status'] !== 'FAILED' || (int) $failedRow['attempts'] !== 2
+            || $failedRow['last_error_code'] !== 'DELIVERY_FAILED' || $failedRow['failed_at'] === null) {
+            throw new RuntimeException('Outbox retries must stop at the configured maximum and record a safe dead-letter code.');
+        }
+        $outboxStats = $retryDispatcher->statusCounts();
+        if (($outboxStats['FAILED'] ?? 0) < 1) {
+            throw new RuntimeException('Outbox status metrics must expose failed deliveries for operator alerting.');
         }
     },
 ];
