@@ -27,6 +27,7 @@ final class BookingIntakeService
         private readonly SessionService $sessions,
         private readonly BookingRepository $bookings,
         private readonly PrivatePayloadCipher $cipher,
+        private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
     ) {
     }
 
@@ -133,6 +134,7 @@ final class BookingIntakeService
             if ($booking['status'] !== 'NEEDS_INFORMATION') {
                 throw new DomainException('Booking request is unavailable for clarification.');
             }
+            $this->stateMachine->transition('NEEDS_INFORMATION', 'TRIAGED', 'CLIENT');
 
             $previous = [];
             if (is_string($booking['private_payload_ciphertext'])
