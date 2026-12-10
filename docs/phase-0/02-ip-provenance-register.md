@@ -1,6 +1,6 @@
 # IP Provenance & Reuse Register
 
-**Status:** Open — no inherited source or asset reuse approved  
+**Status:** Updated — owner asserts ownership of the customised implementation; foundation-template and third-party rights remain to be evidenced  
 **Review date:** 10 December 2026
 
 ## 1. Project rule
