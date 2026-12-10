@@ -7,10 +7,10 @@
 
 | ID | Risk | Severity | Current status | Required action / exit evidence |
 |---|---|---|---|---|
-| R-001 | Original source-code ownership and contributor chain unresolved | Critical | Open | Obtain written assignments/licences and file-level provenance; otherwise exclude inherited material |
-| R-002 | Original repository has no root LICENSE | High | Verified | Do not assume source reuse permission; obtain explicit written rights |
-| R-003 | User's changes are mixed with original foundation in one repository | High | Open | Map commits/files and establish authorship/ownership before reuse |
-| R-004 | Third-party images, fonts, copy and profile data may lack transferable rights | Critical | Open | Exclude until rights, releases and privacy basis are verified |
+| R-001 | Foundation-template licence and derivative-use scope unresolved | Critical | Open | Identify template and verify modification, commercial use, redistribution and white-label rights |
+| R-002 | Original repository has no root LICENSE | High | Verified | Treat as no declared open-source licence; assess owner-claimed commissioned work and foundation rights separately |
+| R-003 | Developer-authored modifications need contract/assignment evidence | High | Open | Review developer agreement, invoices and IP assignment; map files/commits |
+| R-004 | Owner-claimed images, profiles, content and locations need asset-level rights/privacy checks | Critical | Open | Verify image/model releases, third-party licences and lawful personal-data basis before migration/publication |
 | R-005 | International adult-service legality differs by country and activity | Critical | Open | Legal matrix and qualified local review before activation |
 | R-006 | Payment providers may prohibit or restrict the actual business model | Critical | Open | Written provider approval; disable unapproved methods |
 | R-007 | Adult/identity verification and consent may be inadequate if reduced to a checkbox | Critical | Open | Document proportionate verification, evidence scope, access, expiry and withdrawal |
@@ -50,7 +50,7 @@
 7. Which payment methods, if any, receive written legal/provider approval?
 8. What data is strictly necessary for screening and what approved verification provider/process will be used?
 9. What is the approved retention schedule and privacy contact?
-10. Which original source files, if any, have written reuse permission?
+10. Which foundation template was used, and what do its licence/contract and developer agreement permit regarding reuse, modification, commercial distribution and white-label resale?
 
 ## 4. Phase 0 status
 
