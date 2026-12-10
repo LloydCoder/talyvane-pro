@@ -30,18 +30,21 @@ final class AccountLifecycleService
         }
 
         $now ??= time();
-        $actor = $this->sessions->authenticate($actorSessionToken, $now);
-        if ($actor === null || !$this->authorization->allows(
-            $actor->userId,
-            'account.status.manage',
-            ['owner_id' => $targetUserId],
-            $actor->authLevel
-        )) {
-            return false;
-        }
-
         $this->pdo->beginTransaction();
+
         try {
+            // Keep the authenticated session row locked for the status mutation.
+            $actor = $this->sessions->authenticate($actorSessionToken, $now);
+            if ($actor === null || !$this->authorization->allows(
+                $actor->userId,
+                'account.status.manage',
+                ['owner_id' => $targetUserId],
+                $actor->authLevel
+            )) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
             $query = $this->pdo->prepare('SELECT status FROM users WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $targetUserId]);
             $currentValue = $query->fetchColumn();
