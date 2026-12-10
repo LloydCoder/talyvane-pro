@@ -19,7 +19,7 @@ Implement a private, auditable booking-request workflow and concierge operations
 6. **6.5 Portals/operations — not implemented.** No client, companion or concierge booking portal or audit timeline UI.
 7. **6.6 Consent/safeguarding — schema foundation only.** Policy acknowledgement and safeguarding review tables exist. Separate activity-specific consent, withdrawal, escalation policy and verified gate service remain outstanding.
 8. **6.7 Notifications — schema foundation only.** Transactional outbox table exists; no dispatcher, retry policy, template allowlist, or delivery tests.
-9. **6.8 Privacy/retention — partial schema foundation.** Encrypted payload columns and key-version metadata exist. Encryption service, access logging, retention worker, erasure integration and privacy review remain outstanding.
+9. **6.8 Privacy/retention — partial.** `PrivatePayloadCipher` implements versioned XChaCha20-Poly1305 authenticated encryption with booking-ID associated data and retained-old-key decryption. Deployment key management/wiring, sensitive-read access logging, retention worker, erasure integration and privacy review remain outstanding.
 
 ## Schema
 The canonical versioned migration is database/migrations/20261210160000_create_private_booking_domain.php. It adds booking requests, append-only transition events, idempotency records, availability windows/holds, policy acknowledgements, safeguarding reviews and notification outbox. It uses InnoDB and foreign keys consistent with the existing migration strategy. No parallel database.sql schema is introduced.
