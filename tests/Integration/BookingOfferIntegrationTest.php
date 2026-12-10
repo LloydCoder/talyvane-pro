@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingNotificationOutboxDispatcher;
+use Talyvane\Identity\MailTransport;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Core\Database\MigrationRunner;
@@ -141,6 +143,44 @@ return [
         }
         if ($offers->expireDue(10) !== 0) {
             throw new RuntimeException('Cancelled offers must not be reprocessed by the expiry worker.');
+        }
+
+        $transport = new class implements MailTransport {
+            public array $messages = [];
+            public function send(string $recipient, string $subject, string $body): void
+            {
+                $this->messages[] = [$recipient, $subject, $body];
+            }
+        };
+        $dispatcher = new BookingNotificationOutboxDispatcher($pdo, $transport);
+        if ($dispatcher->dispatch(100) < 1 || $dispatcher->dispatch(100) !== 0) {
+            throw new RuntimeException('Outbox delivery must send pending messages once and leave sent messages unclaimed.');
+        }
+
+        $failedOutbox = $pdo->prepare(
+            "INSERT INTO booking_notification_outbox
+             (booking_id, event_sequence, recipient_user_id, channel, template_key, payload_json,
+              status, attempts, available_at, created_at)
+             VALUES (:booking, 999, :recipient, 'EMAIL', 'booking.status_updated', JSON_OBJECT(),
+                     'PENDING', 0, UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        );
+        $failedOutbox->execute(['booking' => $acceptedBookingId, 'recipient' => $clientId]);
+        $failedId = (int) $pdo->lastInsertId();
+        $failingTransport = new class implements MailTransport {
+            public function send(string $recipient, string $subject, string $body): void
+            {
+                throw new RuntimeException('simulated provider outage');
+            }
+        };
+        $retryDispatcher = new BookingNotificationOutboxDispatcher($pdo, $failingTransport, maxAttempts: 2);
+        $retryDispatcher->dispatch(1);
+        $pdo->prepare('UPDATE booking_notification_outbox SET available_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id')->execute(['id' => $failedId]);
+        $retryDispatcher->dispatch(1);
+        $failedState = $pdo->prepare('SELECT status, attempts FROM booking_notification_outbox WHERE id = :id');
+        $failedState->execute(['id' => $failedId]);
+        $failedRow = $failedState->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($failedRow) || $failedRow['status'] !== 'FAILED' || (int) $failedRow['attempts'] !== 2) {
+            throw new RuntimeException('Outbox retries must stop at the configured maximum and mark the item FAILED.');
         }
     },
 ];
