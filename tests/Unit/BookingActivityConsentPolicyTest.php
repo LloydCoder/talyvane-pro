@@ -44,4 +44,13 @@ return [
             throw new RuntimeException('Only the granting participant can withdraw an active consent.');
         }
     },
+
+    'activity consent policy rejects malformed configured activity identifiers' => static function (): void {
+        try {
+            new BookingActivityConsentPolicy(['DINNER;DROP_TABLE']);
+        } catch (DomainException) {
+            return;
+        }
+        throw new RuntimeException('Malformed activity identifiers must not enter the allow-list.');
+    },
 ];
