@@ -52,3 +52,8 @@ Added migration `20261210190000_create_booking_activity_consent_events.php`, pol
 Added `BookingNotificationTemplateCatalog` with a fixed allow-list of minimal-content messages and `BookingNotificationOutboxDispatcher`. The dispatcher claims bounded batches using InnoDB row locks with `SKIP LOCKED`, leases rows with a random claim token, sends outside the claim transaction, acknowledges only when the lease token still matches, and applies bounded exponential retry before terminal failure. It deliberately does not render `payload_json` into outbound messages. Added migration `20261210200000_add_booking_outbox_claim_leases.php`, template unit tests and schema assertions for lease/retry columns.
 
 Remaining notification release work: provider delivery integration tests, handling/alerting for terminal failures, scheduled worker wiring, transport-level idempotency to mitigate duplicate delivery after an accepted send followed by a database acknowledgement failure, and operational monitoring. The dispatcher is not yet wired into production entrypoints or enabled by default.
+
+
+## Audit-ledger immutability enforcement
+
+Added `20261210210000_enforce_booking_audit_append_only.php`. Database triggers reject UPDATE and DELETE against `booking_events` and `booking_activity_consent_events`, so the append-only property is enforced by MySQL rather than relying solely on application conventions. The booking schema integration test now asserts all four triggers are installed. This migration is non-transactional because MySQL trigger DDL implicitly commits; it is forward-only in normal deployment and should be applied through the existing migration runner.
