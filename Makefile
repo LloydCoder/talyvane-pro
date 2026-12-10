@@ -5,6 +5,7 @@ test:
 
 lint:
 	find app public tests bin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+	php -l bin/console
 
 verify: lint test
 
