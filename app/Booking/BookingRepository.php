@@ -220,6 +220,13 @@ final class BookingRepository
                 'context' => json_encode($eventContext, JSON_THROW_ON_ERROR),
                 'occurred' => $now,
             ]);
+            if ($toState === 'CANCELLED') {
+                $closeOffer = $this->pdo->prepare(
+                    "UPDATE booking_offers SET status = 'CANCELLED'
+                     WHERE booking_id = :booking AND status = 'OPEN'"
+                );
+                $closeOffer->execute(['booking' => $bookingId]);
+            }
             $this->enqueueStatusNotifications($booking, $bookingId, $sequence, $toState, $now);
             $this->pdo->commit();
         } catch (Throwable $exception) {
