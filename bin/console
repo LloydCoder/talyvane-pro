@@ -6,6 +6,8 @@ use Talyvane\Core\Config\Config;
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingPrivacyRetentionService;
+use Talyvane\Booking\BookingPayloadRotationService;
+use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingNotificationOutboxDispatcher;
 use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\Authorization\AuthorizationService;
@@ -29,6 +31,25 @@ try{
   $userId=(new BootstrapAdminService($pdo,new PasswordHasher()))->bootstrap($email,$password);
   putenv('APP_BOOTSTRAP_ADMIN_PASSWORD');unset($_ENV['APP_BOOTSTRAP_ADMIN_PASSWORD']);
   fwrite(STDOUT,"Initial administrator created: ".$userId.PHP_EOL."Sign in and enrol TOTP MFA before using privileged capabilities.".PHP_EOL);exit(0);
+ }
+ if($command==='booking:payload:rotate'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
+  $keyring=[];
+  foreach(explode(',',Config::string('BOOKING_PAYLOAD_KEYRING','')) as $entry){
+   if(trim($entry)==='')continue;
+   $parts=explode(':',trim($entry),2);
+   if(count($parts)!==2){fwrite(STDERR,"Booking payload keyring configuration is invalid.\\n");exit(1);}
+   $key=base64_decode($parts[1],true);
+   if(!is_string($key)||strlen($key)!==32){fwrite(STDERR,"Booking payload keyring configuration is invalid.\\n");exit(1);}
+   $keyring[$parts[0]]=$key;
+  }
+  $fingerprintKey=base64_decode(Config::string('BOOKING_PAYLOAD_FINGERPRINT_KEY',''),true);
+  if(!is_string($fingerprintKey)||strlen($fingerprintKey)!==32){fwrite(STDERR,"Booking payload fingerprint key configuration is invalid.\\n");exit(1);}
+  $activeVersion=Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION','');
+  $cipher=new PrivatePayloadCipher($keyring,$activeVersion,$fingerprintKey);
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new BookingPayloadRotationService($pdo,$cipher,$activeVersion))->rotateDue(50);
+  fwrite(STDOUT,"Private booking payloads rotated: ".$count.PHP_EOL);exit(0);
  }
  if($command==='booking:privacy:retention'){
   if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
@@ -65,5 +86,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:notifications:dispatch\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, booking:notifications:dispatch\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}
