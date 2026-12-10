@@ -395,18 +395,15 @@ return [
             gmdate('Y-m-d H:i:s', time() + 28800),
             gmdate('Y-m-d H:i:s', time() + 43200)
         );
-        $expiryHoldId = $availability->hold(
-            $acceptedBookingId,
-            $conciergeId,
-            $expiryWindowId,
-            gmdate('Y-m-d H:i:s', time() + 32400),
-            gmdate('Y-m-d H:i:s', time() + 36000),
-            gmdate('Y-m-d H:i:s', time() + 25200),
-            2
-        );
+        $expiryHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
         $pdo->prepare(
-            'UPDATE booking_availability_holds SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id'
-        )->execute(['id' => $expiryHoldId]);
+            "INSERT INTO booking_availability_holds
+             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
+             VALUES (:id, :booking, :window, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 9 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 HOUR), 'HELD',
+                     DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE), UTC_TIMESTAMP())"
+        )->execute(['id' => $expiryHoldId, 'booking' => $acceptedBookingId, 'window' => $expiryWindowId]);
+
         if ($availability->expireDue(10) !== 1 || $availability->expireDue(10) !== 0) {
             throw new RuntimeException('Availability expiry must process due holds exactly once.');
         }
