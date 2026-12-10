@@ -687,7 +687,8 @@ return [
         }
         $conciergeDetailWithHold = $portals->conciergeDetail($conciergeId, 2, $acceptedBookingId);
         if (!is_array($conciergeDetailWithHold['availability_hold'])
-            || !hash_equals($holdId, (string) $conciergeDetailWithHold['availability_hold']['id'])) {
+            || !hash_equals($holdId, (string) $conciergeDetailWithHold['availability_hold']['id'])
+            || $conciergeDetailWithHold['completion_recorded'] !== false) {
             throw new RuntimeException('Assigned concierge detail must expose only the active hold metadata needed for safe release.');
         }
 
@@ -845,6 +846,10 @@ return [
         if ($completedStatus->fetchColumn() !== 'COMPLETED'
             || $completedHold->fetchColumn() !== 'RELEASED') {
             throw new RuntimeException('Completion must atomically close the booking and release confirmed availability.');
+        }
+        $completedDetail = $portals->conciergeDetail($conciergeId, 2, $acceptedBookingId);
+        if ($completedDetail['completion_recorded'] !== true) {
+            throw new RuntimeException('Concierge detail must distinguish completed bookings before later dispute handling.');
         }
         $availabilityWindows->close($companionSession->sessionToken, $availabilityWindowId);
         $closedConfirmedWindow = $pdo->prepare('SELECT status FROM booking_availability_windows WHERE id = :id');
