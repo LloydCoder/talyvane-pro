@@ -265,10 +265,11 @@ final class IdentityHttpController
         }
 
         $oldToken = $this->sessionToken();
-        $grant = $this->sessions->rotate($oldToken, $identity->userId, 2);
+        $grant = $this->sessions->rotate($oldToken, $identity->userId);
         return $this->json([
             'status' => 'MFA_ENABLED',
             'csrf_token' => $grant->csrfToken,
+            'reauthentication_required' => $identity->authLevel < 2,
             'recovery_codes' => $recoveryCodes,
             'recovery_codes_notice' => 'Save these codes securely. They are shown only once.',
         ], 200, [
