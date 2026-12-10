@@ -14,6 +14,14 @@ return [
             throw new RuntimeException('Booking notification must use a fixed minimal-content template.');
         }
     },
+    'safeguarding escalation notifications do not expose booking identifiers or case details' => static function (): void {
+        $message = (new BookingNotificationTemplateCatalog())->render('booking.safeguarding_review_required');
+        if (str_contains(strtolower($message['body']), 'booking id')
+            || str_contains(strtolower($message['body']), 'client name')
+            || str_contains(strtolower($message['body']), 'meeting address')) {
+            throw new RuntimeException('Safeguarding escalation notifications must contain no case-identifying data.');
+        }
+    },
     'booking notification templates reject unknown template keys' => static function (): void {
         try {
             (new BookingNotificationTemplateCatalog())->render('booking.private_payload');
@@ -25,7 +33,7 @@ return [
 
     'all approved booking notification templates contain only fixed generic content' => static function (): void {
         $catalog = new BookingNotificationTemplateCatalog();
-        foreach (['booking.request_received', 'booking.status_updated', 'booking.offer_available', 'booking.offer_expired'] as $key) {
+        foreach (['booking.request_received', 'booking.status_updated', 'booking.offer_available', 'booking.offer_expired', 'booking.safeguarding_review_required'] as $key) {
             $message = $catalog->render($key);
             if (!is_string($message['subject']) || !is_string($message['body'])
                 || str_contains(strtolower($message['body']), 'http://')
