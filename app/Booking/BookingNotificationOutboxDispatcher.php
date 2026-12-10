@@ -60,7 +60,7 @@ final class BookingNotificationOutboxDispatcher
                    AND u.email_verified_at IS NOT NULL
                    AND o.available_at <= UTC_TIMESTAMP()
                    AND (o.status = 'PENDING'
-                        OR (o.status = 'PROCESSING' AND o.claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE AND o.attempts < ' . $this->maxAttempts . '))
+                        OR (o.status = 'PROCESSING' AND o.claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE AND o.attempts < " . $this->maxAttempts . "))
                  ORDER BY o.available_at, o.id
                  LIMIT " . $batchSize . " FOR UPDATE SKIP LOCKED"
             );
