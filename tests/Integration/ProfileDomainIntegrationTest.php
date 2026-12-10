@@ -73,6 +73,20 @@ return [
             $ownerSession = $sessions->create($userIds[0]);
             $otherSession = $sessions->create($userIds[1]);
             $profiles = new CompanionProfileService($pdo, $sessions, $authorization);
+            try {
+                $profiles->createDraft($ownerSession->sessionToken, [
+                    'display_name' => 'Test Companion',
+                    'headline' => 'Private profile',
+                    'biography' => 'Contact me at private@example.test',
+                    'region_label' => 'Central District',
+                    'country_code' => 'NG',
+                ]);
+                throw new RuntimeException('Direct contact details must be rejected before profile persistence.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'direct contact details')) {
+                    throw $exception;
+                }
+            }
             $profileId = $profiles->createDraft($ownerSession->sessionToken, [
                 'display_name' => 'Test Companion',
                 'headline' => 'A private profile draft',
@@ -194,6 +208,40 @@ return [
             $events->execute(['grant' => $grantId]);
             if ((int) $events->fetchColumn() !== 2) {
                 throw new RuntimeException('Revoking media rights must append an audit event.');
+            }
+            $profileState = $pdo->prepare(
+                "UPDATE companion_profiles SET publication_consent_at=UTC_TIMESTAMP(),
+                    publication_consent_revoked_at=NULL, lifecycle_state='PUBLISHED' WHERE id=:profile"
+            );
+            $profileState->execute(['profile' => $profileId]);
+            $rights->grant(
+                $ownerSession->sessionToken,
+                $assetId,
+                $userIds[0],
+                'PROFILE_PUBLICATION',
+                ['PUBLIC_PROFILE']
+            );
+            $latestGrant = $pdo->prepare(
+                'SELECT id FROM media_rights_grants WHERE asset_id=:asset ORDER BY granted_at DESC, id DESC LIMIT 1'
+            );
+            $latestGrant->execute(['asset' => $assetId]);
+            $replacementGrantId = $latestGrant->fetchColumn();
+            if (!is_string($replacementGrantId)
+                || !$rights->revoke($ownerSession->sessionToken, $replacementGrantId, 'OWNER_WITHDREW_PERMISSION')) {
+                throw new RuntimeException('The replacement rights grant should be revocable.');
+            }
+            $suspended = $pdo->prepare('SELECT lifecycle_state FROM companion_profiles WHERE id=:profile');
+            $suspended->execute(['profile' => $profileId]);
+            if ($suspended->fetchColumn() !== 'SUSPENDED') {
+                throw new RuntimeException('Revoking media rights must immediately suspend a linked published profile.');
+            }
+            $unpublish = $pdo->prepare(
+                "SELECT COUNT(*) FROM companion_profile_publications
+                 WHERE profile_id=:profile AND action='UNPUBLISH' AND reason_code='MEDIA_RIGHTS_REVOKED'"
+            );
+            $unpublish->execute(['profile' => $profileId]);
+            if ((int) $unpublish->fetchColumn() !== 1) {
+                throw new RuntimeException('Media-rights revocation must append a publication unpublish event.');
             }
         } finally {
             $profileMigration->down($pdo);
