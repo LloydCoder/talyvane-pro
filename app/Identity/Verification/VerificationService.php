@@ -36,11 +36,55 @@ final class VerificationService
         return $id;
     }
 
-    /**
-     * Call only after HmacWebhookVerifier or a provider-specific cryptographic verifier has authenticated
-     * the callback, checked account/case binding, and validated the provider event schema.
-     */
-    public function applyVerifiedProviderResult(
+    public function applyProviderWebhook(
+        string $expectedCaseId,
+        string $expectedProvider,
+        string $rawBody,
+        string $signatureHeader,
+        string $webhookSecret,
+        ?int $now = null,
+    ): bool {
+        $now ??= time();
+        if (!HmacWebhookVerifier::verify($rawBody, $signatureHeader, $webhookSecret, $now)) {
+            return false;
+        }
+
+        try {
+            $payload = json_decode($rawBody, true, 16, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            return false;
+        }
+
+        if (
+            !is_array($payload)
+            || ($payload['case_id'] ?? null) !== $expectedCaseId
+            || ($payload['provider'] ?? null) !== $expectedProvider
+            || !is_string($payload['event_id'] ?? null)
+            || !is_string($payload['status'] ?? null)
+        ) {
+            return false;
+        }
+
+        $assurance = $payload['assurance_level'] ?? null;
+        $expiresAt = $payload['expires_at'] ?? null;
+        if (($assurance !== null && !is_string($assurance)) || ($expiresAt !== null && !is_string($expiresAt))) {
+            return false;
+        }
+
+        return $this->applyVerifiedProviderResult(
+            $expectedCaseId,
+            $expectedProvider,
+            $payload['event_id'],
+            $payload['status'],
+            $assurance,
+            $expiresAt,
+            hash('sha256', $rawBody),
+            $now
+        );
+    }
+
+    private function applyVerifiedProviderResult(
+
         string $caseId,
         string $provider,
         string $eventId,
