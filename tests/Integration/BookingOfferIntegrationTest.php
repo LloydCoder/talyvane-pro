@@ -41,9 +41,18 @@ return [
         $completion = new BookingCompletionService($pdo, $authorization);
         $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
         $sessions = new SessionService($pdo);
-        $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
+        $payloadKeyV1 = random_bytes(32);
+        $payloadKeyV2 = random_bytes(32);
+        $fingerprintKey = random_bytes(32);
+        $cipher = new PrivatePayloadCipher(['v1' => $payloadKeyV1], 'v1', $fingerprintKey);
+        $rotationCipher = new PrivatePayloadCipher(
+            ['v1' => $payloadKeyV1, 'v2' => $payloadKeyV2],
+            'v2',
+            $fingerprintKey
+        );
         $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
-        $portals = new BookingPortalQueryService($pdo, $authorization, $cipher);
+        $portals = new BookingPortalQueryService($pdo, $authorization, $rotationCipher);
+        $payloadRotation = new BookingPayloadRotationService($pdo, $rotationCipher, 'v2');
 
         $makeUser = static function (string $prefix, ?string $role = null) use ($pdo): string {
             $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -157,6 +166,23 @@ return [
                 $queueBookingId
             ), true, 8, JSON_THROW_ON_ERROR)['clarification_response'] !== 'Time is flexible') {
             throw new RuntimeException('Clarification must be encrypted at rest, idempotent and return the request to TRIAGED.');
+        }
+        if ($payloadRotation->rotateDue(20) < 1) {
+            throw new RuntimeException('Payload key rotation must re-encrypt older ciphertext with the active key version.');
+        }
+        $rotatedPayload = $pdo->prepare(
+            'SELECT private_payload_ciphertext, private_payload_key_version
+             FROM booking_requests WHERE id = :id'
+        );
+        $rotatedPayload->execute(['id' => $queueBookingId]);
+        $rotatedRow = $rotatedPayload->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($rotatedRow) || $rotatedRow['private_payload_key_version'] !== 'v2'
+            || json_decode($rotationCipher->decrypt(
+                (string) $rotatedRow['private_payload_ciphertext'],
+                (string) $rotatedRow['private_payload_key_version'],
+                $queueBookingId
+            ), true, 8, JSON_THROW_ON_ERROR)['clarification_response'] !== 'Time is flexible') {
+            throw new RuntimeException('Rotated ciphertext must remain decryptable and preserve the original private payload.');
         }
 
         $clientDetail = $portals->clientDetail($clientId, $queueBookingId);
