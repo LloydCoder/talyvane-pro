@@ -109,7 +109,31 @@ return [
             'normalized' => strtolower($clientEmail),
             'hash' => str_repeat('x', 60),
         ]);
-        for ($index = 0; $index < 10; ++$index) {
+        $fingerprint = hash('sha256', 'canonical-private-payload');
+        $firstId = $repository->createDraft(
+            $clientId, 'DINNER', 'NG', 'Africa/Lagos', 'IDEMPOTENCY_RETRY',
+            'ciphertext-with-nonce-one', 'v1', null, $fingerprint
+        );
+        $retryId = $repository->createDraft(
+            $clientId, 'DINNER', 'NG', 'Africa/Lagos', 'IDEMPOTENCY_RETRY',
+            'ciphertext-with-nonce-two', 'v2', null, $fingerprint
+        );
+        if (!hash_equals($firstId, $retryId)) {
+            throw new RuntimeException('A retry with the same canonical payload must return the original booking despite fresh ciphertext.');
+        }
+        $differentPayloadRejected = false;
+        try {
+            $repository->createDraft(
+                $clientId, 'DINNER', 'NG', 'Africa/Lagos', 'IDEMPOTENCY_RETRY',
+                'different-ciphertext', 'v2', null, hash('sha256', 'different-private-payload')
+            );
+        } catch (DomainException) {
+            $differentPayloadRejected = true;
+        }
+        if (!$differentPayloadRejected) {
+            throw new RuntimeException('An idempotency key must reject a different private payload.');
+        }
+        for ($index = 0; $index < 9; ++$index) {
             $repository->createDraft(
                 $clientId,
                 'DINNER',
