@@ -132,23 +132,34 @@ final class BookingOfferService
         $this->policy->assertResponse($decision, $reasonCode);
         $this->pdo->beginTransaction();
         try {
-            $offerQuery = $this->pdo->prepare(
-                'SELECT id, booking_id, companion_profile_id, status, expires_at
-                 FROM booking_offers WHERE id = :id AND expires_at > UTC_TIMESTAMP() FOR UPDATE'
+            // Lock the booking before its offer so cancellation and expiry use one lock order.
+            $offerReference = $this->pdo->prepare(
+                'SELECT booking_id FROM booking_offers WHERE id = :id LIMIT 1'
             );
-            $offerQuery->execute(['id' => $offerId]);
-            $offer = $offerQuery->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($offer) || $offer['status'] !== 'OPEN') {
+            $offerReference->execute(['id' => $offerId]);
+            $bookingId = $offerReference->fetchColumn();
+            if (!is_string($bookingId)) {
                 throw new DomainException('Offer is unavailable or has expired.');
             }
-
             $bookingQuery = $this->pdo->prepare(
                 'SELECT id, client_user_id, jurisdiction_code, status FROM booking_requests WHERE id = :id FOR UPDATE'
             );
-            $bookingQuery->execute(['id' => $offer['booking_id']]);
+            $bookingQuery->execute(['id' => $bookingId]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
             if (!is_array($booking) || $booking['status'] !== 'OFFERED') {
                 throw new DomainException('Offer is no longer actionable.');
+            }
+            $offerQuery = $this->pdo->prepare(
+                'SELECT id, booking_id, companion_profile_id, status, expires_at
+                 FROM booking_offers
+                 WHERE id = :id AND booking_id = :booking
+                   AND status = \'OPEN\' AND expires_at > UTC_TIMESTAMP()
+                 FOR UPDATE'
+            );
+            $offerQuery->execute(['id' => $offerId, 'booking' => $bookingId]);
+            $offer = $offerQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($offer)) {
+                throw new DomainException('Offer is unavailable or has expired.');
             }
 
             $ownerQuery = $this->pdo->prepare(
@@ -217,21 +228,33 @@ final class BookingOfferService
         }
         $this->pdo->beginTransaction();
         try {
+            // Candidate discovery is deliberately non-locking. Each item is then
+            // serialized by locking its booking before locking the offer row.
             $query = $this->pdo->prepare(
                 "SELECT id, booking_id FROM booking_offers
                  WHERE status = 'OPEN' AND expires_at <= UTC_TIMESTAMP()
-                 ORDER BY expires_at, id LIMIT {$limit} FOR UPDATE SKIP LOCKED"
+                 ORDER BY expires_at, id LIMIT {$limit}"
             );
             $query->execute();
-            $offers = $query->fetchAll(PDO::FETCH_ASSOC);
+            $candidates = $query->fetchAll(PDO::FETCH_ASSOC);
             $count = 0;
-            foreach ($offers as $offer) {
+            foreach ($candidates as $candidate) {
                 $bookingQuery = $this->pdo->prepare(
                     'SELECT client_user_id, status FROM booking_requests WHERE id = :id FOR UPDATE'
                 );
-                $bookingQuery->execute(['id' => $offer['booking_id']]);
+                $bookingQuery->execute(['id' => $candidate['booking_id']]);
                 $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
                 if (!is_array($booking)) {
+                    continue;
+                }
+                $offerQuery = $this->pdo->prepare(
+                    'SELECT id, booking_id, companion_profile_id, status, expires_at
+                     FROM booking_offers WHERE id = :id AND booking_id = :booking FOR UPDATE'
+                );
+                $offerQuery->execute(['id' => $candidate['id'], 'booking' => $candidate['booking_id']]);
+                $offer = $offerQuery->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($offer) || $offer['status'] !== 'OPEN'
+                    || strtotime((string) $offer['expires_at'] . ' UTC') > time()) {
                     continue;
                 }
                 if ($booking['status'] !== 'OFFERED') {
@@ -256,15 +279,15 @@ final class BookingOfferService
                     "UPDATE booking_requests SET status = 'EXPIRED', updated_at = :updated
                      WHERE id = :id AND status = 'OFFERED'"
                 );
-                $updateBooking->execute(['updated' => $now, 'id' => $offer['booking_id']]);
+                $updateBooking->execute(['updated' => $now, 'id' => $candidate['booking_id']]);
                 if ($updateBooking->rowCount() !== 1) {
                     throw new DomainException('Booking state changed during offer expiry.');
                 }
-                $sequence = $this->nextSequence((string) $offer['booking_id']);
-                $this->appendEvent((string) $offer['booking_id'], $sequence, 'OFFERED', 'EXPIRED', null, 'SYSTEM', 'OFFER_EXPIRED', [
+                $sequence = $this->nextSequence((string) $candidate['booking_id']);
+                $this->appendEvent((string) $candidate['booking_id'], $sequence, 'OFFERED', 'EXPIRED', null, 'SYSTEM', 'OFFER_EXPIRED', [
                     'offer_id' => (string) $offer['id'],
                 ], $now);
-                $this->enqueue((string) $offer['booking_id'], $sequence, (string) $booking['client_user_id'], 'booking.offer_expired', $now);
+                $this->enqueue((string) $candidate['booking_id'], $sequence, (string) $booking['client_user_id'], 'booking.offer_expired', $now);
                 $ownerQuery = $this->pdo->prepare(
                     'SELECT cp.owner_user_id FROM companion_profiles cp
                      INNER JOIN booking_offers bo ON bo.companion_profile_id = cp.id
@@ -274,7 +297,7 @@ final class BookingOfferService
                 $companionOwner = $ownerQuery->fetchColumn();
                 if (is_string($companionOwner) && $companionOwner !== ''
                     && !hash_equals((string) $booking['client_user_id'], $companionOwner)) {
-                    $this->enqueue((string) $offer['booking_id'], $sequence, $companionOwner, 'booking.offer_expired', $now);
+                    $this->enqueue((string) $candidate['booking_id'], $sequence, $companionOwner, 'booking.offer_expired', $now);
                 }
                 ++$count;
             }
