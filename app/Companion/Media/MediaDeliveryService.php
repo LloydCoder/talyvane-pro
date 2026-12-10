@@ -23,7 +23,7 @@ final class MediaDeliveryService
         $now ??= time();
         $timestamp = gmdate('Y-m-d H:i:s', $now);
         $query = $this->pdo->prepare(
-            "SELECT rd.rendition_key, rd.detected_mime, rd.byte_size
+            "SELECT rd.rendition_key, rd.detected_mime, rd.byte_size, r.content_hash, r.snapshot_json
              FROM media_renditions rd
              INNER JOIN media_assets a ON a.id=rd.asset_id
              INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
@@ -38,10 +38,14 @@ final class MediaDeliveryService
                AND pm.approved_at IS NOT NULL
                AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
-               AND EXISTS (SELECT 1 FROM verification_cases v WHERE v.user_id=p.owner_user_id
-                   AND v.verification_type='AGE' AND v.status='PASSED' AND v.expires_at > :age_now)
-               AND EXISTS (SELECT 1 FROM verification_cases v WHERE v.user_id=p.owner_user_id
-                   AND v.verification_type='IDENTITY' AND v.status='PASSED' AND v.expires_at > :identity_now)
+               AND EXISTS (SELECT 1 FROM verification_cases v
+                   WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
+                       AND v2.verification_type='AGE' ORDER BY v2.created_at DESC LIMIT 1)
+                     AND v.status='PASSED' AND v.expires_at > :age_now)
+               AND EXISTS (SELECT 1 FROM verification_cases v
+                   WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
+                       AND v2.verification_type='IDENTITY' ORDER BY v2.created_at DESC LIMIT 1)
+                     AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );
         $query->execute([
@@ -52,6 +56,8 @@ final class MediaDeliveryService
         ]);
         $row = $query->fetch();
         if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg'
+            || !is_string($row['content_hash']) || !is_string($row['snapshot_json'])
+            || !hash_equals((string) $row['content_hash'], hash('sha256', (string) $row['snapshot_json']))
             || (int) $row['byte_size'] < 1 || (int) $row['byte_size'] > MediaUploadPolicy::MAX_BYTES) {
             return null;
         }
