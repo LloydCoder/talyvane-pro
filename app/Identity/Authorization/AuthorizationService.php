@@ -21,9 +21,10 @@ final class AuthorizationService
             return false;
         }
 
-        $user = $this->pdo->prepare('SELECT status FROM users WHERE id = :id LIMIT 1');
+        $user = $this->pdo->prepare('SELECT status, email_verified_at FROM users WHERE id = :id LIMIT 1');
         $user->execute(['id' => $userId]);
-        if ($user->fetchColumn() !== 'ACTIVE') {
+        $userState = $user->fetch();
+        if (!is_array($userState) || $userState['status'] !== 'ACTIVE' || $userState['email_verified_at'] === null) {
             return false;
         }
 
