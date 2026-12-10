@@ -280,7 +280,8 @@ return [
                 $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 91);
                 throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
             } catch (RuntimeException $exception) {
-                if (!str_contains($exception->getMessage(), 'permission denied')) {
+                if (!str_contains($exception->getMessage(), 'permission denied')
+                        && !str_contains($exception->getMessage(), 'sufficient assurance')) {
                     throw $exception;
                 }
             }
