@@ -32,10 +32,14 @@
 | ACCEPTED | CONFIRMED | CONCIERGE | Both-party acknowledgement, live eligibility, safeguarding, policy and availability reservation |
 | ACCEPTED | DECLINED | CONCIERGE | Final check failed; reason code |
 | ACCEPTED | EXPIRED | SYSTEM / CONCIERGE | Confirmation window elapsed |
-| Active states | CANCELLED | CLIENT / COMPANION / CONCIERGE | Actor is a participant or scoped operator; reason and policy applied |
+| DRAFT / SUBMITTED / TRIAGED / NEEDS_INFORMATION / OFFERED / ACCEPTED / CONFIRMED | CANCELLED | CLIENT | Request owner; reason code |
+| ACCEPTED / CONFIRMED | CANCELLED | COMPANION | Selected companion; reason code |
+| SUBMITTED / TRIAGED / NEEDS_INFORMATION / OFFERED / ACCEPTED / CONFIRMED / DISPUTED | CANCELLED | CONCIERGE | Scoped operator; reason code |
 | CONFIRMED | COMPLETED | CONCIERGE | Completion review recorded |
 | CONFIRMED / COMPLETED | DISPUTED | CLIENT / COMPANION / CONCIERGE | Dispute/safeguarding reason |
 | DISPUTED | CANCELLED / COMPLETED | CONCIERGE | Human review and reason required |
+
+All DECLINED, CANCELLED and DISPUTED transitions require a reason code. Unknown states, unknown actor roles and payment-related states are rejected.
 
 ## Confirmation gate
 All must be true at confirmation time:
