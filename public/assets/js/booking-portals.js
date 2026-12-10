@@ -1,0 +1,374 @@
+(() => {
+  'use strict';
+
+  const root = document.getElementById('booking-portal');
+  if (!root) return;
+  const role = root.dataset.portal || '';
+  const status = document.getElementById('portal-status');
+  const itemsHost = document.getElementById('portal-items');
+  const detailHost = document.getElementById('portal-detail');
+  const actionsHost = document.getElementById('portal-actions');
+  let csrfToken = null;
+
+  const element = (tag, className, text) => {
+    const item = document.createElement(tag);
+    if (className) item.className = className;
+    if (text !== undefined && text !== null) item.textContent = String(text);
+    return item;
+  };
+  const setStatus = (message, isError = false) => {
+    status.textContent = message;
+    status.dataset.state = isError ? 'error' : 'info';
+  };
+  const clear = node => { while (node.firstChild) node.removeChild(node.firstChild); };
+  const button = (label, action, variant = '') => {
+    const control = element('button', variant ? 'button ' + variant : 'button', label);
+    control.type = 'button';
+    control.addEventListener('click', action);
+    return control;
+  };
+  const field = (labelText, name, type = 'text', value = '') => {
+    const wrapper = element('label', 'field');
+    wrapper.append(element('span', 'field-label', labelText));
+    const input = element('input', 'field-input');
+    input.name = name;
+    input.type = type;
+    input.value = value;
+    input.required = true;
+    wrapper.append(input);
+    return { wrapper, input };
+  };
+  const selectField = (labelText, name, choices) => {
+    const wrapper = element('label', 'field');
+    wrapper.append(element('span', 'field-label', labelText));
+    const select = element('select', 'field-input');
+    select.name = name;
+    for (const [value, label] of choices) {
+      const option = element('option', '', label);
+      option.value = value;
+      select.append(option);
+    }
+    wrapper.append(select);
+    return { wrapper, input: select };
+  };
+  const form = (title, fields, submitLabel, onSubmit) => {
+    const panel = element('form', 'action-form');
+    panel.addEventListener('submit', async event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(panel).entries());
+      await onSubmit(values);
+    });
+    panel.append(element('h3', 'form-title', title));
+    for (const item of fields) panel.append(item.wrapper);
+    const submit = element('button', 'button button-primary', submitLabel);
+    submit.type = 'submit';
+    panel.append(submit);
+    return panel;
+  };
+  const csrf = async () => {
+    if (csrfToken) return csrfToken;
+    const response = await fetch('/account/csrf-token', {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Accept': 'application/json' }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || typeof data.csrf_token !== 'string') {
+      throw new Error(response.status === 401 ? 'Sign in to use this portal.' : 'Secure session validation failed.');
+    }
+    csrfToken = data.csrf_token;
+    return csrfToken;
+  };
+  const api = async (path, method = 'GET', values = null) => {
+    const headers = { 'Accept': 'application/json' };
+    const options = { method, credentials: 'same-origin', cache: 'no-store', headers };
+    if (method !== 'GET') {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded;charset=UTF-8';
+      headers['X-CSRF-TOKEN'] = await csrf();
+      options.body = new URLSearchParams(values || {}).toString();
+    }
+    const response = await fetch(path, options);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Sign in again to continue.');
+      if (response.status === 403) throw new Error('Your session or role is not authorized for this action.');
+      if (response.status === 404) throw new Error('The requested record is unavailable.');
+      throw new Error(data.status ? String(data.status).replaceAll('_', ' ').toLowerCase() : 'The request could not be completed.');
+    }
+    return data;
+  };
+  const utcValue = value => {
+    if (!value) return '';
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) throw new Error('Enter a valid date and time.');
+    return parsed.toISOString().slice(0, 19).replace('T', ' ');
+  };
+  const recordCard = (title, subtitle) => {
+    const card = element('article', 'record-card');
+    const heading = element('div', 'record-heading');
+    heading.append(element('h2', 'record-title', title));
+    if (subtitle) heading.append(element('span', 'record-status', subtitle));
+    card.append(heading);
+    return card;
+  };
+  const showDetails = (title, object) => {
+    clear(detailHost);
+    detailHost.hidden = false;
+    detailHost.append(element('h2', 'section-title', title));
+    const list = element('dl', 'detail-list');
+    for (const [key, value] of Object.entries(object || {})) {
+      const term = element('dt', '', key.replaceAll('_', ' '));
+      const description = element('dd', '', value === null ? '—' : typeof value === 'object' ? JSON.stringify(value) : value);
+      list.append(term, description);
+    }
+    detailHost.append(list);
+  };
+  const runAction = async (work, successMessage) => {
+    try {
+      await work();
+      setStatus(successMessage);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'The action could not be completed.', true);
+    }
+  };
+
+  async function loadClient() {
+    setStatus('Loading your booking requests…');
+    const data = await api('/account/bookings');
+    clear(itemsHost);
+    for (const booking of data.items || []) {
+      const card = recordCard(booking.service_code || 'Booking request', booking.status);
+      const meta = element('p', 'record-meta', booking.jurisdiction_code + ' · ' + (booking.created_at || ''));
+      card.append(meta);
+      card.append(button('View private details', async () => {
+        try {
+          const detail = await api('/account/bookings/' + encodeURIComponent(booking.id));
+          clear(detailHost);
+          detailHost.hidden = false;
+          detailHost.append(element('h2', 'section-title', 'Booking details'));
+          const summary = element('dl', 'detail-list');
+          for (const [key, value] of Object.entries(detail.booking || {})) {
+            summary.append(element('dt', '', key.replaceAll('_', ' ')), element('dd', '', value ?? '—'));
+          }
+          detailHost.append(summary);
+          detailHost.append(element('h3', 'form-title', 'Private enquiry details'));
+          const privateList = element('dl', 'detail-list');
+          for (const [key, value] of Object.entries(detail.private_details || {})) {
+            privateList.append(element('dt', '', key.replaceAll('_', ' ')), element('dd', '', value));
+          }
+          detailHost.append(privateList);
+          detailHost.append(element('h3', 'form-title', 'Audit timeline'));
+          const timeline = element('ol', 'timeline');
+          for (const event of detail.timeline || []) {
+            timeline.append(element('li', '', event.occurred_at + ' · ' + event.from_state + ' → ' + event.to_state + ' · ' + (event.reason_code || 'state update')));
+          }
+          detailHost.append(timeline);
+          const actions = element('div', 'action-grid');
+          actions.append(button('Acknowledge current policy', () => runAction(
+            () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/policy-acknowledgement', 'POST', {}),
+            'Policy acknowledgement recorded.'
+          )));
+          actions.append(button('Cancel request', () => runAction(
+            () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/cancel', 'POST', { reason_code: 'CLIENT_CHANGED_MIND' }),
+            'Cancellation submitted.'
+          ), 'button-danger'));
+          detailHost.append(actions);
+          const consentCode = field('Activity code from the current policy', 'activity_code');
+          detailHost.append(form('Grant activity-specific consent', [consentCode], 'Record consent', values => runAction(
+            () => api('/account/bookings/' + encodeURIComponent(booking.id) + '/activity-consent', 'POST', values),
+            'Consent grant recorded. Booking alone does not imply activity consent.'
+          )));
+          const history = await api('/account/bookings/' + encodeURIComponent(booking.id) + '/activity-consents');
+          detailHost.append(element('h3', 'form-title', 'Your consent history'));
+          for (const consent of history.items || []) {
+            const row = element('div', 'consent-row', consent.activity_code + ' · ' + consent.event_type + ' · ' + consent.occurred_at);
+            if (consent.event_type === 'GRANTED') {
+              row.append(button('Withdraw consent', () => runAction(
+                () => api('/account/activity-consents/' + encodeURIComponent(consent.consent_id) + '/withdraw', 'POST', {}),
+                'Consent withdrawal recorded.'
+              ), 'button-danger'));
+            }
+            detailHost.append(row);
+          }
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Details are unavailable.', true);
+        }
+      }));
+      itemsHost.append(card);
+    }
+    setStatus((data.items || []).length ? 'Your private booking requests are shown below.' : 'No booking requests are available.');
+  }
+
+  async function loadCompanion() {
+    setStatus('Loading offers addressed to your companion profile…');
+    const data = await api('/companion/offers');
+    clear(itemsHost);
+    for (const offer of data.items || []) {
+      const card = recordCard(offer.service_code || 'Private offer', offer.offer_status);
+      card.append(element('p', 'record-meta', 'Jurisdiction ' + offer.jurisdiction_code + ' · Expires ' + offer.expires_at));
+      card.append(button('Accept offer', () => runAction(
+        () => api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', { decision: 'ACCEPT' }),
+        'Offer response recorded.'
+      ), 'button-primary'));
+      card.append(button('Decline offer', () => runAction(
+        () => api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', { decision: 'DECLINE', reason_code: 'COMPANION_UNAVAILABLE' }),
+        'Offer declined.'
+      )));
+      card.append(button('Cancel booking', () => runAction(
+        () => api('/companion/bookings/' + encodeURIComponent(offer.booking_id) + '/cancel', 'POST', { reason_code: 'COMPANION_CANCELLED' }),
+        'Cancellation submitted.'
+      ), 'button-danger'));
+      itemsHost.append(card);
+    }
+    const profileId = field('Your companion profile ID', 'profile_id');
+    const start = field('Window starts (your local time)', 'starts_at', 'datetime-local');
+    const end = field('Window ends (your local time)', 'ends_at', 'datetime-local');
+    actionsHost.append(form('Create availability window', [profileId, start, end], 'Create window', async values => runAction(async () => {
+      await api('/companion/profiles/' + encodeURIComponent(values.profile_id) + '/availability-windows', 'POST', {
+        starts_at_utc: utcValue(values.starts_at), ends_at_utc: utcValue(values.ends_at)
+      });
+      await loadWindows(values.profile_id);
+    }, 'Availability window created.')));
+    const listProfile = field('Profile ID to view availability', 'list_profile_id');
+    actionsHost.append(form('View your availability windows', [listProfile], 'Load windows', values => runAction(
+      () => loadWindows(values.list_profile_id),
+      'Availability windows loaded.'
+    )));
+    setStatus((data.items || []).length ? 'Offers are shown below. Your private client details are not exposed.' : 'No open offers are available.');
+  }
+
+  async function loadWindows(profileId) {
+    const data = await api('/companion/profiles/' + encodeURIComponent(profileId) + '/availability-windows');
+    const panel = element('section', 'window-list');
+    panel.append(element('h3', 'form-title', 'Availability windows'));
+    for (const window of data.items || []) {
+      const row = element('div', 'consent-row', window.starts_at_utc + ' — ' + window.ends_at_utc + ' · ' + window.status);
+      if (window.status === 'OPEN') row.append(button('Close window', () => runAction(
+        () => api('/companion/availability-windows/' + encodeURIComponent(window.id) + '/close', 'POST', {}),
+        'Availability window closed.'
+      ), 'button-danger'));
+      panel.append(row);
+    }
+    actionsHost.append(panel);
+  }
+
+  async function loadConcierge() {
+    setStatus('Loading the concierge queue…');
+    const data = await api('/concierge/bookings');
+    clear(itemsHost);
+    for (const booking of data.items || []) {
+      const card = recordCard(booking.service_code || 'Booking request', booking.status);
+      card.append(element('p', 'record-meta', booking.jurisdiction_code + ' · ' + (booking.assigned ? 'Assigned to you' : 'Unassigned')));
+      card.append(button('Open request', async () => {
+        try {
+          const detail = await api('/concierge/bookings/' + encodeURIComponent(booking.booking_id));
+          clear(detailHost);
+          detailHost.hidden = false;
+          detailHost.append(element('h2', 'section-title', 'Authorized booking detail'));
+          const summary = element('dl', 'detail-list');
+          for (const [key, value] of Object.entries(detail.booking || {})) {
+            summary.append(element('dt', '', key.replaceAll('_', ' ')), element('dd', '', value ?? '—'));
+          }
+          detailHost.append(summary);
+          const privateList = element('dl', 'detail-list');
+          for (const [key, value] of Object.entries(detail.private_details || {})) {
+            privateList.append(element('dt', '', key.replaceAll('_', ' ')), element('dd', '', value));
+          }
+          detailHost.append(element('h3', 'form-title', 'Private enquiry details'), privateList);
+          const timeline = element('ol', 'timeline');
+          for (const event of detail.timeline || []) {
+            timeline.append(element('li', '', event.occurred_at + ' · ' + event.from_state + ' → ' + event.to_state + ' · ' + (event.reason_code || 'state update')));
+          }
+          detailHost.append(element('h3', 'form-title', 'Audit timeline'), timeline);
+          const controls = element('div', 'action-grid');
+          controls.append(button('Triage', () => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/triage', 'POST', {}),
+            'Request triaged.'
+          )));
+          controls.append(button('Confirm booking', () => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/confirm', 'POST', {}),
+            'Booking confirmed.'
+          ), 'button-primary'));
+          controls.append(button('Cancel booking', () => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/cancel', 'POST', { reason_code: 'OPERATOR_CANCELLED' }),
+            'Booking cancelled.'
+          ), 'button-danger'));
+          detailHost.append(controls);
+          const assignment = field('Target concierge user ID', 'concierge_user_id');
+          detailHost.append(form('Assign or reassign request', [assignment], 'Assign request', values => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/assign', 'POST', values),
+            'Assignment recorded.'
+          )));
+          const clarification = field('Clarification reason code', 'reason_code', 'text', 'CLARIFY_REQUIREMENTS');
+          detailHost.append(form('Request more information', [clarification], 'Request information', values => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/request-information', 'POST', values),
+            'Clarification requested.'
+          )));
+          const profile = field('Companion profile ID', 'companion_profile_id');
+          const offerExpiry = field('Offer expiry (your local time)', 'expires_at', 'datetime-local');
+          detailHost.append(form('Create companion offer', [profile, offerExpiry], 'Create offer', values => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/offer', 'POST', {
+              companion_profile_id: values.companion_profile_id, expires_at_utc: utcValue(values.expires_at)
+            }),
+            'Offer created.'
+          )));
+          const reason = field('Completion reason code', 'reason_code', 'text', 'SERVICE_COMPLETED');
+          detailHost.append(form('Complete confirmed booking', [reason], 'Complete booking', values => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/complete', 'POST', values),
+            'Completion review recorded.'
+          )));
+          const holdWindow = field('Availability window ID', 'availability_window_id');
+          const holdStart = field('Reservation starts (your local time)', 'starts_at', 'datetime-local');
+          const holdEnd = field('Reservation ends (your local time)', 'ends_at', 'datetime-local');
+          const holdExpiry = field('Temporary hold expires (your local time)', 'expires_at', 'datetime-local');
+          detailHost.append(form('Reserve companion availability', [holdWindow, holdStart, holdEnd, holdExpiry], 'Place hold', values => runAction(
+            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/availability-holds', 'POST', {
+              availability_window_id: values.availability_window_id,
+              starts_at_utc: utcValue(values.starts_at),
+              ends_at_utc: utcValue(values.ends_at),
+              expires_at_utc: utcValue(values.expires_at)
+            }),
+            'Availability held.'
+          )));
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Booking detail is unavailable.', true);
+        }
+      }));
+      itemsHost.append(card);
+    }
+    setStatus((data.items || []).length ? 'Operational queue loaded. Private details are available only after assignment.' : 'No booking requests are currently in your queue.');
+  }
+
+  async function loadSafety() {
+    setStatus('Loading safeguarding review queue…');
+    const data = await api('/safety/bookings');
+    clear(itemsHost);
+    for (const booking of data.items || []) {
+      const card = recordCard(booking.service_code || 'Safeguarding case', booking.status);
+      card.append(element('p', 'record-meta', booking.jurisdiction_code + ' · ' + (booking.review_outcome || 'Review required')));
+      const outcome = selectField('Review outcome', 'outcome', [
+        ['CLEARED', 'Cleared'], ['BLOCKED', 'Blocked'], ['ESCALATE', 'Escalate']
+      ]);
+      const reason = field('Reason code', 'reason_code', 'text', 'SAFEGUARDING_REVIEW');
+      card.append(form('Record independent safeguarding decision', [outcome, reason], 'Record decision', values => runAction(
+        () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/safeguarding-review', 'POST', values),
+        'Safeguarding decision recorded.'
+      )));
+      itemsHost.append(card);
+    }
+    setStatus((data.items || []).length ? 'Review queue loaded. Only limited operational metadata is displayed.' : 'No safeguarding reviews are waiting.');
+  }
+
+  const loaders = {
+    client: loadClient,
+    companion: loadCompanion,
+    concierge: loadConcierge,
+    safety: loadSafety
+  };
+  if (!loaders[role]) {
+    setStatus('This portal is not configured.', true);
+    return;
+  }
+  loaders[role]().catch(error => setStatus(error instanceof Error ? error.message : 'Portal could not be loaded.', true));
+})();
