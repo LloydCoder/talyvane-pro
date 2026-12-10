@@ -52,18 +52,39 @@ final class MediaRightsService
                 (id, asset_id, subject_user_id, granted_by, purpose, channels_json, evidence_reference, granted_at)
              VALUES (:id, :asset, :subject, :actor, :purpose, :channels, :evidence, :granted)'
         );
-        $insert->execute([
-            'id' => $id,
-            'asset' => $assetId,
-            'subject' => $subjectUserId,
-            'actor' => $actor->userId,
-            'purpose' => $purpose,
-            'channels' => json_encode(array_values(array_unique($channels)), JSON_THROW_ON_ERROR),
-            'evidence' => $privateEvidenceReference,
-            'granted' => gmdate('Y-m-d H:i:s', $now),
-        ]);
-
-        return $id;
+        $channelsJson = json_encode(array_values(array_unique($channels)), JSON_THROW_ON_ERROR);
+        $this->pdo->beginTransaction();
+        try {
+            $insert->execute([
+                'id' => $id,
+                'asset' => $assetId,
+                'subject' => $subjectUserId,
+                'actor' => $actor->userId,
+                'purpose' => $purpose,
+                'channels' => $channelsJson,
+                'evidence' => $privateEvidenceReference,
+                'granted' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            $event = $this->pdo->prepare(
+                "INSERT INTO media_rights_events
+                    (grant_id, asset_id, actor_user_id, event_type, reason_code, channels_json, created_at)
+                 VALUES (:grant, :asset, :actor, 'GRANTED', 'OWNER_CONSENT_RECORDED', :channels, :created)"
+            );
+            $event->execute([
+                'grant' => $id,
+                'asset' => $assetId,
+                'actor' => $actor->userId,
+                'channels' => $channelsJson,
+                'created' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            $this->pdo->commit();
+            return $id;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function revoke(
@@ -103,8 +124,24 @@ final class MediaRightsService
                 'reason' => $reasonCode,
                 'id' => $grantId,
             ]);
+            if ($update->rowCount() !== 1) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $event = $this->pdo->prepare(
+                "INSERT INTO media_rights_events
+                    (grant_id, asset_id, actor_user_id, event_type, reason_code, channels_json, created_at)
+                 VALUES (:grant, :asset, :actor, 'REVOKED', :reason, NULL, :created)"
+            );
+            $event->execute([
+                'grant' => $grantId,
+                'asset' => $row['asset_id'],
+                'actor' => $actor->userId,
+                'reason' => $reasonCode,
+                'created' => gmdate('Y-m-d H:i:s', $now),
+            ]);
             $this->pdo->commit();
-            return $update->rowCount() === 1;
+            return true;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
