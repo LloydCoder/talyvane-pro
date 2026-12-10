@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\AccountService;
+use Talyvane\Identity\BootstrapAdminService;
 use Talyvane\Identity\AccountLifecycleService;
 use Talyvane\Identity\AccountStatus;
 use Talyvane\Identity\AuthenticationService;
@@ -116,26 +117,36 @@ return [
             $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
 
             $adminIds = [];
+            $bootstrap = new BootstrapAdminService($pdo, $hasher);
+            $bootstrapEmail = 'phase3-bootstrap-' . bin2hex(random_bytes(5)) . '@example.test';
+            $adminIds[] = $bootstrap->bootstrap($bootstrapEmail, 'initial administrator passphrase 2026');
+            try {
+                $bootstrap->bootstrap('second@example.test', 'second administrator passphrase 2026');
+                throw new RuntimeException('Initial administrator bootstrap must be one-time only.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'already complete')) {
+                    throw $exception;
+                }
+            }
+
+            $secondAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $adminIds[] = $secondAdminId;
+            $adminEmail = 'phase3-admin-' . bin2hex(random_bytes(5)) . '@example.test';
             $adminInsert = $pdo->prepare(
                 "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
                  VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
             );
+            $adminInsert->execute([
+                'id' => $secondAdminId,
+                'email' => $adminEmail,
+                'normalized' => strtolower($adminEmail),
+                'hash' => $hasher->hash('second administrator passphrase 2026'),
+            ]);
             $adminRole = $pdo->prepare(
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug = 'super_admin'"
             );
-            for ($index = 0; $index < 2; ++$index) {
-                $adminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
-                $adminIds[] = $adminId;
-                $adminEmail = 'phase3-admin-' . bin2hex(random_bytes(5)) . '@example.test';
-                $adminInsert->execute([
-                    'id' => $adminId,
-                    'email' => $adminEmail,
-                    'normalized' => strtolower($adminEmail),
-                    'hash' => $hasher->hash('administrator passphrase 2026'),
-                ]);
-                $adminRole->execute(['user_id' => $adminId]);
-            }
+            $adminRole->execute(['user_id' => $secondAdminId]);
 
             $roleAssignments = new RoleAssignmentService($pdo, $authorization);
             $roleAssignments->assign($adminIds[0], $userId, 'verification_reviewer', 'case', $caseId, 2, $adminIds[1], 2);
