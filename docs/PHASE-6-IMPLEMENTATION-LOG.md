@@ -17,3 +17,17 @@ An earlier test run on commit bd1a7d11d48ba07786df355f0f5ae08186306b7e exposed o
 
 ## Remaining work
 This is not Phase 6 completion. Offer creation/expiry, secure confirmation-gate derivation, availability locking and overlap prevention, client/companion/concierge HTTP workflows and views, outbox dispatch, consent withdrawal, safeguarding escalation, encryption/key rotation, retention and erasure integration, and end-to-end concurrency/authorization tests remain.
+
+## Follow-up verification — migration teardown regression
+
+The first complete Phase 6 CI run exposed a test-isolation regression introduced by the booking schema: the identity integration test attempted to drop `companion_profiles` while the new booking foreign keys still referenced it. That teardown failure then contaminated the following profile and discovery integration tests.
+
+The identity integration test now reverses migrations in dependency order: verification operations, private booking domain, companion profile domain, then identity schema. It also removes the booking migration ledger entry during cleanup so subsequent integration tests can reapply the canonical migration chain.
+
+Verified on commit `eebd816888043830fb762ae892e02cc7630e6d88`:
+- PHP 8.5: 108 passed, 0 failed; lint, preflight, database connectivity and route/asset smoke tests passed.
+- PHP 8.6: 108 passed, 0 failed; lint, preflight, database connectivity and route/asset smoke tests passed.
+- Semgrep PHP security analysis: passed.
+- Full-history Gitleaks scan: passed.
+
+This resolves the CI regression only. It does not complete the outstanding Phase 6 workstreams listed in the implementation plan.
