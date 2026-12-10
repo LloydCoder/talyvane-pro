@@ -271,12 +271,71 @@ final class SessionService
         ]);
     }
 
+    /**
+     * Rotates a live session without raising its assurance level or extending
+     * the original absolute lifetime. The old bearer token is revoked in the
+     * same transaction that issues the replacement.
+     */
+    public function rotate(string $oldToken, string $userId, ?int $now = null): SessionGrant
+    {
+        $now ??= time();
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $oldToken) !== 1 || $userId === '') {
+            throw new RuntimeException('An active matching session is required for rotation.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $current = $this->pdo->prepare(
+                'SELECT user_id, auth_level, ip_fingerprint, user_agent_fingerprint,
+                        UNIX_TIMESTAMP(created_at) AS created_at,
+                        UNIX_TIMESTAMP(last_activity_at) AS last_activity_at,
+                        UNIX_TIMESTAMP(expires_at) AS expires_at,
+                        UNIX_TIMESTAMP(revoked_at) AS revoked_at
+                 FROM auth_sessions WHERE token_hash = :token_hash FOR UPDATE'
+            );
+            $current->execute(['token_hash' => hash('sha256', $oldToken)]);
+            $row = $current->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($row)
+                || !hash_equals((string) $row['user_id'], $userId)
+                || (int) $row['expires_at'] <= $now
+                || !$this->policy->isValid(
+                    (int) $row['created_at'],
+                    (int) $row['last_activity_at'],
+                    $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
+                    $now
+                )) {
+                throw new RuntimeException('An active matching session is required for rotation.');
+            }
+
+            $this->revoke($oldToken, $now);
+            $grant = $this->insertSession(
+                $userId,
+                (int) $row['auth_level'],
+                $row['ip_fingerprint'] === null ? null : (string) $row['ip_fingerprint'],
+                $row['user_agent_fingerprint'] === null ? null : (string) $row['user_agent_fingerprint'],
+                $now,
+                (int) $row['created_at'],
+                (int) $row['expires_at']
+            );
+            $this->pdo->commit();
+            return $grant;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     private function insertSession(
         string $userId,
         int $authLevel,
         ?string $ipFingerprint,
         ?string $userAgentFingerprint,
         int $now,
+        ?int $createdAt = null,
+        ?int $expiresAt = null,
     ): SessionGrant {
         if ($userId === '' || !in_array($authLevel, [1, 2], true)) {
             throw new RuntimeException('Invalid session identity or assurance level.');
@@ -284,9 +343,14 @@ final class SessionService
 
         $token = self::base64Url(random_bytes(32));
         $csrf = CsrfToken::generate();
-        $expires = $now + 28800;
+        $createdAt ??= $now;
+        $expiresAt ??= $now + 28800;
+        if ($createdAt > $now || $expiresAt <= $now || $expiresAt <= $createdAt) {
+            throw new RuntimeException('Session timestamps exceed the allowed lifetime.');
+        }
         $id = self::uuid();
-        $date = gmdate('Y-m-d H:i:s', $now);
+        $createdDate = gmdate('Y-m-d H:i:s', $createdAt);
+        $activityDate = gmdate('Y-m-d H:i:s', $now);
 
         $statement = $this->pdo->prepare(
             'INSERT INTO auth_sessions
@@ -299,9 +363,9 @@ final class SessionService
             'token_hash' => hash('sha256', $token),
             'csrf_hash' => hash('sha256', $csrf),
             'auth_level' => $authLevel,
-            'created_at' => $date,
-            'last_activity_at' => $date,
-            'expires_at' => gmdate('Y-m-d H:i:s', $expires),
+            'created_at' => $createdDate,
+            'last_activity_at' => $activityDate,
+            'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
             'ip_fingerprint' => $ipFingerprint,
             'user_agent_fingerprint' => $userAgentFingerprint,
             'user_id' => $userId,
@@ -312,7 +376,7 @@ final class SessionService
             throw new RuntimeException('Active, email-verified account is required to create a session.');
         }
 
-        return new SessionGrant($token, $csrf, $expires);
+        return new SessionGrant($token, $csrf, $expiresAt);
     }
 
     private function revokeById(string $id, int $now): void
