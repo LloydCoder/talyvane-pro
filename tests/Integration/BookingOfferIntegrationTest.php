@@ -19,6 +19,8 @@ use Talyvane\Booking\BookingPayloadRotationService;
 use Talyvane\Identity\MailTransport;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
+use Talyvane\Booking\BookingPrivacyHoldService;
+use Talyvane\Booking\BookingPrivacyRetentionService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\Authorization\AuthorizationService;
@@ -85,6 +87,11 @@ return [
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
         $safetyReviewerId = $makeUser('offer-safety-reviewer', 'safety_reviewer');
         $secondSafetyReviewerId = $makeUser('offer-safety-reviewer-two', 'safety_reviewer');
+        $privacyAdminId = $makeUser('offer-privacy-admin', 'security_administrator');
+        $privacyClientId = $makeUser('offer-privacy-client', 'client');
+        $privacyClientSession = $sessions->create($privacyClientId);
+        $privacyHolds = new BookingPrivacyHoldService($pdo, $sessions, $authorization);
+        $privacyRetention = new BookingPrivacyRetentionService($pdo, 1);
         $safeguarding = new BookingSafeguardingReviewService($pdo, $sessions, $authorization);
         $makeMfaSession = static function (string $userId) use ($pdo, $sessions): string {
             $challengeId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -358,6 +365,48 @@ return [
         $resolvedQueue = $safeguarding->queue($secondSafetySessionToken);
         if (in_array($escalatedBookingId, array_column($resolvedQueue, 'booking_id'), true)) {
             throw new RuntimeException('A current independent clearance must remove the case from the escalation queue.');
+        }
+
+        $privacyAdminSessionToken = $makeMfaSession($privacyAdminId);
+        $privacyBookingId = $intake->createDraft(
+            $privacyClientSession->sessionToken,
+            'PRIVACY_TEST',
+            'NG',
+            'Africa/Lagos',
+            'PRIVACY_HOLD_' . bin2hex(random_bytes(4)),
+            json_encode(['contact_name' => 'Private Test Client'], JSON_THROW_ON_ERROR)
+        );
+        $repository->transition(
+            $privacyBookingId,
+            $privacyClientId,
+            'CLIENT',
+            'CANCELLED',
+            ['reason_code' => 'CLIENT_CANCELLED']
+        );
+        $unauthorizedHoldRejected = false;
+        try {
+            $privacyHolds->place($privacyClientSession->sessionToken, $privacyBookingId, 'LEGAL_HOLD');
+        } catch (DomainException) {
+            $unauthorizedHoldRejected = true;
+        }
+        if (!$unauthorizedHoldRejected) {
+            throw new RuntimeException('A client session must not be able to place a legal privacy hold.');
+        }
+        $privacyHolds->place($privacyAdminSessionToken, $privacyBookingId, 'LEGAL_HOLD');
+        if ($privacyRetention->purgeForUser($privacyClientId) !== 0) {
+            throw new RuntimeException('Private booking payloads under an active privacy hold must not be purged.');
+        }
+        $privacyHolds->release($privacyAdminSessionToken, $privacyBookingId, 'LEGAL_HOLD_RELEASED');
+        if ($privacyRetention->purgeForUser($privacyClientId) !== 1) {
+            throw new RuntimeException('An authorized hold release must allow eligible private payload erasure.');
+        }
+        $privacyHoldHistory = $pdo->prepare(
+            'SELECT event_type FROM booking_privacy_hold_events
+             WHERE booking_id = :booking ORDER BY occurred_at, id'
+        );
+        $privacyHoldHistory->execute(['booking' => $privacyBookingId]);
+        if ($privacyHoldHistory->fetchAll(PDO::FETCH_COLUMN) !== ['PLACED', 'RELEASED']) {
+            throw new RuntimeException('Privacy hold placement and release must remain auditable.');
         }
 
         [$acceptedBookingId, $acceptedOfferId] = $runOffer('OFFER_ACCEPT_' . bin2hex(random_bytes(4)));
