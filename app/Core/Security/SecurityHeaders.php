@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\Core\\Security;
+namespace Talyvane\Core\Security;
 
 final class SecurityHeaders
 {
