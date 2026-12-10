@@ -60,4 +60,8 @@ A GitHub public repository is not a substitute for a licence. GitHub's licensing
 
 ## 6. Current decision
 
-All original V-Prive code, assets, content, database structures and data remain **unresolved or excluded**. The new platform may implement independently specified workflows and high-level UX patterns, but must not copy the original source or protected assets until the relevant rights are documented and reviewed.
+The project owner's explicit ownership declaration is recorded: the customised implementation and its images, profiles, content, locations, backend, Super Admin, PHP files and database are claimed as the owner's property, having been built by the owner's developer from a foundation template. These customised deliverables are no longer categorically excluded from consideration for Talyvane Pro.
+
+Reuse remains subject to a focused provenance check: establish the foundation template's licence/contract, confirm the developer's IP assignment or applicable ownership terms, distinguish template-origin code from commissioned modifications, and verify third-party asset licences, image/model releases and privacy rights. The original foundation template itself, original brand/trade dress, third-party packages and any personal data without a valid processing basis remain unresolved until those checks are complete.
+
+**Working decision:** treat the customised deliverables as owner-claimed assets and proceed with a file-level audit for potential reuse; do not make a blanket claim that every underlying component is cleared for redistribution or white-label resale.
