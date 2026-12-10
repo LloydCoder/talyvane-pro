@@ -134,6 +134,7 @@ return new class implements Migration {
                 rendition_key VARCHAR(190) NOT NULL,
                 rendition_type VARCHAR(24) NOT NULL,
                 detected_mime VARCHAR(80) NOT NULL,
+                content_sha256 CHAR(64) NOT NULL,
                 byte_size BIGINT UNSIGNED NOT NULL,
                 width INT UNSIGNED NOT NULL,
                 height INT UNSIGNED NOT NULL,
