@@ -122,7 +122,8 @@ try {
 
         $authorization = new AuthorizationService($pdo);
 
-        if (Config::bool('PRIVATE_BOOKING_ENABLED', false)) {
+        if (Config::bool('BOOKING_WORKFLOWS_ENABLED', false)
+            && Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)) {
             $bookingPolicyVersion = Config::string('BOOKING_POLICY_VERSION', '');
             $approvedJurisdictions = array_values(array_filter(array_map(
                 static fn (string $code): string => strtoupper(trim($code)),
