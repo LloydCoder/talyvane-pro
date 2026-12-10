@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Talyvane\Core\Logging;
 use RuntimeException;
 final class SafeLogger {
- private const SENSITIVE='/password|secret|token|authorization|cookie|session|email|phone|address|identity|document|body|query|credential|private.?key/i';
+ private const SENSITIVE='/password|secret|token|authorization|cookie|session|email|phone|address|identity|document|body|query|credential|private.?key|ip|user|name|location|birth|dob|contact|identifier|reference/i';
  public function __construct(private readonly string $directory){}
  public function log(string $level,string $message,array $context=[]): void {
   if(preg_match('/^(debug|info|notice|warning|error|critical)$/D',$level)!==1)throw new RuntimeException('Invalid log level.');
