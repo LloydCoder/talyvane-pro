@@ -95,6 +95,8 @@ jobs:
           curl -s http://127.0.0.1:8090/robots.txt | grep -q 'Disallow: /'
           ! curl -s http://127.0.0.1:8090/sitemap.xml | grep -q '<loc>'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/policy-acknowledgement)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/confirm)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/discovery.css)" = "200"
