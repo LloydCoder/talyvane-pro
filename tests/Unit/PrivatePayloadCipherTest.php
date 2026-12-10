@@ -19,7 +19,7 @@ return [
     'private booking payload rejects tampering and cross-booking ciphertext substitution' => static function (): void {
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1');
         $encrypted = $cipher->encrypt('sensitive itinerary', 'booking-a');
-        $tampered = substr($encrypted['ciphertext'], 0, -1) . (str_ends_with($encrypted['ciphertext'], 'A') ? 'B' : 'A');
+        $tampered = (str_starts_with($encrypted['ciphertext'], 'A') ? 'B' : 'A') . substr($encrypted['ciphertext'], 1);
         foreach ([[$tampered, 'booking-a'], [$encrypted['ciphertext'], 'booking-b']] as [$value, $bookingId]) {
             try {
                 $cipher->decrypt($value, 'v1', $bookingId);
