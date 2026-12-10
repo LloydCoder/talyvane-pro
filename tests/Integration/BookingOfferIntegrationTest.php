@@ -444,6 +444,21 @@ return [
         if ($consentHistory->fetchColumn() !== 'WITHDRAWN') {
             throw new RuntimeException('Activity consent withdrawal must be recorded as a separate event.');
         }
+        $participantConsentHistory = $activityConsent->listForParticipant($acceptedBookingId, $clientId);
+        if (count($participantConsentHistory) !== 1
+            || $participantConsentHistory[0]['event_type'] !== 'WITHDRAWN'
+            || $participantConsentHistory[0]['activity_code'] !== 'COMPANIONSHIP') {
+            throw new RuntimeException('Participants must be able to inspect their latest activity-specific consent state.');
+        }
+        $nonParticipantConsentHistoryRejected = false;
+        try {
+            $activityConsent->listForParticipant($acceptedBookingId, $secondConciergeId);
+        } catch (DomainException) {
+            $nonParticipantConsentHistoryRejected = true;
+        }
+        if (!$nonParticipantConsentHistoryRejected) {
+            throw new RuntimeException('Non-participants must not read activity consent history.');
+        }
         $pdo->prepare(
             "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
              WHERE user_id = :user AND verification_type = 'AGE'"
