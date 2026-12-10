@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Booking;
+
+use DomainException;
+use PDO;
+use Throwable;
+use Talyvane\Identity\Authorization\AuthorizationService;
+
+final class BookingCompletionService
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly AuthorizationService $authorization,
+        private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
+    ) {
+    }
+
+    public function complete(
+        string $bookingId,
+        string $conciergeUserId,
+        int $authLevel,
+        string $reasonCode,
+    ): string {
+        if ($bookingId === '' || $conciergeUserId === '' || $authLevel < 2
+            || preg_match('/\\A[A-Z0-9_]{3,64}\\z/D', $reasonCode) !== 1) {
+            throw new DomainException('An assigned MFA-authenticated concierge and valid completion reason are required.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare(
+                'SELECT id, client_user_id, companion_profile_id, assigned_concierge_user_id, status
+                 FROM booking_requests WHERE id = :id FOR UPDATE'
+            );
+            $query->execute(['id' => $bookingId]);
+            $booking = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($booking) || $booking['status'] !== 'CONFIRMED') {
+                throw new DomainException('Only a confirmed booking can be completed.');
+            }
+            if (!is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])
+                || !$this->authorization->allows(
+                    $conciergeUserId,
+                    'booking.manage',
+                    ['owner_id' => (string) $booking['client_user_id']],
+                    $authLevel
+                )) {
+                throw new DomainException('Only the assigned MFA-authenticated concierge may complete this booking.');
+            }
+
+            $review = $this->pdo->prepare(
+                "SELECT reviewer_user_id FROM booking_safeguarding_reviews
+                 WHERE booking_id = :booking AND superseded_at IS NULL AND outcome = 'CLEARED'
+                 ORDER BY reviewed_at DESC, id DESC LIMIT 1 FOR UPDATE"
+            );
+            $review->execute(['booking' => $bookingId]);
+            $reviewer = $review->fetchColumn();
+            if (!is_string($reviewer) || hash_equals($reviewer, $conciergeUserId)) {
+                throw new DomainException('A current independent safeguarding clearance is required.');
+            }
+
+            $hold = $this->pdo->prepare(
+                "SELECT id FROM booking_availability_holds
+                 WHERE booking_id = :booking AND status = 'CONFIRMED'
+                 ORDER BY created_at DESC LIMIT 1 FOR UPDATE"
+            );
+            $hold->execute(['booking' => $bookingId]);
+            $holdId = $hold->fetchColumn();
+            if (!is_string($holdId)) {
+                throw new DomainException('A confirmed availability reservation is required for completion.');
+            }
+
+            $this->stateMachine->transition('CONFIRMED', 'COMPLETED', 'CONCIERGE', ['completion_reviewed' => true]);
+            $reviewId = self::uuidV4();
+            $now = gmdate('Y-m-d H:i:s');
+            $insertReview = $this->pdo->prepare(
+                'INSERT INTO booking_completion_reviews
+                 (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
+                 VALUES (:id, :booking, :reviewer, \'COMPLETED\', :reason, :reviewed)'
+            );
+            $insertReview->execute([
+                'id' => $reviewId,
+                'booking' => $bookingId,
+                'reviewer' => $conciergeUserId,
+                'reason' => $reasonCode,
+                'reviewed' => $now,
+            ]);
+
+            $updateBooking = $this->pdo->prepare(
+                "UPDATE booking_requests SET status = 'COMPLETED', updated_at = :updated
+                 WHERE id = :id AND status = 'CONFIRMED'"
+            );
+            $updateBooking->execute(['updated' => $now, 'id' => $bookingId]);
+            if ($updateBooking->rowCount() !== 1) {
+                throw new DomainException('Booking state changed during completion review.');
+            }
+            $updateHold = $this->pdo->prepare(
+                "UPDATE booking_availability_holds SET status = 'RELEASED'
+                 WHERE id = :id AND status = 'CONFIRMED'"
+            );
+            $updateHold->execute(['id' => $holdId]);
+            if ($updateHold->rowCount() !== 1) {
+                throw new DomainException('Confirmed availability reservation could not be released.');
+            }
+
+            $sequence = $this->pdo->prepare(
+                'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
+            );
+            $sequence->execute(['booking' => $bookingId]);
+            $insertEvent = $this->pdo->prepare(
+                'INSERT INTO booking_events
+                 (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
+                  reason_code, context_json, occurred_at)
+                 VALUES (:booking, :sequence, \'CONFIRMED\', \'COMPLETED\', :actor, \'CONCIERGE\',
+                         :reason, :context, :occurred)'
+            );
+            $insertEvent->execute([
+                'booking' => $bookingId,
+                'sequence' => (int) $sequence->fetchColumn(),
+                'actor' => $conciergeUserId,
+                'reason' => $reasonCode,
+                'context' => json_encode(['completion_review_id' => $reviewId, 'availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
+                'occurred' => $now,
+            ]);
+
+            $this->enqueue($bookingId, (int) $sequence->fetchColumn(), (string) $booking['client_user_id'], $now);
+            if (is_string($booking['companion_profile_id'])) {
+                $owner = $this->pdo->prepare('SELECT owner_user_id FROM companion_profiles WHERE id = :id LIMIT 1');
+                $owner->execute(['id' => $booking['companion_profile_id']]);
+                $companionUserId = $owner->fetchColumn();
+                if (is_string($companionUserId) && !hash_equals((string) $booking['client_user_id'], $companionUserId)) {
+                    $this->enqueue($bookingId, (int) $sequence->fetchColumn(), $companionUserId, $now);
+                }
+            }
+            $this->pdo->commit();
+            return $reviewId;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private function enqueue(string $bookingId, int $sequence, string $recipient, string $now): void
+    {
+        $insert = $this->pdo->prepare(
+            "INSERT INTO booking_notification_outbox
+             (booking_id, event_sequence, recipient_user_id, channel, template_key, payload_json,
+              status, attempts, available_at, created_at)
+             VALUES (:booking, :sequence, :recipient, 'EMAIL', 'booking.status_updated', JSON_OBJECT(),
+                     'PENDING', 0, :available, :created)"
+        );
+        $insert->execute([
+            'booking' => $bookingId, 'sequence' => $sequence, 'recipient' => $recipient,
+            'available' => $now, 'created' => $now,
+        ]);
+    }
+
+    private static function uuidV4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4)
+            . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+    }
+}
