@@ -43,6 +43,14 @@ try {
     if (Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)) {
         $applicationKey = Config::string('APP_KEY');
         $applicationUrl = Config::string('APP_URL');
+        $environment = Config::string('APP_ENV', 'production');
+        $urlParts = parse_url($applicationUrl);
+        if (
+            $environment === 'production'
+            && (!is_array($urlParts) || strtolower((string) ($urlParts['scheme'] ?? '')) !== 'https')
+        ) {
+            throw new RuntimeException('Public identity endpoints require an HTTPS application URL in production.');
+        }
         $pdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
         $sessions = new SessionService($pdo);
         $notifier = new IdentityLinkNotifier(
