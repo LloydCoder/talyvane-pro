@@ -203,13 +203,14 @@ final class AvailabilityReservationService
                 'INSERT INTO booking_events
                  (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
                   reason_code, context_json, occurred_at)
-                 VALUES (:booking, :sequence, :state, :state, :actor, \'CONCIERGE\',
+                 VALUES (:booking, :sequence, :from_state, :to_state, :actor, \'CONCIERGE\',
                          \'AVAILABILITY_HOLD_RELEASED\', :context, UTC_TIMESTAMP())'
             );
             $event->execute([
                 'booking' => $bookingId,
                 'sequence' => (int) $sequence->fetchColumn(),
-                'state' => $state,
+                'from_state' => $state,
+                'to_state' => $state,
                 'actor' => $conciergeUserId,
                 'context' => json_encode(['availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
             ]);
@@ -275,13 +276,14 @@ final class AvailabilityReservationService
                 $event = $this->pdo->prepare(
                     'INSERT INTO booking_events
                      (booking_id, sequence_number, from_state, to_state, actor_role, reason_code, context_json, occurred_at)
-                     VALUES (:booking, :sequence, :state, :state, \'SYSTEM\', \'AVAILABILITY_HOLD_EXPIRED\',
+                     VALUES (:booking, :sequence, :from_state, :to_state, \'SYSTEM\', \'AVAILABILITY_HOLD_EXPIRED\',
                              :context, UTC_TIMESTAMP())'
                 );
                 $event->execute([
                     'booking' => $candidate['booking_id'],
                     'sequence' => (int) $sequence->fetchColumn(),
-                    'state' => $bookingState,
+                    'from_state' => $bookingState,
+                    'to_state' => $bookingState,
                     'context' => json_encode(['availability_hold_id' => $hold['id']], JSON_THROW_ON_ERROR),
                 ]);
                 ++$count;
