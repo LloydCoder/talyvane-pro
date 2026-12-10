@@ -85,5 +85,6 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
+          test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/missing)" = "404"
           grep -q 'Maison Privé' /tmp/talyvane-home.html
           grep -qi 'Content-Security-Policy' <(curl -sD - -o /dev/null http://127.0.0.1:8090/)
