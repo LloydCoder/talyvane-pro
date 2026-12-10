@@ -81,10 +81,10 @@ Source:
 4. A verification provider is not selected until operating entity, launch jurisdictions, service classification, DPIA, processor terms, data residency and deletion guarantees are reviewed.
 5. Provider callbacks must be authenticated, bound to the correct case, time-bounded, replay-resistant and idempotent.
 6. Argon2id is a required PHP runtime capability; preflight blocks if it is unavailable. cPanel EasyApache 4 lists an `argon2` PHP extension package, but actual host availability is unconfirmed.
-6. Privileged staff use mandatory MFA; WebAuthn/passkeys are preferred.
-7. Browser sessions are opaque and server-side; JWTs are not the default browser session mechanism.
-8. Every access check is deny-by-default and object-scoped.
-9. Users must be able to challenge inaccurate age/identity decisions and request human review where appropriate.
+7. Privileged staff use mandatory MFA; WebAuthn/passkeys are preferred.
+8. Browser sessions are opaque and server-side; JWTs are not the default browser session mechanism.
+9. Every access check is deny-by-default and object-scoped.
+10. Users must be able to challenge inaccurate age/identity decisions and request human review where appropriate.
 11. No identity/age evidence is committed to this public GitHub repository.
 
 ## Existing project legal baseline
