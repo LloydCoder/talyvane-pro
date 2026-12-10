@@ -128,6 +128,42 @@ final class MediaRightsService
                 $this->pdo->rollBack();
                 return false;
             }
+            $published = $this->pdo->prepare(
+                "SELECT p.id AS profile_id, p.current_revision_id, r.content_hash
+                 FROM companion_profile_media pm
+                 INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
+                 INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id
+                 WHERE pm.rights_grant_id=:grant AND p.lifecycle_state='PUBLISHED'
+                 FOR UPDATE"
+            );
+            $published->execute(['grant' => $grantId]);
+            foreach ($published->fetchAll(PDO::FETCH_ASSOC) as $profile) {
+                $suspend = $this->pdo->prepare(
+                    "UPDATE companion_profiles SET lifecycle_state='SUSPENDED',
+                        suspended_at=:suspended, updated_at=:updated
+                     WHERE id=:id AND lifecycle_state='PUBLISHED'"
+                );
+                $suspend->execute([
+                    'suspended' => gmdate('Y-m-d H:i:s', $now),
+                    'updated' => gmdate('Y-m-d H:i:s', $now),
+                    'id' => $profile['profile_id'],
+                ]);
+                if ($suspend->rowCount() === 1) {
+                    $publication = $this->pdo->prepare(
+                        "INSERT INTO companion_profile_publications
+                            (profile_id, revision_id, revision_hash, actor_user_id, action, reason_code, created_at)
+                         VALUES (:profile, :revision, :hash, :actor, 'UNPUBLISH', 'MEDIA_RIGHTS_REVOKED', :created)"
+                    );
+                    $publication->execute([
+                        'profile' => $profile['profile_id'],
+                        'revision' => $profile['current_revision_id'],
+                        'hash' => $profile['content_hash'],
+                        'actor' => $actor->userId,
+                        'created' => gmdate('Y-m-d H:i:s', $now),
+                    ]);
+                }
+            }
+
             $event = $this->pdo->prepare(
                 "INSERT INTO media_rights_events
                     (grant_id, asset_id, actor_user_id, event_type, reason_code, channels_json, created_at)
