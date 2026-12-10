@@ -72,8 +72,14 @@ final class ProfileAdminHttpController
             $display = htmlspecialchars((string) $case['display_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $revision = htmlspecialchars((string) $case['revision_number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $status = htmlspecialchars((string) $case['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $headline = htmlspecialchars((string) ($case['headline'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $biography = htmlspecialchars((string) ($case['biography'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $region = htmlspecialchars((string) ($case['region_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $country = htmlspecialchars((string) ($case['country_code'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $rows .= '<article class="profile-case"><div class="profile-case-heading"><div><h2>' . $display
                 . '</h2><p>' . $slug . ' · Revision ' . $revision . '</p></div><span>' . $status . '</span></div>'
+                . '<section class="profile-case-content"><h3>' . $headline . '</h3><p>' . $biography
+                . '</p><p class="portal-muted">' . $region . ' · ' . $country . '</p></section>'
                 . '<form class="moderation-form" action="/admin/profile/decision" method="post">'
                 . '<input type="hidden" name="case_id" value="' . $caseId . '">'
                 . '<label>Reason code<input name="reason_code" value="REVIEW_COMPLETE" maxlength="64" required pattern="[A-Z0-9_]{3,64}"></label>'
