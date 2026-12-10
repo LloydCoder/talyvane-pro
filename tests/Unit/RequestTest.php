@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\Core\\Http\\Request;
+use Talyvane\Core\Http\Request;
 
 return [
     'normalizes HTTP methods and strips query strings from paths' => static function (): void {
