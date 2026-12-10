@@ -143,10 +143,13 @@ final class PublicDiscoveryQueryService
         $query->execute();
 
         $slugs = [];
-        foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $slug) {
-            if (is_string($slug) && preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/D', $slug) === 1) {
-                $slugs[] = $slug;
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!is_string($row['slug']) || !is_string($row['snapshot_json']) || !is_string($row['content_hash'])
+                || !hash_equals($row['content_hash'], hash('sha256', $row['snapshot_json']))
+                || preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/D', $row['slug']) !== 1) {
+                continue;
             }
+            $slugs[] = $row['slug'];
         }
         return $slugs;
     }
