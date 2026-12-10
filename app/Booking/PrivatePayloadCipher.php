@@ -22,12 +22,13 @@ final class PrivatePayloadCipher
     public function __construct(
         private readonly array $keyring,
         private readonly string $activeKeyVersion,
+        private readonly string $fingerprintKey,
     ) {
         if (!extension_loaded('sodium') || !function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt')) {
             throw new DomainException('Authenticated encryption support is unavailable.');
         }
         if (!preg_match('/\A[a-zA-Z0-9._-]{1,32}\z/D', $activeKeyVersion)
-            || !isset($keyring[$activeKeyVersion])) {
+            || !isset($keyring[$activeKeyVersion]) || strlen($fingerprintKey) !== self::KEY_BYTES) {
             throw new DomainException('Active private-payload key version is not configured.');
         }
         foreach ($keyring as $version => $key) {
@@ -60,12 +61,7 @@ final class PrivatePayloadCipher
 
     public function fingerprint(string $plaintext): string
     {
-        $fingerprintKey = sodium_crypto_generichash(
-            'talyvane.booking.idempotency-fingerprint.v1',
-            $this->keyring[$this->activeKeyVersion],
-            self::KEY_BYTES
-        );
-        return hash_hmac('sha256', $plaintext, $fingerprintKey);
+        return hash_hmac('sha256', $plaintext, $this->fingerprintKey);
     }
 
     public function decrypt(string $ciphertext, string $keyVersion, string $bookingId): string
