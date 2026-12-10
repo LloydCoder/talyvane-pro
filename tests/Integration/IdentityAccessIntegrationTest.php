@@ -42,6 +42,7 @@ return [
         };
 
         $userId = null;
+        $otherUserId = null;
         try {
             $key = bin2hex(random_bytes(32));
             putenv('APP_KEY=' . $key);
@@ -94,6 +95,34 @@ return [
             }
 
             $mfa = new MfaService($pdo, $key);
+            $otherUserId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $otherEmail = 'phase3-other-' . bin2hex(random_bytes(5)) . '@example.test';
+            $otherAccount = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $otherAccount->execute([
+                'id' => $otherUserId,
+                'email' => $otherEmail,
+                'normalized' => strtolower($otherEmail),
+                'hash' => $hasher->hash('another test account passphrase 2026'),
+            ]);
+            $boundEnrollment = $mfa->beginTotpEnrollment($userId, time() + 10);
+            $reassignFactor = $pdo->prepare('UPDATE mfa_methods SET user_id = :other_user_id WHERE id = :method_id');
+            $reassignFactor->execute(['other_user_id' => $otherUserId, 'method_id' => $boundEnrollment['method_id']]);
+            try {
+                $mfa->confirmTotpEnrollment(
+                    $otherUserId,
+                    $boundEnrollment['method_id'],
+                    Totp::codeAt($boundEnrollment['secret'], time() + 10),
+                    time() + 10
+                );
+                throw new RuntimeException('An encrypted TOTP secret must not be transferable between account owners.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'could not be decrypted')) {
+                    throw $exception;
+                }
+            }
             $enrollment = $mfa->beginTotpEnrollment($userId);
             $now = time();
             $codes = $mfa->confirmTotpEnrollment(
@@ -230,8 +259,11 @@ return [
                 throw new RuntimeException('Account lifecycle transition validation failed.');
             }
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
-            if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time())) {
-                throw new RuntimeException('Assigned MFA-authenticated reviewer should be able to complete a case.');
+            if ($verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time(), 1)) {
+                throw new RuntimeException('A verification reviewer without MFA must not make a manual decision.');
+            }
+            if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time(), 2)) {
+                throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
             }
             if (!$verification->hasCurrentAgePass($userId)) {
                 throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
@@ -275,6 +307,10 @@ return [
                 throw new RuntimeException('Provider webhook replay must be rejected.');
             }
         } finally {
+            if (is_string($otherUserId)) {
+                $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                $deleteOther->execute(['id' => $otherUserId]);
+            }
             if (is_string($userId)) {
                 $delete = $pdo->prepare('DELETE FROM users WHERE id = :id');
                 $delete->execute(['id' => $userId]);
