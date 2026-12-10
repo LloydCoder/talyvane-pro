@@ -542,7 +542,7 @@
               'Availability held.'
             )));
           }
-          if (['CONFIRMED', 'DISPUTED'].includes(state)) {
+          if (state === 'CONFIRMED' || (state === 'DISPUTED' && !detail.completion_recorded)) {
             const reason = field('Completion reason code', 'reason_code', 'text', state === 'DISPUTED' ? 'DISPUTE_RESOLVED' : 'SERVICE_COMPLETED');
             detailHost.append(form('Complete booking after required review', [reason], 'Complete booking', values => runAction(
               async () => {
@@ -551,6 +551,8 @@
               },
               'Completion review recorded.'
             )));
+          } else if (state === 'DISPUTED' && detail.completion_recorded) {
+            detailHost.append(element('p', 'record-meta', 'This dispute was raised after completion. A second completion is not permitted; use the documented dispute-handling and privacy/safeguarding procedures.'));
           }
         } catch (error) {
           setStatus(error instanceof Error ? error.message : 'Booking detail is unavailable.', true);
