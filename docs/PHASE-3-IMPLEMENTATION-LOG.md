@@ -54,7 +54,7 @@ Phase 3 implementation candidate is on branch `phase-3/identity-access-complete`
 - MySQL integration tests cover account registration, token digest storage, email verification, password reset, session revocation, MFA challenge/replay/recovery and cross-challenge account-wide MFA throttling, login throttling, dual-control role assignment, age verification, webhook replay, account suspension and migration rollback/reapply.
 - The original candidate passed PHP 8.5.13 and PHP 8.6.0 with 68 tests per runtime, MySQL 8.4, lint, preflight, DB connectivity, route/asset smoke tests, Semgrep and Gitleaks.
 - A subsequent forensic review identified and fixed a cross-challenge MFA brute-force weakness. A regression test exercises five separate challenges; the HTTP runtime is wired to the same persistent throttle service.
-- The revised head is undergoing a fresh full PHP 8.5/8.6, MySQL 8.4, Semgrep and Gitleaks run. Do not treat the original candidate's green result as verification of the revised head.
+- The MFA throttle regression fix passed the revised PHP 8.5/8.6 and security workflows. A subsequent forensic review also fixed the provider-webhook reviewer-revocation path: the locked verification case now supplies `assigned_reviewer_id` (rather than an undefined local), with integration coverage that confirms scoped reviewer access is revoked after provider finalization.
 - These results validate GitHub CI only, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
 
 ## Explicitly deferred / external gates
