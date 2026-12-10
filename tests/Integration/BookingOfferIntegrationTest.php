@@ -83,6 +83,28 @@ return [
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
         $safetyReviewerId = $makeUser('offer-safety-reviewer', 'safety_reviewer');
+        $secondSafetyReviewerId = $makeUser('offer-safety-reviewer-two', 'safety_reviewer');
+        $safeguarding = new BookingSafeguardingReviewService($pdo, $sessions, $authorization);
+        $makeMfaSession = static function (string $userId) use ($pdo, $sessions): string {
+            $challengeId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $now = time();
+            $pdo->prepare(
+                'INSERT INTO auth_challenges
+                 (id, user_id, challenge_hash, attempts, expires_at, consumed_at, verified_at, created_at)
+                 VALUES (:id, :user, :hash, 0, :expires, :consumed, :verified, :created)'
+            )->execute([
+                'id' => $challengeId,
+                'user' => $userId,
+                'hash' => hash('sha256', random_bytes(32)),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => gmdate('Y-m-d H:i:s', $now),
+                'verified' => gmdate('Y-m-d H:i:s', $now),
+                'created' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            return $sessions->createFromMfaChallenge($userId, $challengeId, $now)->sessionToken;
+        };
+        $safetySessionToken = $makeMfaSession($safetyReviewerId);
+        $secondSafetySessionToken = $makeMfaSession($secondSafetyReviewerId);
 
         $verifyParticipant = static function (string $userId) use ($pdo): void {
             $insert = $pdo->prepare(
@@ -305,6 +327,37 @@ return [
             }
             return [$bookingId, $offerId];
         };
+        
+        [$escalatedBookingId, $escalatedOfferId] = $runOffer('SAFEGUARD_ESCALATE_' . bin2hex(random_bytes(4)));
+        $offers->respond($escalatedOfferId, $companionId, 'ACCEPT');
+        $safeguarding->review($safetySessionToken, $escalatedBookingId, 'ESCALATE', 'COERCION_REPORT');
+        $escalationQueue = $safeguarding->queue($secondSafetySessionToken);
+        if (!in_array($escalatedBookingId, array_column($escalationQueue, 'booking_id'), true)) {
+            throw new RuntimeException('Escalated safeguarding cases must enter the independent reviewer queue.');
+        }
+        $escalationNotice = $pdo->prepare(
+            "SELECT COUNT(*) FROM booking_notification_outbox
+             WHERE booking_id = :booking AND recipient_user_id = :reviewer
+               AND template_key = 'booking.safeguarding_review_required'"
+        );
+        $escalationNotice->execute(['booking' => $escalatedBookingId, 'reviewer' => $secondSafetyReviewerId]);
+        if ((int) $escalationNotice->fetchColumn() !== 1) {
+            throw new RuntimeException('Escalation must notify an authorized independent safeguarding reviewer with generic content.');
+        }
+        $sameReviewerResolutionRejected = false;
+        try {
+            $safeguarding->review($safetySessionToken, $escalatedBookingId, 'CLEARED', 'REVIEWED_AGAIN');
+        } catch (DomainException) {
+            $sameReviewerResolutionRejected = true;
+        }
+        if (!$sameReviewerResolutionRejected) {
+            throw new RuntimeException('The reviewer who escalated a case must not clear their own escalation.');
+        }
+        $safeguarding->review($secondSafetySessionToken, $escalatedBookingId, 'CLEARED', 'INDEPENDENT_CLEARANCE');
+        $resolvedQueue = $safeguarding->queue($secondSafetySessionToken);
+        if (in_array($escalatedBookingId, array_column($resolvedQueue, 'booking_id'), true)) {
+            throw new RuntimeException('A current independent clearance must remove the case from the escalation queue.');
+        }
 
         [$acceptedBookingId, $acceptedOfferId] = $runOffer('OFFER_ACCEPT_' . bin2hex(random_bytes(4)));
         $wrongActorRejected = false;
