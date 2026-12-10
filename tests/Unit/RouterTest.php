@@ -25,8 +25,16 @@ return [
         $router = new Router();
         $router->get('/health', static fn (Request $request): Response => Response::text('ok'));
         $response = $router->dispatch(Request::create('POST', '/health'));
-        if ($response->status() !== 405 || ($response->headers()['Allow'] ?? '') !== 'GET') {
-            throw new RuntimeException('Expected HTTP 405 with an Allow: GET header.');
+        if ($response->status() !== 405 || ($response->headers()['Allow'] ?? '') !== 'GET, HEAD') {
+            throw new RuntimeException('Expected HTTP 405 with an Allow: GET, HEAD header.');
+        }
+    },
+    'supports HEAD requests through GET routes without returning a body' => static function (): void {
+        $router = new Router();
+        $router->get('/health', static fn (Request $request): Response => Response::text('ok'));
+        $response = $router->dispatch(Request::create('HEAD', '/health'));
+        if ($response->status() !== 200 || $response->body() !== '') {
+            throw new RuntimeException('HEAD should return GET headers and no body.');
         }
     },
     'rejects duplicate method and path registrations' => static function (): void {
