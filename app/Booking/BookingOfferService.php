@@ -34,7 +34,7 @@ final class BookingOfferService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, jurisdiction_code, status FROM booking_requests WHERE id = :id FOR UPDATE'
+                'SELECT id, client_user_id, jurisdiction_code, assigned_concierge_user_id, status FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
@@ -48,6 +48,10 @@ final class BookingOfferService
                 $authLevel
             )) {
                 throw new DomainException('Concierge is not authorized to create this offer.');
+            }
+            if (!is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
+                throw new DomainException('Only the assigned concierge may create this offer.');
             }
             (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
             (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
