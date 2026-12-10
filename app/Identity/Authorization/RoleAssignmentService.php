@@ -6,6 +6,7 @@ namespace Talyvane\Identity\Authorization;
 
 use PDO;
 use RuntimeException;
+use Talyvane\Identity\Session\SessionService;
 use Throwable;
 
 final class RoleAssignmentService
@@ -22,20 +23,24 @@ final class RoleAssignmentService
     public function __construct(
         private readonly PDO $pdo,
         private readonly AuthorizationService $authorization,
+        private readonly SessionService $sessions,
     ) {
     }
 
     public function assign(
-        string $actorId,
+        string $actorSessionToken,
         string $targetUserId,
         string $roleSlug,
         string $scopeType,
         ?string $scopeId,
-        int $actorAuthLevel,
-        ?string $secondApproverId = null,
-        int $secondApproverAuthLevel = 1,
+        ?string $secondApproverSessionToken = null,
     ): void {
-        if ($actorId === '' || $targetUserId === '' || $actorId === $targetUserId) {
+        $actor = $this->sessions->authenticate($actorSessionToken);
+        if ($actor === null) {
+            throw new RuntimeException('Role assignment requires an active authenticated session.');
+        }
+        $actorId = $actor->userId;
+        if ($targetUserId === '' || $actorId === $targetUserId) {
             throw new RuntimeException('Role assignment requires a separate acting administrator.');
         }
         if (!in_array($scopeType, ['global', 'own', 'agency', 'case'], true)) {
@@ -47,17 +52,24 @@ final class RoleAssignmentService
         if (in_array($scopeType, ['agency', 'case'], true) && ($scopeId === null || $scopeId === '')) {
             throw new RuntimeException('Scoped role assignment requires a scope identifier.');
         }
-        if (!$this->authorization->allows($actorId, 'user.roles.manage', ['owner_id' => $targetUserId], $actorAuthLevel)) {
+        if (!$this->authorization->allows($actorId, 'user.roles.manage', ['owner_id' => $targetUserId], $actor->authLevel)) {
             throw new RuntimeException('Role assignment permission denied.');
+        }
+
+        $secondApproverId = null;
+        if ($secondApproverSessionToken !== null) {
+            $secondApprover = $this->sessions->authenticate($secondApproverSessionToken);
+            $secondApproverId = $secondApprover?->userId;
+        } else {
+            $secondApprover = null;
         }
 
         if (in_array($roleSlug, self::DUAL_CONTROL_ROLES, true)) {
             if (
-                $secondApproverId === null
-                || $secondApproverId === ''
+                $secondApprover === null
                 || $secondApproverId === $actorId
                 || $secondApproverId === $targetUserId
-                || !$this->authorization->allows($secondApproverId, 'user.roles.manage', ['owner_id' => $targetUserId], $secondApproverAuthLevel)
+                || !$this->authorization->allows($secondApproverId, 'user.roles.manage', ['owner_id' => $targetUserId], $secondApprover->authLevel)
             ) {
                 throw new RuntimeException('This privileged role requires an independent second approver.');
             }
