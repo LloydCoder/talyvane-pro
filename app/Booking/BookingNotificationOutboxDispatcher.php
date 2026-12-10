@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Talyvane\Booking;
+
+use PDO;
+use Throwable;
+use Talyvane\Identity\MailTransport;
+
+final class BookingNotificationOutboxDispatcher
+{
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly MailTransport $transport,
+        private readonly BookingNotificationTemplateCatalog $templates = new BookingNotificationTemplateCatalog(),
+        private readonly int $maxAttempts = 5,
+    ) {
+        if ($maxAttempts < 1 || $maxAttempts > 20) {
+            throw new \InvalidArgumentException('Outbox maximum attempts must be between 1 and 20.');
+        }
+    }
+
+    /**
+     * Claims a bounded batch in a short transaction and sends outside the lock.
+     * The payload_json column is intentionally never rendered into outbound mail.
+     */
+    public function dispatch(int $batchSize = 10): int
+    {
+        if ($batchSize < 1 || $batchSize > 100) {
+            throw new \InvalidArgumentException('Outbox batch size must be between 1 and 100.');
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->query(
+                "SELECT o.id, o.recipient_user_id, o.template_key, o.attempts, o.claim_token, u.email
+                 FROM booking_notification_outbox o
+                 INNER JOIN users u ON u.id = o.recipient_user_id
+                 WHERE o.channel = 'EMAIL'
+                   AND u.status = 'ACTIVE'
+                   AND u.email_verified_at IS NOT NULL
+                   AND o.available_at <= UTC_TIMESTAMP()
+                   AND (o.status = 'PENDING'
+                        OR (o.status = 'PROCESSING' AND o.claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE))
+                 ORDER BY o.available_at, o.id
+                 LIMIT " . $batchSize . " FOR UPDATE SKIP LOCKED"
+            );
+            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+            $claimed = [];
+            $claim = $this->pdo->prepare(
+                "UPDATE booking_notification_outbox
+                 SET status = 'PROCESSING', claim_token = :token, claimed_at = UTC_TIMESTAMP(), attempts = attempts + 1
+                 WHERE id = :id"
+            );
+            foreach ($rows as $row) {
+                $token = bin2hex(random_bytes(32));
+                $claim->execute(['token' => $token, 'id' => $row['id']]);
+                $claimed[] = [
+                    'id' => (int) $row['id'],
+                    'recipient' => (string) $row['email'],
+                    'template' => (string) $row['template_key'],
+                    'attempts' => (int) $row['attempts'] + 1,
+                    'token' => $token,
+                ];
+            }
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+
+        $sent = 0;
+        foreach ($claimed as $item) {
+            try {
+                $message = $this->templates->render($item['template']);
+                $this->transport->send($item['recipient'], $message['subject'], $message['body']);
+                $update = $this->pdo->prepare(
+                    "UPDATE booking_notification_outbox
+                     SET status = 'SENT', sent_at = UTC_TIMESTAMP(), claim_token = NULL, claimed_at = NULL
+                     WHERE id = :id AND status = 'PROCESSING' AND claim_token = :token"
+                );
+                $update->execute(['id' => $item['id'], 'token' => $item['token']]);
+                if ($update->rowCount() === 1) {
+                    ++$sent;
+                }
+            } catch (Throwable) {
+                $terminal = $item['attempts'] >= $this->maxAttempts;
+                $delay = min(3600, 30 * (2 ** min(7, $item['attempts'] - 1)));
+                $update = $this->pdo->prepare(
+                    "UPDATE booking_notification_outbox
+                     SET status = :status, available_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL :delay SECOND),
+                         claim_token = NULL, claimed_at = NULL
+                     WHERE id = :id AND status = 'PROCESSING' AND claim_token = :token"
+                );
+                $update->execute([
+                    'status' => $terminal ? 'FAILED' : 'PENDING',
+                    'delay' => $delay,
+                    'id' => $item['id'],
+                    'token' => $item['token'],
+                ]);
+            }
+        }
+
+        return $sent;
+    }
+}
