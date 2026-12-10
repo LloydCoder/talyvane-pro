@@ -4,6 +4,8 @@ declare(strict_types=1);
 use Talyvane\Core\Config\Environment;
 use Talyvane\Core\Config\Config;
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingNotificationOutboxDispatcher;
+use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Core\Database\DatabaseConfig;
 use Talyvane\Core\Database\DatabaseHealthCheck;
@@ -32,6 +34,13 @@ try{
   $count=(new BookingOfferService($pdo,new AuthorizationService($pdo)))->expireDue(50);
   fwrite(STDOUT,"Expired offers processed: ".$count.PHP_EOL);exit(0);
  }
+ if($command==='booking:notifications:dispatch'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $transport=new NativePhpMailTransport(Config::string('MAIL_FROM_ADDRESS'),Config::string('MAIL_FROM_NAME','Maison Privé'));
+  $count=(new BookingNotificationOutboxDispatcher($pdo,$transport))->dispatch(10);
+  fwrite(STDOUT,"Booking notifications sent: ".$count.PHP_EOL);exit(0);
+ }
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
@@ -40,5 +49,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:notifications:dispatch\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}
