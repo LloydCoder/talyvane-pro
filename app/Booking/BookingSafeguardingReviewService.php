@@ -94,8 +94,8 @@ final class BookingSafeguardingReviewService
             );
             $bookingQuery->execute(['id' => $bookingId]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($booking) || $booking['status'] !== 'ACCEPTED') {
-                throw new DomainException('Safeguarding review is only available for an accepted booking request.');
+            if (!is_array($booking) || !in_array($booking['status'], ['ACCEPTED', 'CONFIRMED', 'DISPUTED'], true)) {
+                throw new DomainException('Safeguarding review is unavailable for this booking state.');
             }
             $companionOwner = null;
             if (is_string($booking['companion_profile_id'])) {
@@ -143,12 +143,14 @@ final class BookingSafeguardingReviewService
                 'INSERT INTO booking_events
                  (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
                   reason_code, context_json, occurred_at)
-                 VALUES (:booking, :sequence, \'ACCEPTED\', \'ACCEPTED\', :actor, \'SAFETY\',
+                 VALUES (:booking, :sequence, :from_state, :to_state, :actor, \'SAFETY\',
                          :reason, :context, :occurred)'
             );
             $event->execute([
                 'booking' => $bookingId,
                 'sequence' => (int) $sequenceQuery->fetchColumn(),
+                'from_state' => (string) $booking['status'],
+                'to_state' => (string) $booking['status'],
                 'actor' => $reviewer->userId,
                 'reason' => $reasonCode,
                 'context' => json_encode(['review_id' => $reviewId, 'outcome' => $outcome], JSON_THROW_ON_ERROR),
