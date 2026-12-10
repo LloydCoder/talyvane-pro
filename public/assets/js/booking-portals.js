@@ -413,66 +413,100 @@
           }
           detailHost.append(element('h3', 'form-title', 'Audit timeline'), timeline);
           const controls = element('div', 'action-grid');
-          controls.append(button('Triage', () => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/triage', 'POST', {}),
-            'Request triaged.'
-          )));
-          controls.append(button('Confirm booking', () => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/confirm', 'POST', {}),
-            'Booking confirmed.'
-          ), 'button-primary'));
-          controls.append(button('Cancel booking', () => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/cancel', 'POST', { reason_code: 'OPERATOR_CANCELLED' }),
-            'Booking cancelled.'
-          ), 'button-danger'));
-          if (['CONFIRMED', 'COMPLETED'].includes(booking.status)) {
+          const state = booking.status;
+          const path = '/concierge/bookings/' + encodeURIComponent(booking.booking_id);
+          if (state === 'SUBMITTED') {
+            controls.append(button('Triage request', () => runAction(async () => {
+              await api(path + '/triage', 'POST', {});
+              await loadConcierge();
+            }, 'Request triaged.')));
+          }
+          if (['SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION', 'OFFERED', 'ACCEPTED', 'CONFIRMED', 'DISPUTED'].includes(state)) {
+            controls.append(button('Cancel booking', () => runAction(async () => {
+              await api(path + '/cancel', 'POST', { reason_code: 'OPERATOR_CANCELLED' });
+              await loadConcierge();
+            }, 'Booking cancelled.'), 'button-danger'));
+          }
+          if (state === 'CONFIRMED') {
             const disputeReason = selectField('Dispute reason', 'reason_code', [
               ['SAFETY_CONCERN', 'Safety concern'],
               ['SERVICE_ISSUE', 'Service issue'],
               ['OTHER_CONCERN', 'Other concern']
             ]);
             detailHost.append(form('Escalate booking to disputed state', [disputeReason], 'Record dispute', values => runAction(
-              () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/dispute', 'POST', values),
+              async () => {
+                await api(path + '/dispute', 'POST', values);
+                await loadConcierge();
+              },
               'Dispute recorded.'
             )));
           }
           detailHost.append(controls);
-          const assignment = field('Target concierge user ID', 'concierge_user_id');
-          detailHost.append(form('Assign or reassign request', [assignment], 'Assign request', values => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/assign', 'POST', values),
-            'Assignment recorded.'
-          )));
-          const clarification = field('Clarification reason code', 'reason_code', 'text', 'CLARIFY_REQUIREMENTS');
-          detailHost.append(form('Request more information', [clarification], 'Request information', values => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/request-information', 'POST', values),
-            'Clarification requested.'
-          )));
-          const profile = field('Companion profile ID', 'companion_profile_id');
-          const offerExpiry = field('Offer expiry (your local time)', 'expires_at', 'datetime-local');
-          detailHost.append(form('Create companion offer', [profile, offerExpiry], 'Create offer', values => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/offer', 'POST', {
-              companion_profile_id: values.companion_profile_id, expires_at_utc: utcValue(values.expires_at)
-            }),
-            'Offer created.'
-          )));
-          const reason = field('Completion reason code', 'reason_code', 'text', 'SERVICE_COMPLETED');
-          detailHost.append(form('Complete confirmed booking', [reason], 'Complete booking', values => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/complete', 'POST', values),
-            'Completion review recorded.'
-          )));
-          const holdWindow = field('Availability window ID', 'availability_window_id');
-          const holdStart = field('Reservation starts (your local time)', 'starts_at', 'datetime-local');
-          const holdEnd = field('Reservation ends (your local time)', 'ends_at', 'datetime-local');
-          const holdExpiry = field('Temporary hold expires (your local time)', 'expires_at', 'datetime-local');
-          detailHost.append(form('Reserve companion availability', [holdWindow, holdStart, holdEnd, holdExpiry], 'Place hold', values => runAction(
-            () => api('/concierge/bookings/' + encodeURIComponent(booking.booking_id) + '/availability-holds', 'POST', {
-              availability_window_id: values.availability_window_id,
-              starts_at_utc: utcValue(values.starts_at),
-              ends_at_utc: utcValue(values.ends_at),
-              expires_at_utc: utcValue(values.expires_at)
-            }),
-            'Availability held.'
-          )));
+
+          if (['SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION'].includes(state)) {
+            const assignment = field('Target concierge user ID', 'concierge_user_id');
+            detailHost.append(form('Assign or reassign request', [assignment], 'Assign request', values => runAction(
+              async () => {
+                await api(path + '/assign', 'POST', values);
+                await loadConcierge();
+              },
+              'Assignment recorded.'
+            )));
+          }
+          if (state === 'TRIAGED') {
+            const clarification = field('Clarification reason code', 'reason_code', 'text', 'CLARIFY_REQUIREMENTS');
+            detailHost.append(form('Request more information', [clarification], 'Request information', values => runAction(
+              async () => {
+                await api(path + '/request-information', 'POST', values);
+                await loadConcierge();
+              },
+              'Clarification requested.'
+            )));
+            const profile = field('Companion profile ID', 'companion_profile_id');
+            const offerExpiry = field('Offer expiry (your local time)', 'expires_at', 'datetime-local');
+            detailHost.append(form('Create companion offer', [profile, offerExpiry], 'Create offer', values => runAction(
+              async () => {
+                await api(path + '/offer', 'POST', {
+                  companion_profile_id: values.companion_profile_id,
+                  expires_at_utc: utcValue(values.expires_at)
+                });
+                await loadConcierge();
+              },
+              'Offer created.'
+            )));
+          }
+          if (state === 'ACCEPTED') {
+            controls.append(button('Confirm booking', () => runAction(async () => {
+              await api(path + '/confirm', 'POST', {});
+              await loadConcierge();
+            }, 'Booking confirmed.'), 'button-primary'));
+            const holdWindow = field('Availability window ID', 'availability_window_id');
+            const holdStart = field('Reservation starts (your local time)', 'starts_at', 'datetime-local');
+            const holdEnd = field('Reservation ends (your local time)', 'ends_at', 'datetime-local');
+            const holdExpiry = field('Temporary hold expires (your local time)', 'expires_at', 'datetime-local');
+            detailHost.append(form('Reserve companion availability', [holdWindow, holdStart, holdEnd, holdExpiry], 'Place hold', values => runAction(
+              async () => {
+                await api(path + '/availability-holds', 'POST', {
+                  availability_window_id: values.availability_window_id,
+                  starts_at_utc: utcValue(values.starts_at),
+                  ends_at_utc: utcValue(values.ends_at),
+                  expires_at_utc: utcValue(values.expires_at)
+                });
+                await loadConcierge();
+              },
+              'Availability held.'
+            )));
+          }
+          if (['CONFIRMED', 'DISPUTED'].includes(state)) {
+            const reason = field('Completion reason code', 'reason_code', 'text', 'SERVICE_COMPLETED');
+            detailHost.append(form('Complete booking after required review', [reason], 'Complete booking', values => runAction(
+              async () => {
+                await api(path + '/complete', 'POST', values);
+                await loadConcierge();
+              },
+              'Completion review recorded.'
+            )));
+          }
         } catch (error) {
           setStatus(error instanceof Error ? error.message : 'Booking detail is unavailable.', true);
         }
