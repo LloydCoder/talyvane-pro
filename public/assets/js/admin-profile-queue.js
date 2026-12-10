@@ -13,6 +13,24 @@
   (async () => {
     try {
       const csrf = await refreshCsrf();
+      document.querySelectorAll('.assignment-form').forEach((form) => {
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          if (!window.confirm('Assign this moderation case to the selected MFA-qualified reviewer?')) return;
+          try {
+            const body = new URLSearchParams(new FormData(form));
+            const response = await fetch('/admin/profile/assign', {
+              method: 'POST', credentials: 'same-origin',
+              headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+              body: body.toString()
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.status || 'Reviewer assignment rejected.');
+            say('Reviewer assigned. Refreshing the moderation queue.');
+            window.location.reload();
+          } catch (error) { say(error.message); }
+        });
+      });
       document.querySelectorAll('.moderation-form').forEach((form) => {
         form.addEventListener('submit', async (event) => {
           event.preventDefault();
