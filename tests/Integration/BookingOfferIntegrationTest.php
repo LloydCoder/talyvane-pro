@@ -100,5 +100,22 @@ return [
         if ($offers->expireDue(10) !== 0) {
             throw new RuntimeException('Offer expiry must be idempotent.');
         }
+
+        [$cancelledBookingId, $cancelledOfferId] = $runOffer('OFFER_CANCEL_' . bin2hex(random_bytes(4)));
+        $repository->transition(
+            $cancelledBookingId,
+            $clientId,
+            'CLIENT',
+            'CANCELLED',
+            ['reason_code' => 'CLIENT_CANCELLED']
+        );
+        $cancelledOffer = $pdo->prepare('SELECT status FROM booking_offers WHERE id = :id');
+        $cancelledOffer->execute(['id' => $cancelledOfferId]);
+        if ($cancelledOffer->fetchColumn() !== 'CANCELLED') {
+            throw new RuntimeException('Cancelling a booking must close its outstanding offer.');
+        }
+        if ($offers->expireDue(10) !== 0) {
+            throw new RuntimeException('Cancelled offers must not be reprocessed by the expiry worker.');
+        }
     },
 ];
