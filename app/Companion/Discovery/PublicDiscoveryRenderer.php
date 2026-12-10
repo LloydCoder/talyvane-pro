@@ -275,10 +275,11 @@ final class PublicDiscoveryRenderer
                 . '" alt="' . $this->e($image['alt_text']) . '" loading="lazy" decoding="async"></figure>';
         }
 
+        $categoryLabels = self::CATEGORY_LABELS[$locale] ?? self::CATEGORY_LABELS['en'];
         $categories = '';
         foreach (($profile['categories'] ?? []) as $category) {
             if (is_string($category)) {
-                $categories .= '<li>' . $this->e($category) . '</li>';
+                $categories .= '<li>' . $this->e($categoryLabels[$category] ?? $category) . '</li>';
             }
         }
         $badges = '';
