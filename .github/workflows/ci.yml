@@ -13,6 +13,27 @@ jobs:
   verify:
     name: PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: talyvane_test
+          MYSQL_USER: talyvane
+          MYSQL_PASSWORD: test_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: talyvane_test
+      DB_USER: talyvane
+      DB_PASSWORD: test_password
     strategy:
       fail-fast: false
       matrix:
@@ -28,5 +49,5 @@ jobs:
           coverage: none
       - name: Lint PHP files
         run: make lint
-      - name: Run tests
+      - name: Run unit and database integration tests
         run: make test
