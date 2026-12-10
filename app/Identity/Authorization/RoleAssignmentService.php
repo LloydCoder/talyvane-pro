@@ -34,8 +34,10 @@ final class RoleAssignmentService
         string $scopeType,
         ?string $scopeId,
         ?string $secondApproverSessionToken = null,
+        ?int $now = null,
     ): void {
-        $actor = $this->sessions->authenticate($actorSessionToken);
+        $now ??= time();
+        $actor = $this->sessions->authenticate($actorSessionToken, $now);
         if ($actor === null) {
             throw new RuntimeException('Role assignment requires an active authenticated session.');
         }
@@ -58,7 +60,7 @@ final class RoleAssignmentService
 
         $secondApproverId = null;
         if ($secondApproverSessionToken !== null) {
-            $secondApprover = $this->sessions->authenticate($secondApproverSessionToken);
+            $secondApprover = $this->sessions->authenticate($secondApproverSessionToken, $now);
             $secondApproverId = $secondApprover?->userId;
         } else {
             $secondApprover = null;
