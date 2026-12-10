@@ -40,6 +40,7 @@ return [
             'booking_safeguarding_reviews',
             'booking_notification_outbox',
             'booking_activity_consent_events',
+            'booking_offers',
         ];
         $query = $pdo->prepare(
             'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
@@ -85,6 +86,13 @@ return [
                 throw new RuntimeException('Booking outbox schema is missing lease/retry column: ' . $column);
             }
         }
+        $offerColumns = $pdo->query('SHOW COLUMNS FROM booking_offers')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['id', 'booking_id', 'companion_profile_id', 'offered_by_user_id', 'status', 'expires_at', 'responded_at', 'reason_code'] as $column) {
+            if (!in_array($column, $offerColumns, true)) {
+                throw new RuntimeException('Booking offer schema is missing column: ' . $column);
+            }
+        }
+
         $permission = $pdo->query(
             "SELECT p.requires_mfa
              FROM permissions p
