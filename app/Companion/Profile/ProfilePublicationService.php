@@ -90,7 +90,9 @@ final class ProfilePublicationService
                 'media_rights_valid' => $mediaValid,
                 'jurisdiction_allowed' => $profile['jurisdiction_status'] === 'APPROVED',
                 'revision_hash_matches' => is_string($profile['content_hash'])
-                    && preg_match('/\A[a-f0-9]{64}\z/D', (string) $profile['content_hash']) === 1,
+                    && preg_match('/\\A[a-f0-9]{64}\\z/D', (string) $profile['content_hash']) === 1
+                    && is_string($profile['snapshot_json'])
+                    && hash_equals((string) $profile['content_hash'], hash('sha256', (string) $profile['snapshot_json'])),
             ];
             if (!$this->policy->allows($facts)) {
                 $this->pdo->rollBack();
