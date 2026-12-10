@@ -1,6 +1,6 @@
 # Phase 4 — Profile Data Dictionary and Authorization Matrix
 
-This document is the Phase 4 schema design baseline. It is not yet a migration. Final DDL follows review of field classification, lifecycle constraints, indexes, retention and authorization tests.
+This document describes the implemented schema in `database/migrations/20261210130000_create_companion_profile_domain.php`. The migration is the executable source of truth; this dictionary records field classification, invariants and authorization expectations.
 
 ## Data classification
 
@@ -46,9 +46,10 @@ This document is the Phase 4 schema design baseline. It is not yet a migration. 
 - Originals remain outside public document root.
 - Quarantine is the only initial state; public delivery requires a generated rendition and all gates passing.
 
-### media_rights_grants
+### media_rights_grants / media_rights_events
 - Asset-specific subject permission, purpose, channels, scope, grant actor/source and timestamp.
 - Revocation timestamp and reason are durable.
+- `media_rights_events` is append-only and records grant/revoke actor, channel snapshot, reason and time.
 - Rights withdrawal blocks delivery immediately; no reliance on cache expiry alone.
 - Evidence reference is private and points to controlled evidence storage, not a public URL.
 
@@ -63,14 +64,17 @@ This document is the Phase 4 schema design baseline. It is not yet a migration. 
 - Events are append-only and record actor, decision, reason code and time.
 - Reviewer notes are private and never returned by public projection.
 
-### profile_badges
+### profile_badges / companion_profile_badges / profile_badge_events
 - Badge catalogue has server-owned eligibility rules and display priority.
+- Assignments carry actor, assignment time, optional expiry, revocation time and reason.
+- `profile_badge_events` is append-only for assign/replace/revoke operations.
 - VERIFIED derives only from a valid current verification record; AVAILABLE is not implemented until a real availability source exists.
 - VIP, EXCLUSIVE, PREMIUM and EDITOR'S PICK require explicit business policy and recorded staff authority.
 - Client requests and browser form fields cannot assign badges.
 
-### companion_profile_publications
-- Append-only publish/unpublish events bind profile ID, revision ID/hash, actor and time.
+### profile_consent_events / profile_compliance_events / companion_profile_publications
+- Consent and jurisdiction decisions have append-only actor, version/status, reason and timestamp history.
+- Publication/unpublication events bind profile ID, revision ID/hash, actor and time.
 - Public read model includes only the active approved revision and active approved renditions.
 - Unpublish/suspension and rights revocation invalidate the public read model synchronously.
 
@@ -91,6 +95,7 @@ The public projection is an explicit DTO with only slug, display name, headline,
 It must never include internal IDs, owner IDs, emails, phone numbers, DOB, verification provider names/references, reviewer notes, case IDs, private storage keys, original filenames, raw upload metadata, or unpublished revisions.
 
 ## Migration and retention policy
-- Do not create DDL until the above invariants are covered by integration tests and approved.
+- The profile schema is implemented by the Phase 4 migration. Changes must be additive migrations; do not rewrite an applied migration checksum.
 - All new tables use InnoDB, utf8mb4 and explicit foreign keys/indexes.
-- Retention and erasure must be compatible with legal holds and Phase 10 privacy workflows.
+- Migration rollback must follow dependency order; integration tests preserve the shared migration ledger.
+- Retention and erasure must be compatible with legal holds and the later privacy/erasure workflow.
