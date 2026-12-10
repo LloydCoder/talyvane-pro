@@ -2,6 +2,15 @@
 <?php
 declare(strict_types=1);
 use Talyvane\Core\Config\Environment;
+use Talyvane\Core\Config\Config;
+use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\AvailabilityReservationService;
+use Talyvane\Booking\BookingPrivacyRetentionService;
+use Talyvane\Booking\BookingPayloadRotationService;
+use Talyvane\Booking\PrivatePayloadCipher;
+use Talyvane\Booking\BookingNotificationOutboxDispatcher;
+use Talyvane\Identity\NativePhpMailTransport;
+use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Core\Database\DatabaseConfig;
 use Talyvane\Core\Database\DatabaseHealthCheck;
 use Talyvane\Core\Database\MigrationRunner;
@@ -23,6 +32,56 @@ try{
   putenv('APP_BOOTSTRAP_ADMIN_PASSWORD');unset($_ENV['APP_BOOTSTRAP_ADMIN_PASSWORD']);
   fwrite(STDOUT,"Initial administrator created: ".$userId.PHP_EOL."Sign in and enrol TOTP MFA before using privileged capabilities.".PHP_EOL);exit(0);
  }
+ if($command==='booking:payload:rotate'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
+  $keyring=[];
+  foreach(explode(',',Config::string('BOOKING_PAYLOAD_KEYRING','')) as $entry){
+   if(trim($entry)==='')continue;
+   $parts=explode(':',trim($entry),2);
+   if(count($parts)!==2){fwrite(STDERR,"Booking payload keyring configuration is invalid.\\n");exit(1);}
+   $key=base64_decode($parts[1],true);
+   if(!is_string($key)||strlen($key)!==32){fwrite(STDERR,"Booking payload keyring configuration is invalid.\\n");exit(1);}
+   $keyring[$parts[0]]=$key;
+  }
+  $fingerprintKey=base64_decode(Config::string('BOOKING_PAYLOAD_FINGERPRINT_KEY',''),true);
+  if(!is_string($fingerprintKey)||strlen($fingerprintKey)!==32){fwrite(STDERR,"Booking payload fingerprint key configuration is invalid.\\n");exit(1);}
+  $activeVersion=Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION','');
+  $cipher=new PrivatePayloadCipher($keyring,$activeVersion,$fingerprintKey);
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new BookingPayloadRotationService($pdo,$cipher,$activeVersion))->rotateDue(50);
+  fwrite(STDOUT,"Private booking payloads rotated: ".$count.PHP_EOL);exit(0);
+ }
+ if($command==='booking:privacy:retention'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
+  $days=Config::int('BOOKING_PRIVATE_RETENTION_DAYS',0,0,3650);
+  if($days<1){fwrite(STDERR,"BOOKING_PRIVATE_RETENTION_DAYS must be configured before retention can run.\\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new BookingPrivacyRetentionService($pdo,$days))->purgeDue(50);
+  fwrite(STDOUT,"Private booking payloads purged: ".$count.PHP_EOL);exit(0);
+ }
+ if($command==='booking:availability:expire'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new AvailabilityReservationService($pdo,new AuthorizationService($pdo)))->expireDue(50);
+  fwrite(STDOUT,"Expired availability holds processed: ".$count.PHP_EOL);exit(0);
+ }
+ if($command==='booking:offers:expire'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new BookingOfferService($pdo,new AuthorizationService($pdo)))->expireDue(50);
+  fwrite(STDOUT,"Expired offers processed: ".$count.PHP_EOL);exit(0);
+ }
+ if($command==='booking:notifications:dispatch'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $transport=new NativePhpMailTransport(Config::string('MAIL_FROM_ADDRESS'),Config::string('MAIL_FROM_NAME','Maison Privé'));
+  $dispatcher=new BookingNotificationOutboxDispatcher($pdo,$transport);
+  $count=$dispatcher->dispatch(10);
+  $stats=$dispatcher->statusCounts();
+  fwrite(STDOUT,"Booking notifications sent: ".$count.PHP_EOL);
+  fwrite(STDOUT,"Outbox pending: ".$stats['PENDING']."; processing: ".$stats['PROCESSING']."; failed: ".$stats['FAILED'].PHP_EOL);
+  exit($stats['FAILED']>0?2:0);
+ }
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
@@ -31,5 +90,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, booking:notifications:dispatch\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}

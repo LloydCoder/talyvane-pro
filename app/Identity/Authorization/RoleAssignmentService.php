@@ -37,13 +37,13 @@ final class RoleAssignmentService
         ?int $now = null,
     ): void {
         $now ??= time();
-        if ($targetUserId === '' || !in_array($scopeType, ['global', 'own', 'agency', 'case'], true)) {
+        if ($targetUserId === '' || !in_array($scopeType, ['global', 'own', 'agency', 'case', 'booking'], true)) {
             throw new RuntimeException('Role assignment target or scope is invalid.');
         }
         if (($scopeType === 'global' || $scopeType === 'own') && $scopeId !== null) {
             throw new RuntimeException('Global and own scopes must not carry a scope identifier.');
         }
-        if (in_array($scopeType, ['agency', 'case'], true) && ($scopeId === null || $scopeId === '')) {
+        if (in_array($scopeType, ['agency', 'case', 'booking'], true) && ($scopeId === null || $scopeId === '')) {
             throw new RuntimeException('Scoped role assignment requires a scope identifier.');
         }
 

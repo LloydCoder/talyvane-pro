@@ -93,6 +93,15 @@ return [
             if ($identity === null || $identity->userId !== $userId || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
                 throw new RuntimeException('Session authentication or session-bound CSRF verification failed.');
             }
+            $csrfNow = time();
+            $csrfTokenOne = $sessions->issueCsrfToken($grant->sessionToken, $csrfNow + 1);
+            $csrfTokenTwo = $sessions->issueCsrfToken($grant->sessionToken, $csrfNow + 2);
+            if (!is_string($csrfTokenOne) || !is_string($csrfTokenTwo)
+                || !$sessions->verifyCsrf($grant->sessionToken, $csrfTokenOne)
+                || !$sessions->verifyCsrf($grant->sessionToken, $csrfTokenTwo)
+                || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
+                throw new RuntimeException('A session must support multiple short-lived CSRF tokens without invalidating open tabs.');
+            }
 
             $accounts->requestPasswordReset($email);
             $resetToken = $notifier->resetTokens[0] ?? '';
@@ -197,7 +206,6 @@ return [
                  SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug = 'super_admin'"
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
-
             // A separate third administrator supplies a low-assurance session without
             // rotating either elevated administrator session used for dual approval.
             $thirdAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -376,6 +384,22 @@ return [
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
             $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, now: $now + 95);
+            if ($rotatedSession->expiresAt !== $completed->session->expiresAt) {
+                throw new RuntimeException('Session rotation must preserve the original absolute expiry and must not extend the session lifetime.');
+            }
+            $rotatedIdentity = $sessions->authenticate($rotatedSession->sessionToken, $now + 96);
+            if ($rotatedIdentity === null || $rotatedIdentity->authLevel !== 2) {
+                throw new RuntimeException('Session rotation must preserve the verified MFA assurance level.');
+            }
+            $wrongOwnerRejected = false;
+            try {
+                $sessions->rotate($rotatedSession->sessionToken, 'not-the-session-owner', now: $now + 96);
+            } catch (RuntimeException) {
+                $wrongOwnerRejected = true;
+            }
+            if (!$wrongOwnerRejected) {
+                throw new RuntimeException('A user must not rotate another account’s session.');
+            }
             $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
             if ($oldAfterRotation !== null) {
                 throw new RuntimeException('Session rotation must revoke the old token.');
@@ -397,8 +421,7 @@ return [
             $lowQueue = $verificationQueue->queue($clientLowSession->sessionToken, now: $now + 97);
             if ($lowQueue !== null && $lowQueue['items'] !== []) {
                 throw new RuntimeException('A low-assurance session must not read a verification review queue.');
-            }
-            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
+            }            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
             if ($verification->recordManualDecision($otherCase, $rotatedSession->sessionToken, 'FAILED', 'CROSS_CASE_ATTEMPT', null, $now + 97)) {
                 throw new RuntimeException('A case-scoped reviewer must not decide another account verification case.');
             }
@@ -524,7 +547,27 @@ return [
         } finally {
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
-            // Reverse dependent migrations before deleting users referenced by their foreign keys.
+            // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            $csrfTokenMigration = require $migrationDirectory . '20261210290000_create_session_csrf_tokens.php';
+            $csrfTokenMigration->down($pdo);
+            $outboxDeadLetterMigration = require $migrationDirectory . '20261210280000_add_booking_outbox_dead_letter_metadata.php';
+            $outboxDeadLetterMigration->down($pdo);
+            $privateRetentionMigration = require $migrationDirectory . '20261210270000_add_booking_private_retention_controls.php';
+            $privateRetentionMigration->down($pdo);
+            $completionReviewMigration = require $migrationDirectory . '20261210250000_create_booking_completion_reviews.php';
+            $completionReviewMigration->down($pdo);
+            $outboxLeaseMigration = require $migrationDirectory . '20261210200000_add_booking_outbox_claim_leases.php';
+            $outboxLeaseMigration->down($pdo);
+            $bookingOfferMigration = require $migrationDirectory . '20261210230000_create_booking_offers.php';
+            $bookingOfferMigration->down($pdo);
+            $bookingPermissionMigration = require $migrationDirectory . '20261210220000_add_booking_manage_permission.php';
+            $bookingPermissionMigration->down($pdo);
+            $activityConsentMigration = require $migrationDirectory . '20261210190000_create_booking_activity_consent_events.php';
+            $activityConsentMigration->down($pdo);
+            $privacyHoldMigration = require $migrationDirectory . '20261210310000_create_booking_privacy_hold_events.php';
+            $privacyHoldMigration->down($pdo);
+            $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
+            $bookingMigration->down($pdo);
             $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
             $verificationOperationsMigration->down($pdo);
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
@@ -548,6 +591,16 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261210290000_create_session_csrf_tokens',
+                '20261210280000_add_booking_outbox_dead_letter_metadata',
+                '20261210270000_add_booking_private_retention_controls',
+                '20261210250000_create_booking_completion_reviews',
+                '20261210230000_create_booking_offers',
+                '20261210200000_add_booking_outbox_claim_leases',
+                '20261210220000_add_booking_manage_permission',
+                '20261210310000_create_booking_privacy_hold_events',
+                '20261210190000_create_booking_activity_consent_events',
+                '20261210160000_create_private_booking_domain',
                 '20261210140000_verification_operations',
                 '20261210130000_create_companion_profile_domain',
                 '20261210110000_create_identity_access_schema',

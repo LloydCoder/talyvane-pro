@@ -10,6 +10,23 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
+use Talyvane\Booking\BookingActivityConsentPolicy;
+use Talyvane\Booking\BookingActivityConsentService;
+use Talyvane\Booking\BookingPortalQueryService;
+use Talyvane\Booking\BookingPrivacyHoldService;
+use Talyvane\Booking\BookingConciergeOperationsService;
+use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingRepository;
+use Talyvane\Booking\PrivatePayloadCipher;
+use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingCompletionService;
+use Talyvane\Booking\AvailabilityReservationService;
+use Talyvane\Booking\BookingAvailabilityWindowService;
+use Talyvane\Booking\BookingPolicyAcknowledgementService;
+use Talyvane\Booking\BookingSafeguardingReviewService;
+use Talyvane\Booking\Http\BookingHttpController;
 use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Admin\Http\AdminHttpController;
 use Talyvane\Admin\Http\ProfileAdminHttpController;
@@ -116,6 +133,67 @@ try {
         ))->register($router);
 
         $authorization = new AuthorizationService($pdo);
+
+        if (Config::bool('BOOKING_WORKFLOWS_ENABLED', false)
+            && Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)) {
+            $bookingPolicyVersion = Config::string('BOOKING_POLICY_VERSION', '');
+            $approvedJurisdictions = array_values(array_filter(array_map(
+                static fn (string $code): string => strtoupper(trim($code)),
+                explode(',', Config::string('BOOKING_ALLOWED_JURISDICTIONS', ''))
+            )));
+            $bookingEligibility = new BookingConfirmationEligibilityPolicy(
+                $approvedJurisdictions,
+                $bookingPolicyVersion
+            );
+            $activityCodes = array_values(array_filter(array_map(
+                static fn (string $code): string => strtoupper(trim($code)),
+                explode(',', Config::string('BOOKING_ALLOWED_ACTIVITY_CODES', ''))
+            )));
+            $activityPolicyVersion = Config::string('BOOKING_ACTIVITY_POLICY_VERSION', $bookingPolicyVersion);
+            $payloadKeyring = [];
+            foreach (explode(',', Config::string('BOOKING_PAYLOAD_KEYRING', '')) as $entry) {
+                if (trim($entry) === '') {
+                    continue;
+                }
+                $parts = explode(':', trim($entry), 2);
+                if (count($parts) !== 2) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $decodedKey = base64_decode($parts[1], true);
+                if (!is_string($decodedKey) || strlen($decodedKey) !== 32) {
+                    throw new RuntimeException('Booking payload keyring configuration is invalid.');
+                }
+                $payloadKeyring[$parts[0]] = $decodedKey;
+            }
+            $fingerprintKey = base64_decode(Config::string('BOOKING_PAYLOAD_FINGERPRINT_KEY', ''), true);
+            if (!is_string($fingerprintKey) || strlen($fingerprintKey) !== 32) {
+                throw new RuntimeException('Booking payload fingerprint key configuration is invalid.');
+            }
+            $payloadCipher = new PrivatePayloadCipher(
+                $payloadKeyring,
+                Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''),
+                $fingerprintKey
+            );
+            $bookingRepository = new BookingRepository($pdo, $authorization);
+            (new BookingHttpController(
+                $sessions,
+                new BookingIntakeService($pdo, $sessions, $bookingRepository, $payloadCipher),
+                $bookingRepository,
+                new AvailabilityReservationService($pdo, $authorization),
+                new BookingAvailabilityWindowService($pdo, $sessions, $approvedJurisdictions),
+                new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
+                new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
+                new BookingCompletionService($pdo, $authorization),
+                new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
+                new BookingOfferService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
+                new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
+                new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy($activityCodes), $approvedJurisdictions),
+                new BookingPrivacyHoldService($pdo, $sessions, $authorization),
+                new BookingPortalQueryService($pdo, $authorization, $payloadCipher),
+                $activityPolicyVersion,
+                $applicationUrl
+            ))->register($router);
+        }
         $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
         $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
             ? $configuredMediaPath

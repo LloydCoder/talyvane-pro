@@ -62,6 +62,8 @@ jobs:
         run: echo "APP_KEY=$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
       - name: Lint PHP files
         run: make lint
+      - name: Check browser JavaScript syntax
+        run: node --check public/assets/js/booking-portals.js && node --check public/assets/js/site.js
       - name: Run unit and database integration tests
         shell: bash
         run: |
@@ -95,6 +97,42 @@ jobs:
           curl -s http://127.0.0.1:8090/robots.txt | grep -q 'Disallow: /'
           ! curl -s http://127.0.0.1:8090/sitemap.xml | grep -q '<loc>'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/submit)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/information)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/policy-acknowledgement)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/activity-consent)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/activity-consents/00000000-0000-4000-8000-000000000000/withdraw)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/confirm)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/offer)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/offers/00000000-0000-4000-8000-000000000000/respond)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/concierge/bookings)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/safety/bookings)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/bookings)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/booking-activity-codes)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/activity-consents)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companion/offers)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companion/offers/00000000-0000-4000-8000-000000000000)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/triage)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/assign)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/request-information)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/availability-holds)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/complete)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/safety/bookings/00000000-0000-4000-8000-000000000000/review)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/profiles/00000000-0000-4000-8000-000000000000/availability-windows)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/companion/profiles/00000000-0000-4000-8000-000000000000/availability-windows)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/availability-windows/00000000-0000-4000-8000-000000000000/close)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/availability-holds/00000000-0000-4000-8000-000000000000/release)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/cancel)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/bookings/00000000-0000-4000-8000-000000000000/cancel)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/cancel)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/dispute)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/companion/bookings/00000000-0000-4000-8000-000000000000/dispute)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/concierge/bookings/00000000-0000-4000-8000-000000000000/dispute)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/privacy/bookings/00000000-0000-4000-8000-000000000000/hold)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/privacy/bookings/00000000-0000-4000-8000-000000000000/release)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/discovery.css)" = "200"

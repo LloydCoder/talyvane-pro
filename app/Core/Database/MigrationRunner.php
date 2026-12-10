@@ -26,7 +26,7 @@ final class MigrationRunner {
    try{$migration->up($this->pdo);$insert=$this->pdo->prepare('INSERT INTO '.self::LEDGER.' (migration,checksum,batch,execution_ms) VALUES (:name,:checksum,:batch,:duration)');
     $insert->execute(['name'=>$name,'checksum'=>$checksum,'batch'=>$batch,'duration'=>(int)((hrtime(true)-$start)/1000000)]);
     if($transactional)$this->pdo->commit();$done[]=$name;
-   }catch(Throwable $e){if($transactional&&$this->pdo->inTransaction())$this->pdo->rollBack();throw new RuntimeException('Migration failed: '.$name.'. Review database state before retrying.',0,$e);}
+   }catch(Throwable $e){if($transactional&&$this->pdo->inTransaction())$this->pdo->rollBack();throw new RuntimeException('Migration failed: '.$name.'. Review database state before retrying. Cause: '.$e->getMessage(),0,$e);}
   }
   return $done;
  }
