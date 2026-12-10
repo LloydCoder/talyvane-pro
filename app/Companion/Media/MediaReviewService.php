@@ -39,11 +39,15 @@ final class MediaReviewService
                        c.assigned_reviewer_id, c.opened_at
                 FROM media_assets a
                 INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
+                INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id AND g.subject_user_id=a.uploader_user_id
                 INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
                 INNER JOIN profile_moderation_cases c ON c.revision_id=pm.revision_id
                 WHERE c.status IN ('OPEN', 'IN_REVIEW')
                   AND a.retention_status='ACTIVE'
                   AND a.moderation_status='PENDING'
+                  AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+                  AND (g.expires_at IS NULL OR g.expires_at > UTC_TIMESTAMP())
+                  AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                   AND a.scan_status IN ('PENDING', 'CLEAN')";
         if (!$global) {
             $sql .= " AND c.assigned_reviewer_id=:reviewer";
@@ -105,7 +109,7 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $status = $asset->fetchColumn();
-            $caseId = $this->activeCaseForAsset($assetId);
+            $caseId = $this->activeCaseForAsset($assetId, $now);
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
             if ($status !== 'PENDING' || !$this->authorization->allows(
                 $reviewer->userId,
@@ -175,6 +179,7 @@ final class MediaReviewService
                 "SELECT COUNT(*) FROM media_rights_grants
                  WHERE asset_id=:asset AND revoked_at IS NULL
                    AND (expires_at IS NULL OR expires_at > :now)
+                   AND purpose='PROFILE_PUBLICATION'
                    AND JSON_CONTAINS(channels_json, JSON_QUOTE('PUBLIC_PROFILE'))"
             );
             $rights->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
@@ -211,16 +216,19 @@ final class MediaReviewService
         }
     }
 
-    private function activeCaseForAsset(string $assetId): ?string
+    private function activeCaseForAsset(string $assetId, int $now): ?string
     {
         $query = $this->pdo->prepare(
-            "SELECT id FROM profile_moderation_cases
-             WHERE revision_id IN (
-                 SELECT revision_id FROM companion_profile_media WHERE asset_id=:asset
-             ) AND status IN ('OPEN', 'IN_REVIEW')
+            "SELECT c.id FROM profile_moderation_cases c
+             INNER JOIN companion_profile_media pm ON pm.revision_id=c.revision_id
+             INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
+             WHERE pm.asset_id=:asset AND g.purpose='PROFILE_PUBLICATION'
+               AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :now)
+               AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
+               AND c.status IN ('OPEN', 'IN_REVIEW')
              ORDER BY opened_at DESC LIMIT 1"
         );
-        $query->execute(['asset' => $assetId]);
+        $query->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
         $caseId = $query->fetchColumn();
         return is_string($caseId) ? $caseId : null;
     }
