@@ -49,6 +49,12 @@ return [
             $hasher = new PasswordHasher();
             $sessions = new SessionService($pdo);
             $accounts = new AccountService($pdo, $hasher, $notifier, $sessions);
+            try {
+                $accounts->registerClient('too-short-' . bin2hex(random_bytes(4)) . '@example.test', 'shortpass1234');
+                throw new RuntimeException('Single-factor passwords shorter than 15 characters must be rejected.');
+            } catch (InvalidArgumentException) {
+                // NIST SP 800-63B-4 single-factor minimum.
+            }
             $email = 'phase3-' . bin2hex(random_bytes(6)) . '@example.test';
             $password = 'correct horse battery staple 2026';
 
