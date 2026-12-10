@@ -97,6 +97,18 @@ return [
                 throw new RuntimeException('Privacy hold audit schema is missing column: ' . $column);
             }
         }
+        $privacyHoldIndexes = $pdo->query('SHOW INDEX FROM booking_privacy_hold_events')->fetchAll(PDO::FETCH_ASSOC);
+        $hasPrivacyHoldSequenceGuard = false;
+        foreach ($privacyHoldIndexes as $index) {
+            if ($index['Key_name'] === 'uq_booking_privacy_hold_sequence' && (int) $index['Non_unique'] === 0) {
+                $hasPrivacyHoldSequenceGuard = true;
+                break;
+            }
+        }
+        if (!$hasPrivacyHoldSequenceGuard) {
+            throw new RuntimeException('Privacy hold history must enforce unique per-booking event sequence numbers.');
+        }
+
         $privacyPermission = $pdo->query(
             "SELECT p.requires_mfa
              FROM permissions p
