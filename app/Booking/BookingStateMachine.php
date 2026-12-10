@@ -49,6 +49,9 @@ final class BookingStateMachine
             'CONFIRMED' => ['COMPLETED', 'CANCELLED', 'DISPUTED'],
             'DISPUTED' => ['CANCELLED', 'COMPLETED'],
         ],
+        'SAFETY' => [
+            'CONFIRMED' => ['DISPUTED'],
+        ],
         'SYSTEM' => [
             'OFFERED' => ['EXPIRED'],
             'ACCEPTED' => ['EXPIRED'],
