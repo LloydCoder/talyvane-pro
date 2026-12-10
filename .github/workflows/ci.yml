@@ -52,8 +52,11 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: pdo_mysql, fileinfo, mbstring, argon2
+          extensions: pdo_mysql, fileinfo, mbstring
           coverage: none
+      - name: Verify Argon2id capability
+        run: |
+          php -r 'if (!defined("PASSWORD_ARGON2ID") || !in_array("argon2id", password_algos(), true)) { fwrite(STDERR, "Argon2id support is required.\\n"); exit(1); }'
       - name: Generate ephemeral test application key
         run: echo "APP_KEY=$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
       - name: Lint PHP files
