@@ -69,6 +69,7 @@ final class ProfileAdminHttpController
             return Response::text('Access denied.', 403, $this->privateHeaders());
         }
 
+        $reviewers = $this->moderation->assignableReviewers($token);
         $rows = '';
         foreach ($cases as $case) {
             $caseId = htmlspecialchars((string) $case['case_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -80,6 +81,19 @@ final class ProfileAdminHttpController
             $biography = htmlspecialchars((string) ($case['biography'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $region = htmlspecialchars((string) ($case['region_label'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $country = htmlspecialchars((string) ($case['country_code'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $assignmentForm = '';
+            if (is_array($reviewers) && $reviewers !== []) {
+                $options = '';
+                foreach ($reviewers as $reviewer) {
+                    $reviewerId = htmlspecialchars($reviewer['user_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    $reviewerEmail = htmlspecialchars($reviewer['email'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    $options .= '<option value="' . $reviewerId . '">' . $reviewerEmail . '</option>';
+                }
+                $assignmentForm = '<form class="assignment-form" action="/admin/profile/assign" method="post">'
+                    . '<input type="hidden" name="case_id" value="' . $caseId . '">'
+                    . '<label>Assign to verified MFA reviewer<select name="reviewer_user_id" required>' . $options . '</select></label>'
+                    . '<button class="portal-secondary">Assign reviewer</button></form>';
+            }
             $rows .= '<article class="profile-case"><div class="profile-case-heading"><div><h2>' . $display
                 . '</h2><p>' . $slug . ' · Revision ' . $revision . '</p></div><span>' . $status . '</span></div>'
                 . '<section class="profile-case-content"><h3>' . $headline . '</h3><p>' . $biography
@@ -90,7 +104,8 @@ final class ProfileAdminHttpController
                 . '<label>Private reviewer note<textarea name="private_note" rows="2" maxlength="2000"></textarea></label>'
                 . '<div class="portal-actions"><button name="decision" value="APPROVE">Approve revision</button>'
                 . '<button name="decision" value="REQUEST_CHANGES" class="portal-secondary">Request changes</button>'
-                . '<button name="decision" value="REJECT" class="portal-danger">Reject revision</button></div></form></article>';
+                . '<button name="decision" value="REJECT" class="portal-danger">Reject revision</button></div></form>'
+                . $assignmentForm . '</article>';
         }
         if ($rows === '') {
             $rows = '<p class="empty-state">No profile moderation cases are currently assigned to this account.</p>';
@@ -102,6 +117,7 @@ final class ProfileAdminHttpController
             . '<body><main class="admin-content profile-queue-page"><a href="/admin">← Administration overview</a>'
             . '<p class="eyebrow">STAFF WORKSPACE</p><h1>Profile moderation queue</h1>'
             . '<p>Decisions apply to the submitted revision only. Publication remains a separate, gated operation.</p>'
+            . '<p><a href="/admin/media-queue">Open private media review →</a></p>'
             . '<p id="queue-status" role="status" aria-live="polite"></p>' . $rows . '</main></body></html>';
 
         return Response::html($html, 200, $this->privateHeaders());
