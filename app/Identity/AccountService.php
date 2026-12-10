@@ -245,10 +245,10 @@ final class AccountService
         $mfa->execute(['user_id' => $row['id'], 'user_id2' => $row['id']]);
         $mfaState = $mfa->fetch();
 
-        $required = is_array($mfaState)
-            && ((int) $mfaState['active_methods'] > 0 || (int) $mfaState['required_roles'] > 0);
+        $mfaEnrolled = is_array($mfaState) && (int) $mfaState['active_methods'] > 0;
+        $required = $mfaEnrolled || (is_array($mfaState) && (int) $mfaState['required_roles'] > 0);
 
-        return new AuthenticationAttempt(true, (string) $row['id'], $required);
+        return new AuthenticationAttempt(true, (string) $row['id'], $required, $mfaEnrolled);
     }
 
     private function storeToken(string $userId, string $purpose, string $token, int $ttl): void
