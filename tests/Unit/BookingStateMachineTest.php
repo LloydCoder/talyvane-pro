@@ -18,7 +18,6 @@ return [
             }
         }
     },
-
     'client can submit own draft and cannot triage or offer a request' => static function (): void {
         $machine = new BookingStateMachine();
         if ($machine->transition('DRAFT', 'SUBMITTED', 'CLIENT') !== 'SUBMITTED') {
@@ -29,12 +28,11 @@ return [
             throw new RuntimeException('Client must not perform concierge transitions.');
         }
     },
-
     'only companion can accept or decline an offer' => static function (): void {
         $machine = new BookingStateMachine();
         if (!$machine->canTransition('OFFERED', 'ACCEPTED', 'COMPANION')
-            || !$machine->canTransition('OFFERED', 'DECLINED', 'COMPANION')) {
-            throw new RuntimeException('Companion response transitions should be available.');
+            || !$machine->canTransition('OFFERED', 'DECLINED', 'COMPANION', ['reason_code' => 'COMPANION_DECLINED'])) {
+            throw new RuntimeException('Companion response transitions should be available with required decline reason.');
         }
         foreach (['CLIENT', 'CONCIERGE', 'SYSTEM'] as $role) {
             if ($machine->canTransition('OFFERED', 'ACCEPTED', $role)) {
@@ -42,7 +40,6 @@ return [
             }
         }
     },
-
     'confirmation requires every identity eligibility jurisdiction availability and safeguarding gate' => static function (): void {
         $machine = new BookingStateMachine();
         $gates = [
@@ -64,7 +61,6 @@ return [
             }
         }
     },
-
     'completion requires concierge review' => static function (): void {
         $machine = new BookingStateMachine();
         if ($machine->canTransition('CONFIRMED', 'COMPLETED', 'CONCIERGE')) {
@@ -74,7 +70,6 @@ return [
             throw new RuntimeException('Reviewed completion should be permitted.');
         }
     },
-
     'decline cancellation and dispute require reason codes' => static function (): void {
         $machine = new BookingStateMachine();
         $cases = [
@@ -91,7 +86,6 @@ return [
             }
         }
     },
-
     'system expiry is restricted to offers and accepted offers' => static function (): void {
         $machine = new BookingStateMachine();
         if (!$machine->canTransition('OFFERED', 'EXPIRED', 'SYSTEM')
@@ -100,7 +94,6 @@ return [
             throw new RuntimeException('System expiry scope is incorrect.');
         }
     },
-
     'unknown states and unauthorized transitions fail closed' => static function (): void {
         $machine = new BookingStateMachine();
         if ($machine->canTransition('UNKNOWN', 'CONFIRMED', 'CONCIERGE')
@@ -109,7 +102,6 @@ return [
             throw new RuntimeException('Unknown or unauthorized transitions must be denied.');
         }
     },
-
     'booking confirmation never implies activity-specific consent' => static function (): void {
         if ((new BookingStateMachine())->impliesActivityConsent()) {
             throw new RuntimeException('Booking confirmation must never imply activity consent.');
