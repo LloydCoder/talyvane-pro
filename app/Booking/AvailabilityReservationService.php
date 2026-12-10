@@ -84,11 +84,7 @@ final class AvailabilityReservationService
                 throw new DomainException('Requested interval falls outside the availability window.');
             }
 
-            $profileLock = $this->pdo->prepare('SELECT id FROM companion_profiles WHERE id = :id FOR UPDATE');
-            $profileLock->execute(['id' => $booking['companion_profile_id']]);
-            if ($profileLock->fetchColumn() === false) {
-                throw new DomainException('Companion profile is unavailable.');
-            }
+
 
             $overlap = $this->pdo->prepare(
                 "SELECT h.id
