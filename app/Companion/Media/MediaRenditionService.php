@@ -51,12 +51,19 @@ final class MediaRenditionService
         }
 
         $rights = $this->pdo->prepare(
-            "SELECT id FROM media_rights_grants
-             WHERE asset_id=:asset AND revoked_at IS NULL
-               AND (expires_at IS NULL OR expires_at > :now)
-               AND purpose='PROFILE_PUBLICATION'
-               AND JSON_CONTAINS(channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
-             ORDER BY granted_at DESC LIMIT 1"
+            "SELECT g.id FROM media_rights_grants g
+             INNER JOIN media_assets a ON a.id=g.asset_id AND a.uploader_user_id=g.subject_user_id
+             WHERE g.asset_id=:asset AND g.revoked_at IS NULL
+               AND (g.expires_at IS NULL OR g.expires_at > :now)
+               AND g.purpose='PROFILE_PUBLICATION'
+               AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
+               AND EXISTS (
+                   SELECT 1 FROM companion_profile_media pm
+                   INNER JOIN companion_profiles p ON p.id=pm.profile_id
+                       AND p.owner_user_id=g.subject_user_id AND p.current_revision_id=pm.revision_id
+                   WHERE pm.asset_id=g.asset_id AND pm.rights_grant_id=g.id
+               )
+             ORDER BY g.granted_at DESC LIMIT 1"
         );
         $rights->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
         if (!is_string($rights->fetchColumn())) {
