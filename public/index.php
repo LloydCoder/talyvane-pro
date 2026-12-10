@@ -110,7 +110,10 @@ try {
         ))->register($router);
 
         $authorization = new AuthorizationService($pdo);
-        $privateMediaRoot = Config::string('PRIVATE_MEDIA_STORAGE_PATH', '');
+        $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
+        $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
+            ? $configuredMediaPath
+            : dirname(__DIR__) . DIRECTORY_SEPARATOR . $configuredMediaPath;
 
         if (Config::bool('COMPANION_PORTAL_ENABLED', false)) {
             $profileService = new CompanionProfileService($pdo, $sessions, $authorization);
