@@ -4,7 +4,7 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 ## Project status
 
-Phase 0 — product discovery and forensic baseline. This repository is an independent implementation. Application code has not yet been started.
+Phase 0 — engineering discovery and specification baseline closed. Phase 1 — engineering foundation started on a separate branch. This repository is an independent implementation; no historical V-Prive source or assets have been imported.
 
 ## Phase 0 documentation
 
@@ -16,6 +16,9 @@ Phase 0 — product discovery and forensic baseline. This repository is an indep
 - [Security, privacy and safeguarding baseline](docs/SECURITY-PRIVACY-SAFEGUARDING-BASELINE.md)
 - [Benchmark and design decisions](docs/BENCHMARK-AND-DESIGN-DECISIONS.md)
 - [Phase 0 decisions and exit register](docs/PHASE-0-DECISIONS-AND-EXIT-REGISTER.md)
+- [Phase 0 forensic research log](docs/PHASE-0-RESEARCH-LOG.md)
+- [Contributor and asset rights checklist](docs/CONTRIBUTOR-AND-ASSET-RIGHTS-CHECKLIST.md)
+- [Phase 1 implementation plan](docs/PHASE-1-IMPLEMENTATION-PLAN.md)
 
 ## Ownership and third-party materials
 
