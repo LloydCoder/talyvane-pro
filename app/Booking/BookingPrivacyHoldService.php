@@ -40,19 +40,25 @@ final class BookingPrivacyHoldService
         if ($bookingId === '' || preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
             throw new DomainException('A booking and valid privacy-hold reason code are required.');
         }
-        $identity = $this->sessions->authenticate($sessionToken, $now);
-        if ($identity === null || $identity->authLevel < 2
-            || !$this->authorization->allows(
-                $identity->userId,
-                'booking.privacy.manage',
-                ['booking_id' => $bookingId],
-                $identity->authLevel
-            )) {
-            throw new DomainException('An authorized MFA-authenticated privacy administrator is required.');
-        }
-
         $this->pdo->beginTransaction();
         try {
+            // Authenticate inside the mutation transaction so session revocation
+            // and the privacy-hold update serialize on the same database connection.
+            $identity = $this->sessions->authenticate($sessionToken, $now);
+            if ($identity === null) {
+                $this->pdo->commit();
+                throw new DomainException('An authorized MFA-authenticated privacy administrator is required.');
+            }
+            if ($identity->authLevel < 2
+                || !$this->authorization->allows(
+                    $identity->userId,
+                    'booking.privacy.manage',
+                    ['booking_id' => $bookingId],
+                    $identity->authLevel
+                )) {
+                throw new DomainException('An authorized MFA-authenticated privacy administrator is required.');
+            }
+
             $query = $this->pdo->prepare(
                 'SELECT privacy_hold_at FROM booking_requests WHERE id = :id FOR UPDATE'
             );
