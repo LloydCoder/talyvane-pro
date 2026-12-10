@@ -20,6 +20,7 @@ use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
 use Talyvane\Booking\Http\BookingHttpController;
@@ -175,6 +176,7 @@ try {
                 $sessions,
                 new BookingIntakeService($pdo, $sessions, $bookingRepository, $payloadCipher),
                 $bookingRepository,
+                new AvailabilityReservationService($pdo, $authorization),
                 new BookingPolicyAcknowledgementService($pdo, $sessions, $bookingPolicyVersion),
                 new BookingConfirmationService($pdo, $authorization, $bookingEligibility),
                 new BookingSafeguardingReviewService($pdo, $sessions, $authorization),
