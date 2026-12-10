@@ -23,7 +23,7 @@ final class MediaDeliveryService
         $now ??= time();
         $timestamp = gmdate('Y-m-d H:i:s', $now);
         $query = $this->pdo->prepare(
-            "SELECT rd.rendition_key, rd.detected_mime, rd.byte_size, r.content_hash, r.snapshot_json
+            "SELECT rd.rendition_key, rd.detected_mime, rd.content_sha256, rd.byte_size, r.content_hash, r.snapshot_json
              FROM media_renditions rd
              INNER JOIN media_assets a ON a.id=rd.asset_id
              INNER JOIN companion_profile_media pm ON pm.asset_id=a.id
@@ -57,7 +57,7 @@ final class MediaDeliveryService
         ]);
         $row = $query->fetch();
         if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg'
-            || !is_string($row['content_hash']) || !is_string($row['snapshot_json'])
+            || !is_string($row['content_sha256']) || !is_string($row['content_hash']) || !is_string($row['snapshot_json'])
             || !hash_equals((string) $row['content_hash'], hash('sha256', (string) $row['snapshot_json']))
             || (int) $row['byte_size'] < 1 || (int) $row['byte_size'] > MediaUploadPolicy::MAX_BYTES) {
             return null;
@@ -71,7 +71,8 @@ final class MediaDeliveryService
             return null;
         }
         $body = file_get_contents($path);
-        if (!is_string($body) || strlen($body) !== (int) $row['byte_size']) {
+        if (!is_string($body) || strlen($body) !== (int) $row['byte_size']
+            || !hash_equals((string) $row['content_sha256'], hash('sha256', $body))) {
             return null;
         }
 
