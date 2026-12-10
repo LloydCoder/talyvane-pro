@@ -2,7 +2,9 @@
 
 ## Status
 
-Implementation is delivered on `phase-4/admin-console-operations` in PR #7. Final completion is conditional on the latest PHP 8.5/8.6 CI and security workflows passing, review threads being resolved, and the PR being merged. This log distinguishes implemented code from external production gates.
+Phase 4 was merged to `main` in PR #7 (squash merge `4fb5b8335e0e49dd5a38265198c1564155a02608`). The merged head passed PHP 8.5 and 8.6 CI with 80 tests and 0 failures on each version, application preflight, DB connectivity and route/asset smoke tests. Semgrep and full-history Gitleaks passed. No unresolved review threads remained.
+
+This confirms engineering completion of Phase 4, not production launch approval. External legal, privacy, safeguarding, provider and cPanel gates remain separate.
 
 ## Implemented
 
@@ -48,7 +50,7 @@ Earlier Phase 4 CI failures were reproduced and corrected:
 2. MigrationRunner integration assumed the shared ledger was empty and destroyed the ledger table, conflicting with the full migration suite.
 3. Profile integration then collided with identity tables left behind by the failed teardown.
 
-The tests now tear down migrations in reverse dependency order and assert only the migration row created by their own fixture. The latest branch checks must be read from the final commit before declaring this phase complete.
+The tests now tear down migrations in reverse dependency order and assert only the migration row created by their own fixture. The final merged head was `c391ea3c4599480bfd3eb87fcae11a4483274920`; the merge commit is `4fb5b8335e0e49dd5a38265198c1564155a02608`.
 
 ## External production gates
 
