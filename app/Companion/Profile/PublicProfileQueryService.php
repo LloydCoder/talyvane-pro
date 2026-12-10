@@ -29,6 +29,8 @@ final class PublicProfileQueryService
              INNER JOIN users u ON u.id=p.owner_user_id
              INNER JOIN companion_profile_revisions r ON r.id=p.current_revision_id
              WHERE p.slug=:slug AND p.lifecycle_state='PUBLISHED'
+               AND p.published_at IS NOT NULL AND JSON_VALID(r.snapshot_json)=1
+               AND r.content_hash=SHA2(r.snapshot_json,256)
                AND p.jurisdiction_status='APPROVED'
                AND p.publication_consent_at IS NOT NULL
                AND p.publication_consent_revoked_at IS NULL

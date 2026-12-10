@@ -59,6 +59,8 @@ final class PublicDiscoveryQueryService
                     (SELECT pm.alt_text FROM companion_profile_media pm
                      INNER JOIN media_assets a ON a.id=pm.asset_id
                      INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
+                     INNER JOIN media_renditions rd ON rd.asset_id=a.id
+                       AND rd.rendition_type='PUBLIC' AND rd.revoked_at IS NULL
                      WHERE pm.profile_id=p.id AND pm.revision_id=p.current_revision_id
                        AND pm.approved_at IS NOT NULL AND a.scan_status='CLEAN'
                        AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
@@ -164,6 +166,8 @@ final class PublicDiscoveryQueryService
             'p.publication_consent_at IS NOT NULL',
             'p.publication_consent_revoked_at IS NULL',
             'p.published_at IS NOT NULL',
+            'JSON_VALID(r.snapshot_json)=1',
+            'r.content_hash=SHA2(r.snapshot_json,256)',
             "u.status='ACTIVE'",
             'u.email_verified_at IS NOT NULL',
             "r.moderation_status='APPROVED'",
@@ -200,8 +204,12 @@ final class PublicDiscoveryQueryService
 
         if ($filters->query !== '') {
             $search = '%' . addcslashes($filters->query, '\\%_') . '%';
-            $conditions[] = '(r.snapshot_json LIKE :search_snapshot)';
-            $parameters['search_snapshot'] = $search;
+            $conditions[] = "(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.display_name')) LIKE :search_name
+                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.headline')) LIKE :search_headline
+                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.biography')) LIKE :search_biography)";
+            $parameters['search_name'] = $search;
+            $parameters['search_headline'] = $search;
+            $parameters['search_biography'] = $search;
         }
         if ($filters->category !== null) {
             $conditions[] = "EXISTS (SELECT 1 FROM companion_profile_categories pc
