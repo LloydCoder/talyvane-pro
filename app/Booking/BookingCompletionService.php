@@ -62,8 +62,8 @@ final class BookingCompletionService
                 }
                 throw new DomainException('Completed booking is missing its completion review.');
             }
-            if ($booking['status'] !== 'CONFIRMED') {
-                throw new DomainException('Only a confirmed booking can be completed.');
+            if (!in_array($booking['status'], ['CONFIRMED', 'DISPUTED'], true)) {
+                throw new DomainException('Only a confirmed or independently cleared disputed booking can be completed.');
             }
 
             $review = $this->pdo->prepare(
@@ -108,7 +108,8 @@ final class BookingCompletionService
                 throw new DomainException('A confirmed availability reservation is required for completion.');
             }
 
-            $this->stateMachine->transition('CONFIRMED', 'COMPLETED', 'CONCIERGE', ['completion_reviewed' => true]);
+            $fromState = (string) $booking['status'];
+            $this->stateMachine->transition($fromState, 'COMPLETED', 'CONCIERGE', ['completion_reviewed' => true]);
             $reviewId = self::uuidV4();
             $now = gmdate('Y-m-d H:i:s');
             $insertReview = $this->pdo->prepare(
@@ -126,9 +127,9 @@ final class BookingCompletionService
 
             $updateBooking = $this->pdo->prepare(
                 "UPDATE booking_requests SET status = 'COMPLETED', updated_at = :updated
-                 WHERE id = :id AND status = 'CONFIRMED'"
+                 WHERE id = :id AND status = :from_state"
             );
-            $updateBooking->execute(['updated' => $now, 'id' => $bookingId]);
+            $updateBooking->execute(['updated' => $now, 'id' => $bookingId, 'from_state' => $fromState]);
             if ($updateBooking->rowCount() !== 1) {
                 throw new DomainException('Booking state changed during completion review.');
             }
@@ -149,13 +150,14 @@ final class BookingCompletionService
                 'INSERT INTO booking_events
                  (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
                   reason_code, context_json, occurred_at)
-                 VALUES (:booking, :sequence, \'CONFIRMED\', \'COMPLETED\', :actor, \'CONCIERGE\',
+                 VALUES (:booking, :sequence, :from_state, \'COMPLETED\', :actor, \'CONCIERGE\',
                          :reason, :context, :occurred)'
             );
             $sequenceNumber = (int) $sequence->fetchColumn();
             $insertEvent->execute([
                 'booking' => $bookingId,
                 'sequence' => $sequenceNumber,
+                'from_state' => $fromState,
                 'actor' => $conciergeUserId,
                 'reason' => $reasonCode,
                 'context' => json_encode(['completion_review_id' => $reviewId, 'availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
