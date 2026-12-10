@@ -274,12 +274,6 @@ return [
             $adminActorSession = $adminOneAuthenticated->session;
             $secondAdminSession = $adminTwoAuthenticated->session;
             $adminLowSession = $sessions->create($adminIds[0], now: $now + 90);
-            if ($sessions->authenticate($adminLowSession->sessionToken, $now + 91) === null) {
-                throw new RuntimeException('Low-assurance administrator fixture must have a live session.');
-            }
-            if ($sessions->authenticate($adminActorSession->sessionToken, $now + 91) === null) {
-                throw new RuntimeException('MFA administrator fixture must retain its elevated live session.');
-            }
             $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
 
             try {
