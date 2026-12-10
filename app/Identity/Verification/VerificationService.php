@@ -215,18 +215,21 @@ final class VerificationService
         }
 
         $now ??= time();
-        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
-        if ($reviewer === null) {
-            return false;
-        }
-        $reviewerId = $reviewer->userId;
-        $resource = ['case_id' => $caseId];
-        if (!$this->authorization->allows($reviewerId, 'verification.review', $resource, $reviewer->authLevel)) {
-            return false;
-        }
-
         $this->pdo->beginTransaction();
         try {
+            // Session validation and case mutation share a transaction, closing the revoke race.
+            $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+            if ($reviewer === null) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $reviewerId = $reviewer->userId;
+            $resource = ['case_id' => $caseId];
+            if (!$this->authorization->allows($reviewerId, 'verification.review', $resource, $reviewer->authLevel)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
             $query = $this->pdo->prepare('SELECT status FROM verification_cases WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $caseId]);
             $current = $query->fetchColumn();
