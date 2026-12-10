@@ -10,12 +10,14 @@ use PDO;
 use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
 
 final class VerificationService
 {
     public function __construct(
         private readonly PDO $pdo,
         private readonly AuthorizationService $authorization,
+        private readonly SessionService $sessions,
         private readonly VerificationPolicy $policy = new VerificationPolicy(),
     ) {
     }
@@ -199,7 +201,7 @@ final class VerificationService
 
     public function recordManualDecision(
         string $caseId,
-        string $reviewerId,
+        string $reviewerSessionToken,
         string $decision,
         string $reasonCode,
         ?string $expiresAt = null,
@@ -212,12 +214,17 @@ final class VerificationService
             return false;
         }
 
+        $now ??= time();
+        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+        if ($reviewer === null) {
+            return false;
+        }
+        $reviewerId = $reviewer->userId;
         $resource = ['case_id' => $caseId];
-        if (!$this->authorization->allows($reviewerId, 'verification.review', $resource, 2)) {
+        if (!$this->authorization->allows($reviewerId, 'verification.review', $resource, $reviewer->authLevel)) {
             return false;
         }
 
-        $now ??= time();
         $this->pdo->beginTransaction();
         try {
             $query = $this->pdo->prepare('SELECT status FROM verification_cases WHERE id = :id FOR UPDATE');
