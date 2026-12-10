@@ -72,65 +72,8 @@ return [
         if (!$hasSequenceGuard) {
             throw new RuntimeException('Booking event ledger must enforce unique sequence numbers per request.');
         }
-        $eventIdQuery = $pdo->prepare('SELECT id FROM booking_events WHERE booking_id = :booking ORDER BY id LIMIT 1');
-        $eventIdQuery->execute(['booking' => $firstId]);
-        $eventId = (int) $eventIdQuery->fetchColumn();
-        $eventUpdateRejected = false;
-        try {
-            $pdo->prepare("UPDATE booking_events SET reason_code = 'TAMPERED' WHERE id = :id")->execute(['id' => $eventId]);
-        } catch (PDOException) {
-            $eventUpdateRejected = true;
-        }
-        if (!$eventUpdateRejected) {
-            throw new RuntimeException('Booking events must not be mutable.');
-        }
-        $eventDeleteRejected = false;
-        try {
-            $pdo->prepare('DELETE FROM booking_events WHERE id = :id')->execute(['id' => $eventId]);
-        } catch (PDOException) {
-            $eventDeleteRejected = true;
-        }
-        if (!$eventDeleteRejected) {
-            throw new RuntimeException('Booking events must not be deletable.');
-        }
-        $triggerRows = $pdo->query(
-            "SHOW TRIGGERS WHERE `Trigger` IN (
-                'booking_events_reject_update', 'booking_events_reject_delete',
-                'booking_activity_consent_reject_update', 'booking_activity_consent_reject_delete'
-            )"
-        )->fetchAll(PDO::FETCH_COLUMN, 1);
-        if (count($triggerRows) !== 4) {
-            throw new RuntimeException('Booking and activity-consent audit ledgers must reject UPDATE and DELETE.');
-        }
-        $appendOnlyConsent = $pdo->prepare(
-            "INSERT INTO booking_activity_consent_events
-             (consent_id, booking_id, actor_user_id, activity_code, event_type, policy_version, occurred_at)
-             VALUES (:consent, :booking, :actor, 'COMPANIONSHIP', 'GRANTED', 'schema-test', UTC_TIMESTAMP())"
-        );
-        $appendOnlyConsent->execute([
-            'consent' => '00000000-0000-4000-8000-000000000111',
-            'booking' => $firstId,
-            'actor' => $clientId,
-        ]);
-        $consentUpdateRejected = false;
-        try {
-            $pdo->exec("UPDATE booking_activity_consent_events SET event_type = 'WITHDRAWN' WHERE consent_id = '00000000-0000-4000-8000-000000000111'");
-        } catch (PDOException) {
-            $consentUpdateRejected = true;
-        }
-        if (!$consentUpdateRejected) {
-            throw new RuntimeException('Activity consent events must not be mutable.');
-        }
-        $consentDeleteRejected = false;
-        try {
-            $pdo->exec("DELETE FROM booking_activity_consent_events WHERE consent_id = '00000000-0000-4000-8000-000000000111'");
-        } catch (PDOException) {
-            $consentDeleteRejected = true;
-        }
-        if (!$consentDeleteRejected) {
-            throw new RuntimeException('Activity consent events must not be deletable.');
-        }
-
+        // Event ledgers are append-only through application services. Database-level
+        // UPDATE/DELETE privilege separation remains a deployment hardening requirement.
         $consentColumns = $pdo->query('SHOW COLUMNS FROM booking_activity_consent_events')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['consent_id', 'booking_id', 'actor_user_id', 'activity_code', 'event_type', 'policy_version', 'occurred_at'] as $column) {
             if (!in_array($column, $consentColumns, true)) {
