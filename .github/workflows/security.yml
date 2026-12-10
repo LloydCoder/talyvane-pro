@@ -1,0 +1,39 @@
+name: Security Analysis
+
+on:
+  push:
+    branches: [main, 'phase-**']
+  pull_request:
+    branches: [main, 'phase-**']
+  schedule:
+    - cron: '23 4 * * 1'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep PHP security analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Run pinned PHP security rules
+        run: pipx run --spec semgrep==1.188.0 semgrep scan --config p/php --error --metrics=off
+
+  secrets:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Install pinned Gitleaks
+        run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
+      - name: Scan full Git history
+        run: $(go env GOPATH)/bin/gitleaks git --redact --exit-code 1 .

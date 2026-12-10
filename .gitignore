@@ -1,0 +1,31 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencies and generated artifacts
+/vendor/
+/.phpunit.cache/
+/coverage/
+/build/
+/dist/
+
+# Runtime data, logs, uploads, backups
+/storage/*
+!/storage/.gitkeep
+!/storage/.htaccess
+*.log
+*.sql.gz
+*.dump
+*.bak
+*.backup
+
+# Local tooling and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

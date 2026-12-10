@@ -1,0 +1,11 @@
+Options -Indexes
+RewriteEngine On
+
+# Keep application source, configuration, database, logs and operational files private.
+RewriteRule ^(?:app|bin|config|database|docs|storage|tests|vendor|scripts|\.git|\.github)(?:/|$) - [F,END,NC]
+RewriteRule ^(?:composer\.(?:json|lock)|\.env(?:\..*)?|README\.md|SECURITY\.md|CONTRIBUTING\.md|Makefile)$ - [F,END,NC]
+RewriteRule ^(?:.*\.(?:sql|log|bak|dump|pem|key))$ - [F,END,NC]
+
+# Fallback only when the host cannot point its document root to /public.
+RewriteRule ^public(?:/|$) - [END]
+RewriteRule ^(.*)$ public/$1 [END]

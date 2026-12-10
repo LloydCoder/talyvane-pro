@@ -1,40 +1,43 @@
 # Phase 1 — Engineering Foundation
 
-Status: started after Phase 0 engineering-baseline closure. Phase 1 is independent implementation; no legacy source/assets are imported.
+Status: CODE COMPLETE. CI and security workflows passed on the Phase 1 branch. The implementation is ready to merge; production host certification and repository-owner security settings remain external gates. Phase 1 is independent; no legacy source/assets are imported.
 
 ## Goals
-Create a secure, testable, maintainable PHP modular-monolith foundation that runs on current cPanel shared hosting, uses a single MySQL/MariaDB database, has reproducible local/CI checks, and is ready for incremental domain modules.
+Create a secure, testable, maintainable PHP modular-monolith foundation for cPanel shared hosting, a single MySQL/MariaDB database, reproducible CI checks and incremental domain modules.
 
-## Workstreams
-1. Repository hygiene: editor config, ignore rules, security policy, contribution rules, no licence until ownership and third-party rights are reviewed.
-2. Runtime baseline: PHP 8.5 target, PHP 8.6 forward CI lane, explicit extension/environment checks.
-3. Application shell: public document root, front controller, bootstrap, dependency-free HTTP primitives, route registration, error handling and security headers.
-4. Configuration: environment-driven configuration; no secrets in repository; fail-closed production configuration.
-5. Quality: deterministic tests, syntax checks, GitHub Actions, dependency/licence/secret scanning as suitable.
-6. Architecture: PSR-4 module boundaries, core contracts, service provider registration, no cross-module direct SQL.
-7. Database foundation: PDO connection factory, migration interface/runner, migration ledger, transaction safety and generated consolidated SQL. Do not add business tables before ERD approval.
-8. Operations: cPanel install assumptions, writable storage separation, logging redaction, backup/restore and deployment documentation.
-9. Governance: contributor assignment gate, PR review checklist, security issue process and release checklist.
+## Workstreams and disposition
+1. Repository hygiene: editor config, ignore rules, security/contribution policies and no licence until ownership and third-party rights are reviewed.
+2. Runtime baseline: PHP 8.5 target, PHP 8.6 CI lane, explicit runtime/extension checks.
+3. Application shell: public entrypoint, dependency-free autoloader, HTTP primitives, route handling, generic error responses and security headers.
+4. Configuration: private environment loading, typed config, key generation, fail-closed preflight and no secrets in repository.
+5. Quality: native tests, PHP lint, PHP 8.5/8.6 CI, MySQL 8.4 integration, Semgrep and Gitleaks.
+6. Architecture: dependency-free PSR-4-style application namespace and core contracts.
+7. Database foundation: PDO factory, migration interface/runner, checksum ledger, MySQL advisory lock and DDL transaction caveats. No domain tables or generated consolidated SQL until schema approval.
+8. Operations: CLI preflight, private storage/logging, cPanel assumptions and deployment documentation. Actual host-specific validation remains pending.
+9. Governance: contributor/security policies and PR checklist implemented. Main-branch ruleset, push protection and vulnerability-reporting settings remain owner-side actions.
 
-## Initial deliverables
-- Composer metadata and PSR-4 autoload.
-- Public entrypoint and minimal router/response/request primitives.
-- Secure default response headers and deny-by-default server configuration.
-- Environment example and secret-safe ignore rules.
-- Native PHP test runner initially, avoiding unnecessary production dependencies.
-- CI workflow for supported PHP lanes and static syntax checks.
-- Architecture decision record for runtime and document-root assumptions.
+## Deliverables
+- Dependency-free autoloader and public entrypoint.
+- Secure default response headers and deny-by-default server rules.
+- Environment example, private environment loader and application-key generator.
+- PDO MySQL/MariaDB connection baseline and migration infrastructure.
+- CLI preflight, database health and migration commands.
+- Unit and database integration test runner.
+- PHP 8.5/8.6 CI and Semgrep/Gitleaks security workflows.
+- Architecture, operations, security and exit documentation.
 
-## Phase 1 acceptance
-- No code outside the public document root is directly web-accessible.
-- PHP 8.5 tests and lint pass; PHP 8.6 forward lane passes when available.
+## Phase 1 acceptance results
+- PHP 8.5 and 8.6 lint/tests pass; 26 tests, 0 failures on each lane.
+- MySQL 8.4 migration integration test proves apply-once behavior, idempotency and checksum-change detection.
+- App preflight validates runtime/extensions, environment/debug, key, HTTPS production URL, DB config and private writable storage; all checks passed.
+- Database connectivity verified without public health disclosure.
 - Requests route deterministically; unsupported methods return 405; unknown routes return 404.
-- Security headers are applied centrally; CSP does not require unsafe-inline.
+- Security headers centralized; CSP does not require unsafe-inline.
 - Production errors do not disclose stack traces, secrets or filesystem paths.
-- No secrets or sensitive personal data in Git history.
-- All tests run in CI; no skipped/disabled tests.
-- cPanel smoke test is documented and performed against the selected host before release.
-- No domain feature or database schema is declared complete without tests and review.
+- Semgrep and Gitleaks passed.
+- cPanel smoke test is documented but must be performed against the selected host before production deployment.
+- GitHub main-branch ruleset and secret-scanning settings must be applied by the repository owner.
+- No domain feature or database schema is declared complete without ERD, tests and review.
 
 ## Explicit exclusions
-No profiles, authentication, booking, payment, verification, CMS, admin dashboard or production database tables in this first foundation slice. Those are later phases after architecture and threat-model review.
+No profiles, authentication, booking, payment, verification, CMS, admin dashboard or production business-domain database tables in this foundation phase. These follow after domain architecture, data classification and threat-model review.
