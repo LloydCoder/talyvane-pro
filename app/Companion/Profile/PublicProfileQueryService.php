@@ -77,6 +77,7 @@ final class PublicProfileQueryService
                AND pm.approved_at IS NOT NULL
                AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                AND g.subject_user_id=(SELECT owner_user_id FROM companion_profiles WHERE slug=:slug3)
+               AND a.uploader_user_id=g.subject_user_id AND g.purpose='PROFILE_PUBLICATION'
                AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :media_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY pm.is_cover DESC, pm.sort_order ASC"
