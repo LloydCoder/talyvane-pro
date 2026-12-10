@@ -136,6 +136,10 @@ final class BookingHttpController
             '/account/bookings/{booking_id}',
             fn (Request $request): Response => $this->clientBookingDetail($request)
         );
+        $router->get(
+            '/account/bookings/{booking_id}/activity-consents',
+            fn (Request $request): Response => $this->activityConsentHistory($request)
+        );
         $router->get('/companion/offers', fn (Request $request): Response => $this->companionOfferList($request));
         $router->get(
             '/companion/offers/{offer_id}',
@@ -560,6 +564,24 @@ final class BookingHttpController
             return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
         return $this->json(['items' => $this->portals->clientBookings($identity->userId)]);
+    }
+
+    private function activityConsentHistory(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            return $this->json([
+                'items' => $this->activityConsent->listForParticipant(
+                    $request->routeParameter('booking_id') ?? '',
+                    $identity->userId
+                ),
+            ]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'CONSENT_HISTORY_NOT_FOUND'], 404);
+        }
     }
 
     private function clientBookingDetail(Request $request): Response
