@@ -97,6 +97,42 @@ return [
         }
 
         $repository = new BookingRepository($pdo, new AuthorizationService($pdo));
+        $clientId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $clientEmail = 'booking-rate-' . bin2hex(random_bytes(5)) . '@example.test';
+        $insertClient = $pdo->prepare(
+            "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+             VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        );
+        $insertClient->execute([
+            'id' => $clientId,
+            'email' => $clientEmail,
+            'normalized' => strtolower($clientEmail),
+            'hash' => str_repeat('x', 60),
+        ]);
+        for ($index = 0; $index < 10; ++$index) {
+            $repository->createDraft(
+                $clientId,
+                'DINNER',
+                'NG',
+                'Africa/Lagos',
+                'RATE_LIMIT_' . $index
+            );
+        }
+        try {
+            $repository->createDraft(
+                $clientId,
+                'DINNER',
+                'NG',
+                'Africa/Lagos',
+                'RATE_LIMIT_BLOCKED'
+            );
+        } catch (DomainException) {
+            // Ten new private enquiries per client per hour is the configured ceiling.
+            goto booking_rate_limit_verified;
+        }
+        throw new RuntimeException('Private enquiry intake must enforce the per-client hourly rate limit.');
+        booking_rate_limit_verified:
+
         foreach (['CONFIRMED', 'COMPLETED'] as $protectedState) {
             try {
                 $repository->transition(
