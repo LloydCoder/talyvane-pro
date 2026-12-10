@@ -133,6 +133,65 @@ return [
             if ((int) $case->fetchColumn() !== 1) {
                 throw new RuntimeException('Every submitted revision must create a moderation case.');
             }
+
+            $consent = new ProfileConsentService($pdo, $sessions, $authorization);
+            if ($consent->grant($ownerSession->sessionToken, $profileId, 'unknown-consent-version')) {
+                throw new RuntimeException('Unknown publication-consent document versions must be rejected.');
+            }
+            if (!$consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('The current publication-consent version should be recorded.');
+            }
+            if (!$consent->revoke($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)
+                || $consent->revoke($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('Publication consent must be revocable once and repeated revocation must be rejected.');
+            }
+
+            $assetId = '00000000-0000-4000-9000-000000000001';
+            $asset = $pdo->prepare(
+                "INSERT INTO media_assets
+                    (id, uploader_user_id, storage_key, content_sha256, detected_mime, byte_size,
+                     width, height, scan_status, moderation_status, retention_status, created_at)
+                 VALUES (:id, :owner, :key, :hash, 'image/jpeg', 100, 500, 500, 'PENDING', 'PENDING', 'ACTIVE', UTC_TIMESTAMP())"
+            );
+            $asset->execute([
+                'id' => $assetId,
+                'owner' => $userIds[0],
+                'key' => 'test-assets/' . $assetId . '.jpg',
+                'hash' => str_repeat('a', 64),
+            ]);
+            $rights = new MediaRightsService($pdo, $sessions, $authorization);
+            $grantId = $rights->grant(
+                $ownerSession->sessionToken,
+                $assetId,
+                $userIds[0],
+                'PROFILE_PUBLICATION',
+                ['PUBLIC_PROFILE']
+            );
+            $media = new ProfileMediaService($pdo, $sessions, $authorization);
+            $associationId = $media->attach(
+                $ownerSession->sessionToken,
+                $profileId,
+                $assetId,
+                $grantId,
+                'A neutral editorial portrait',
+                0,
+                true
+            );
+            if ($associationId === '') {
+                throw new RuntimeException('The owner should be able to associate their explicitly licensed asset.');
+            }
+            $events = $pdo->prepare('SELECT COUNT(*) FROM media_rights_events WHERE grant_id=:grant');
+            $events->execute(['grant' => $grantId]);
+            if ((int) $events->fetchColumn() !== 1) {
+                throw new RuntimeException('Granting media rights must append an audit event.');
+            }
+            if (!$rights->revoke($ownerSession->sessionToken, $grantId, 'OWNER_WITHDREW_PERMISSION')) {
+                throw new RuntimeException('The media-rights subject should be able to revoke their own grant.');
+            }
+            $events->execute(['grant' => $grantId]);
+            if ((int) $events->fetchColumn() !== 2) {
+                throw new RuntimeException('Revoking media rights must append an audit event.');
+            }
         } finally {
             $profileMigration->down($pdo);
             $identityMigration->down($pdo);
