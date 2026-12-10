@@ -6,8 +6,8 @@ namespace Talyvane\Identity\Authorization;
 
 use PDO;
 use RuntimeException;
-use Talyvane\Identity\Session\SessionService;
 use Throwable;
+use Talyvane\Identity\Session\SessionService;
 
 final class RoleAssignmentService
 {
@@ -37,16 +37,8 @@ final class RoleAssignmentService
         ?int $now = null,
     ): void {
         $now ??= time();
-        $actor = $this->sessions->authenticate($actorSessionToken, $now);
-        if ($actor === null) {
-            throw new RuntimeException('Role assignment requires an active authenticated session.');
-        }
-        $actorId = $actor->userId;
-        if ($targetUserId === '' || $actorId === $targetUserId) {
-            throw new RuntimeException('Role assignment requires a separate acting administrator.');
-        }
-        if (!in_array($scopeType, ['global', 'own', 'agency', 'case'], true)) {
-            throw new RuntimeException('Unsupported role scope.');
+        if ($targetUserId === '' || !in_array($scopeType, ['global', 'own', 'agency', 'case'], true)) {
+            throw new RuntimeException('Role assignment target or scope is invalid.');
         }
         if (($scopeType === 'global' || $scopeType === 'own') && $scopeId !== null) {
             throw new RuntimeException('Global and own scopes must not carry a scope identifier.');
@@ -54,31 +46,38 @@ final class RoleAssignmentService
         if (in_array($scopeType, ['agency', 'case'], true) && ($scopeId === null || $scopeId === '')) {
             throw new RuntimeException('Scoped role assignment requires a scope identifier.');
         }
-        if (!$this->authorization->allows($actorId, 'user.roles.manage', ['owner_id' => $targetUserId], $actor->authLevel)) {
-            throw new RuntimeException('Role assignment permission denied.');
-        }
-
-        $secondApproverId = null;
-        if ($secondApproverSessionToken !== null) {
-            $secondApprover = $this->sessions->authenticate($secondApproverSessionToken, $now);
-            $secondApproverId = $secondApprover?->userId;
-        } else {
-            $secondApprover = null;
-        }
-
-        if (in_array($roleSlug, self::DUAL_CONTROL_ROLES, true)) {
-            if (
-                $secondApprover === null
-                || $secondApproverId === $actorId
-                || $secondApproverId === $targetUserId
-                || !$this->authorization->allows($secondApproverId, 'user.roles.manage', ['owner_id' => $targetUserId], $secondApprover->authLevel)
-            ) {
-                throw new RuntimeException('This privileged role requires an independent second approver.');
-            }
-        }
 
         $this->pdo->beginTransaction();
         try {
+            // Authenticate and authorize inside the same transaction as the grant.
+            // SessionService's activity update locks the live session row until commit.
+            $actor = $this->sessions->authenticate($actorSessionToken, $now);
+            if ($actor === null || $actor->userId === $targetUserId) {
+                throw new RuntimeException('Role assignment requires a separate acting administrator with a live session.');
+            }
+            $actorId = $actor->userId;
+            if (!$this->authorization->allows($actorId, 'user.roles.manage', ['owner_id' => $targetUserId], $actor->authLevel)) {
+                throw new RuntimeException('Role assignment permission denied.');
+            }
+
+            $secondApproverId = null;
+            $secondApprover = null;
+            if ($secondApproverSessionToken !== null) {
+                $secondApprover = $this->sessions->authenticate($secondApproverSessionToken, $now);
+                $secondApproverId = $secondApprover?->userId;
+            }
+
+            if (in_array($roleSlug, self::DUAL_CONTROL_ROLES, true)) {
+                if (
+                    $secondApprover === null
+                    || $secondApproverId === $actorId
+                    || $secondApproverId === $targetUserId
+                    || !$this->authorization->allows($secondApproverId, 'user.roles.manage', ['owner_id' => $targetUserId], $secondApprover->authLevel)
+                ) {
+                    throw new RuntimeException('This privileged role requires an independent second approver.');
+                }
+            }
+
             $statement = $this->pdo->prepare(
                 'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  SELECT :target_user_id, r.id, :scope_type, :scope_id FROM roles r
