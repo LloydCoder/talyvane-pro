@@ -1,2 +1,32 @@
-# talyvane-pro
-A premium, modular PHP companionship and lifestyle platform featuring elegant storefronts, configurable themes, companion and client portals, private enquiries, concierge management, comprehensive administration, multilingual support, privacy, security and safeguarding controls.
+# Talyvane Pro
+
+A premium, modular PHP companionship and lifestyle platform featuring an elegant public experience, configurable themes, companion and client portals, private enquiries, concierge operations, administration, multilingual support, privacy, security and safeguarding controls.
+
+## Project status
+
+Phase 0 — product discovery and forensic baseline. This repository is an independent implementation. Application code has not yet been started.
+
+## Phase 0 documentation
+
+- [Phase 0 charter](docs/PHASE-0-CHARTER.md)
+- [IP ownership and provenance register](docs/IP-OWNERSHIP-AND-PROVENANCE.md)
+- [Master product requirements](docs/MASTER-PRODUCT-REQUIREMENTS.md)
+- [Legal, jurisdiction and payment gates](docs/LEGAL-JURISDICTION-AND-PAYMENT-GATES.md)
+- [Architecture and data baseline](docs/ARCHITECTURE-AND-DATA-BASELINE.md)
+- [Security, privacy and safeguarding baseline](docs/SECURITY-PRIVACY-SAFEGUARDING-BASELINE.md)
+- [Benchmark and design decisions](docs/BENCHMARK-AND-DESIGN-DECISIONS.md)
+- [Phase 0 decisions and exit register](docs/PHASE-0-DECISIONS-AND-EXIT-REGISTER.md)
+
+## Ownership and third-party materials
+
+All original work commissioned or created specifically for this project is intended to be owned by the project founder, subject to effective written assignments and applicable law. Third-party dependencies, media, fonts and other assets retain their respective licence terms. No inherited foundation-template material may be incorporated without documented rights. No project licence has been granted by this repository; absence of a licence does not remove GitHub platform permissions to view and fork public repositories.
+
+Do not submit credentials, personal data, identity evidence, private media, production backups or other confidential material to this public repository.
+
+## Technical direction
+
+PHP-first modular monolith; MySQL/MariaDB; Apache/cPanel shared-hosting compatibility; one unified database with versioned migrations. No mandatory Node, Docker, Redis, AWS or VPS dependency. These are design constraints, not yet implemented capabilities.
+
+## Important release gates
+
+The platform must enforce lawful adult-only scope, voluntary consent, companion autonomy, privacy and safeguarding. Jurisdiction-specific legal review and written payment-provider approval are required before enabling relevant services or payment methods. Public prices, rates, fees, deposits, checkout and payment instructions are prohibited by the product requirements.
