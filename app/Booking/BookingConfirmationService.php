@@ -137,6 +137,7 @@ final class BookingConfirmationService
                  INNER JOIN booking_availability_windows w ON w.id = h.availability_window_id
                  WHERE h.booking_id = :booking AND h.status = 'HELD'
                    AND h.expires_at > UTC_TIMESTAMP()
+                   AND h.ends_at_utc > UTC_TIMESTAMP()
                    AND w.status = 'OPEN'
                    AND w.companion_profile_id = :profile
                    AND h.starts_at_utc >= w.starts_at_utc
