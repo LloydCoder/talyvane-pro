@@ -59,7 +59,8 @@ final class ProfilePublicationService
                 "SELECT COUNT(*) AS total,
                         SUM(CASE WHEN a.scan_status='CLEAN' AND a.moderation_status='APPROVED'
                             AND pm.approved_at IS NOT NULL AND mr.subject_user_id=:owner
-                            AND a.uploader_user_id=mr.subject_user_id AND a.retention_status='ACTIVE'
+                            AND a.uploader_user_id=mr.subject_user_id AND mr.purpose='PROFILE_PUBLICATION'
+                            AND a.retention_status='ACTIVE'
                             AND mr.revoked_at IS NULL AND (mr.expires_at IS NULL OR mr.expires_at > :now)
                             AND JSON_CONTAINS(mr.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                             AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id
