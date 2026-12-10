@@ -11,24 +11,20 @@ final class Router
     /** @var array<string, array<string, callable(Request): Response>> */
     private array $routes = [];
 
-    /** @param callable(Request): Response $handler */
     public function get(string $path, callable $handler): void
     {
         $this->add('GET', $path, $handler);
     }
 
-    /** @param callable(Request): Response $handler */
     public function post(string $path, callable $handler): void
     {
         $this->add('POST', $path, $handler);
     }
 
-    /** @param callable(Request): Response $handler */
     public function add(string $method, string $path, callable $handler): void
     {
         $method = strtoupper(trim($method));
-        $request = Request::create($method, $path);
-        $path = $request->path();
+        $path = Request::create($method, $path)->path();
 
         if (isset($this->routes[$path][$method])) {
             throw new InvalidArgumentException(sprintf('Route already registered: %s %s', $method, $path));
@@ -39,16 +35,21 @@ final class Router
 
     public function dispatch(Request $request): Response
     {
-        $pathRoutes = $this->routes[$request->path()] ?? null;
-        if ($pathRoutes === null) {
-            return Response::text('Not Found', 404);
+        $routes = $this->routes[$request->path()] ?? null;
+        if ($routes === null) {
+            return $this->withoutHeadBody($request, Response::text('Not Found', 404));
         }
 
-        $handler = $pathRoutes[$request->method()] ?? null;
+        $method = $request->method();
+        $handler = $routes[$method] ?? ($method === 'HEAD' ? ($routes['GET'] ?? null) : null);
         if ($handler === null) {
-            $allowed = array_keys($pathRoutes);
+            $allowed = array_keys($routes);
+            if (isset($routes['GET'])) {
+                $allowed[] = 'HEAD';
+            }
+            $allowed = array_values(array_unique($allowed));
             sort($allowed);
-            return Response::text('Method Not Allowed', 405, ['Allow' => implode(', ', $allowed)]);
+            return $this->withoutHeadBody($request, Response::text('Method Not Allowed', 405, ['Allow' => implode(', ', $allowed)]));
         }
 
         $response = $handler($request);
@@ -56,6 +57,15 @@ final class Router
             throw new InvalidArgumentException('Route handlers must return a Response instance.');
         }
 
-        return $response;
+        return $this->withoutHeadBody($request, $response);
+    }
+
+    private function withoutHeadBody(Request $request, Response $response): Response
+    {
+        if ($request->method() !== 'HEAD') {
+            return $response;
+        }
+
+        return new Response('', $response->status(), $response->headers());
     }
 }
