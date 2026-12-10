@@ -92,10 +92,12 @@ The audit must now distinguish: (a) the underlying foundation template, reported
 
 - [ ] Enumerate every current source file and classify by origin, function and sensitivity.
 - [ ] Inspect all commit history, pull requests, contributors and relevant branches.
-- [ ] Compare initial foundation against later commits to identify user/developer contributions.
-- [ ] Inspect the source `LICENSE`, notices, copyright headers and third-party licences; no root LICENSE was found.
-- [ ] Review all images, fonts, icons, video, copy, themes and design assets for ownership and usage rights.
-- [ ] Inspect `database/database.sql`, migrations, schema, seed data and import scripts for source data and personal data.
+- [ ] Identify the exact foundation template, supplier/author, purchase/commission date and licence/contract.
+- [ ] Obtain/review the developer agreement, invoices and written IP assignment or applicable ownership terms.
+- [ ] Compare initial foundation against later commits to identify template-origin files and developer/owner contributions.
+- [ ] Inspect source notices, copyright headers and third-party licences; no root LICENSE was found.
+- [ ] Inventory images, fonts, icons, video, copy, themes and design assets; verify licences, releases and permitted uses.
+- [ ] Inspect `database/database.sql`, migrations, schema, seed data and import scripts for source data, personal data and owner-created customisations.
 - [ ] Inspect dependency manifests and embedded/vendor code.
 - [ ] Run secret scanning and review Git history for exposed credentials; never reproduce any secret found.
 - [ ] Review source tests and CI; independently reproduce only in a controlled environment.
