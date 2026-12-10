@@ -49,6 +49,11 @@ final class BookingConfirmationEligibilityPolicy
         $this->approvedJurisdictions = array_values(array_unique($normalized));
     }
 
+    public function requiredPolicyVersion(): string
+    {
+        return $this->requiredPolicyVersion;
+    }
+
     /** @param array<string, mixed> $facts */
     public function assertEligible(array $facts): void
     {
