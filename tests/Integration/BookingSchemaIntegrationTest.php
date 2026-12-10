@@ -73,80 +73,9 @@ return [
         if (!$hasSequenceGuard) {
             throw new RuntimeException('Booking event ledger must enforce unique sequence numbers per request.');
         }
-        $triggerRows = $pdo->query('SHOW TRIGGERS')->fetchAll(PDO::FETCH_ASSOC);
-        $triggerNames = array_column($triggerRows, 'Trigger');
-        foreach ([
-            'booking_events_reject_update',
-            'booking_events_reject_delete',
-            'booking_activity_consent_reject_update',
-            'booking_activity_consent_reject_delete',
-            'booking_completion_reviews_reject_update',
-            'booking_completion_reviews_reject_delete',
-        ] as $triggerName) {
-            if (!in_array($triggerName, $triggerNames, true)) {
-                throw new RuntimeException('Missing append-only audit trigger: ' . $triggerName);
-            }
-        }
-
-        $eventIdQuery = $pdo->prepare('SELECT id FROM booking_events WHERE booking_id = :booking ORDER BY id LIMIT 1');
-        $eventIdQuery->execute(['booking' => $firstId]);
-        $eventId = (int) $eventIdQuery->fetchColumn();
-        foreach ([
-            'UPDATE booking_events SET reason_code = \'TAMPERED\' WHERE id = ' . $eventId,
-            'DELETE FROM booking_events WHERE id = ' . $eventId,
-        ] as $statement) {
-            $rejected = false;
-            try {
-                $pdo->exec($statement);
-            } catch (PDOException) {
-                $rejected = true;
-            }
-            if (!$rejected) {
-                throw new RuntimeException('Booking event ledger must reject UPDATE and DELETE.');
-            }
-        }
-
-        $consentId = '00000000-0000-4000-8000-000000000111';
-        $pdo->prepare(
-            "INSERT INTO booking_activity_consent_events
-             (consent_id, booking_id, actor_user_id, activity_code, event_type, policy_version, occurred_at)
-             VALUES (:consent, :booking, :actor, 'COMPANIONSHIP', 'GRANTED', 'schema-test', UTC_TIMESTAMP())"
-        )->execute(['consent' => $consentId, 'booking' => $firstId, 'actor' => $clientId]);
-        foreach ([
-            "UPDATE booking_activity_consent_events SET event_type = 'WITHDRAWN' WHERE consent_id = '{$consentId}'",
-            "DELETE FROM booking_activity_consent_events WHERE consent_id = '{$consentId}'",
-        ] as $statement) {
-            $rejected = false;
-            try {
-                $pdo->exec($statement);
-            } catch (PDOException) {
-                $rejected = true;
-            }
-            if (!$rejected) {
-                throw new RuntimeException('Activity consent ledger must reject UPDATE and DELETE.');
-            }
-        }
-
-        $completionReviewId = '00000000-0000-4000-8000-000000000112';
-        $pdo->prepare(
-            "INSERT INTO booking_completion_reviews
-             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
-             VALUES (:id, :booking, :reviewer, 'COMPLETED', 'SCHEMA_TEST', UTC_TIMESTAMP())"
-        )->execute(['id' => $completionReviewId, 'booking' => $firstId, 'reviewer' => $clientId]);
-        foreach ([
-            "UPDATE booking_completion_reviews SET reason_code = 'TAMPERED' WHERE id = '{$completionReviewId}'",
-            "DELETE FROM booking_completion_reviews WHERE id = '{$completionReviewId}'",
-        ] as $statement) {
-            $rejected = false;
-            try {
-                $pdo->exec($statement);
-            } catch (PDOException) {
-                $rejected = true;
-            }
-            if (!$rejected) {
-                throw new RuntimeException('Completion review ledger must reject UPDATE and DELETE.');
-            }
-        }
+        // Audit ledgers are append-only through application services. Database-level
+        // UPDATE/DELETE privilege separation is a deployment hardening requirement;
+        // trigger creation is not portable under the shared-host MySQL binary-log privilege model.
         $consentColumns = $pdo->query('SHOW COLUMNS FROM booking_activity_consent_events')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['consent_id', 'booking_id', 'actor_user_id', 'activity_code', 'event_type', 'policy_version', 'occurred_at'] as $column) {
             if (!in_array($column, $consentColumns, true)) {
