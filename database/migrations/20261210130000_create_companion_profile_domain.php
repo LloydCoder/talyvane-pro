@@ -216,6 +216,29 @@ return new class implements Migration {
                 CONSTRAINT fk_profile_badge_badge FOREIGN KEY (badge_id) REFERENCES profile_badges(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_badge_assigner FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE profile_consent_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                profile_id CHAR(36) NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                consent_version VARCHAR(40) NOT NULL,
+                action VARCHAR(16) NOT NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_profile_consent_history (profile_id, created_at),
+                CONSTRAINT fk_profile_consent_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_consent_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE profile_compliance_events (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                profile_id CHAR(36) NOT NULL,
+                actor_user_id CHAR(36) NULL,
+                previous_status VARCHAR(24) NOT NULL,
+                new_status VARCHAR(24) NOT NULL,
+                reason_code VARCHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL,
+                KEY idx_profile_compliance_history (profile_id, created_at),
+                CONSTRAINT fk_profile_compliance_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_compliance_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE companion_profile_publications (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 profile_id CHAR(36) NOT NULL,
@@ -299,6 +322,8 @@ return new class implements Migration {
     {
         foreach ([
             'companion_profile_publications',
+            'profile_compliance_events',
+            'profile_consent_events',
             'companion_profile_badges',
             'profile_badges',
             'profile_moderation_events',
@@ -321,6 +346,7 @@ return new class implements Migration {
             $delete = $pdo->prepare('DELETE FROM permissions WHERE permission_key = :permission');
             $delete->execute(['permission' => $permission]);
         }
+        $pdo->exec("DELETE FROM user_roles WHERE role_id=(SELECT id FROM roles WHERE role_slug='profile_moderator')");
         $pdo->exec("DELETE FROM roles WHERE role_slug = 'profile_moderator'");
     }
 
