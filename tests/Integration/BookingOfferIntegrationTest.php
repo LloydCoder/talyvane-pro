@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingPortalQueryService;
 use Talyvane\Booking\BookingActivityConsentPolicy;
 use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingIntakeService;
@@ -36,6 +37,7 @@ return [
         $sessions = new SessionService($pdo);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
         $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
+        $portals = new BookingPortalQueryService($pdo, $authorization, $cipher);
 
         $makeUser = static function (string $prefix, ?string $role = null) use ($pdo): string {
             $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -141,6 +143,24 @@ return [
             throw new RuntimeException('Clarification must be encrypted at rest, idempotent and return the request to TRIAGED.');
         }
 
+        $clientDetail = $portals->clientDetail($clientId, $queueBookingId);
+        $conciergeDetail = $portals->conciergeDetail($secondConciergeId, 2, $queueBookingId);
+        $clientList = $portals->clientBookings($clientId);
+        if (($clientDetail['private_details']['clarification_response'] ?? null) !== 'Time is flexible'
+            || ($conciergeDetail['private_details']['special_requirements'] ?? null) !== 'Quiet'
+            || !in_array($queueBookingId, array_column($clientList, 'id'), true)) {
+            throw new RuntimeException('Client and assigned concierge portals must expose only their authorized booking details.');
+        }
+        $unauthorizedClientRead = false;
+        try {
+            $portals->clientDetail($companionId, $queueBookingId);
+        } catch (DomainException) {
+            $unauthorizedClientRead = true;
+        }
+        if (!$unauthorizedClientRead) {
+            throw new RuntimeException('A companion must not read another client booking detail.');
+        }
+
         $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $operations, $pdo): array {
             $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
             $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
@@ -188,6 +208,31 @@ return [
         $accepted->execute(['id' => $acceptedBookingId]);
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
+        }
+
+        $companionOffer = $portals->companionOfferDetail($companionId, $acceptedOfferId);
+        $companionOfferList = $portals->companionOffers($companionId);
+        if (array_key_exists('client_user_id', $companionOffer)
+            || array_key_exists('private_details', $companionOffer)
+            || !in_array($acceptedOfferId, array_column($companionOfferList, 'offer_id'), true)) {
+            throw new RuntimeException('Companion portal must expose assigned offers without client identifiers or private details.');
+        }
+        $unauthorizedOfferRead = false;
+        try {
+            $portals->companionOfferDetail($clientId, $acceptedOfferId);
+        } catch (DomainException) {
+            $unauthorizedOfferRead = true;
+        }
+        if (!$unauthorizedOfferRead) {
+            throw new RuntimeException('A client must not access another participant companion offer detail.');
+        }
+        $privateReadAudit = $pdo->prepare(
+            "SELECT COUNT(*) FROM security_events WHERE event_code = 'BOOKING_PRIVATE_PAYLOAD_READ'
+             AND user_id IN (:client, :concierge)"
+        );
+        $privateReadAudit->execute(['client' => $clientId, 'concierge' => $secondConciergeId]);
+        if ((int) $privateReadAudit->fetchColumn() !== 2) {
+            throw new RuntimeException('Every decrypted private booking detail read must be audited.');
         }
 
         $pdo->prepare("UPDATE booking_requests SET status = 'CONFIRMED' WHERE id = :id")->execute(['id' => $acceptedBookingId]);
