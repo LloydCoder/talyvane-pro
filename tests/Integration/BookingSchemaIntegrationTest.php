@@ -118,6 +118,7 @@ return [
                 'RATE_LIMIT_' . $index
             );
         }
+        $rateLimited = false;
         try {
             $repository->createDraft(
                 $clientId,
@@ -127,11 +128,11 @@ return [
                 'RATE_LIMIT_BLOCKED'
             );
         } catch (DomainException) {
-            // Ten new private enquiries per client per hour is the configured ceiling.
-            goto booking_rate_limit_verified;
+            $rateLimited = true;
         }
-        throw new RuntimeException('Private enquiry intake must enforce the per-client hourly rate limit.');
-        booking_rate_limit_verified:
+        if (!$rateLimited) {
+            throw new RuntimeException('Private enquiry intake must enforce the per-client hourly rate limit.');
+        }
 
         foreach (['CONFIRMED', 'COMPLETED'] as $protectedState) {
             try {
