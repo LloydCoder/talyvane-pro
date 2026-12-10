@@ -6,6 +6,7 @@ namespace Talyvane\Booking;
 
 use DomainException;
 use PDO;
+use PDOException;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
 
@@ -30,6 +31,8 @@ final class BookingRepository
         string $idempotencyKey,
         ?string $encryptedPrivatePayload = null,
         ?string $keyVersion = null,
+        ?string $bookingId = null,
+        ?string $requestFingerprint = null,
     ): string {
         foreach ([$clientUserId, $serviceCode, $jurisdictionCode, $timezoneName, $idempotencyKey] as $value) {
             if (trim($value) === '') {
@@ -48,10 +51,17 @@ final class BookingRepository
         if (($encryptedPrivatePayload === null) !== ($keyVersion === null)) {
             throw new DomainException('Encrypted private payload and key version must be supplied together.');
         }
+        if ($bookingId !== null && preg_match('/\\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\z/iD', $bookingId) !== 1) {
+            throw new DomainException('Booking identifier is invalid.');
+        }
+        if ($requestFingerprint !== null && preg_match('/\\A[a-f0-9]{64}\\z/iD', $requestFingerprint) !== 1) {
+            throw new DomainException('Booking request fingerprint is invalid.');
+        }
 
         $operationKey = hash('sha256', $idempotencyKey);
         $requestHash = hash('sha256', json_encode([
-            $serviceCode, $jurisdictionCode, $timezoneName, $encryptedPrivatePayload, $keyVersion,
+            $serviceCode, $jurisdictionCode, $timezoneName,
+            $requestFingerprint ?? $encryptedPrivatePayload, $keyVersion,
         ], JSON_THROW_ON_ERROR));
 
         $this->pdo->beginTransaction();
@@ -71,7 +81,7 @@ final class BookingRepository
             }
 
             $this->assertActiveVerifiedClient($clientUserId);
-            $bookingId = self::uuidV4();
+            $bookingId ??= self::uuidV4();
             $now = gmdate('Y-m-d H:i:s');
             $insert = $this->pdo->prepare(
                 "INSERT INTO booking_requests
@@ -103,6 +113,25 @@ final class BookingRepository
             ]);
             $this->pdo->commit();
             return $bookingId;
+        } catch (PDOException $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if (($exception->errorInfo[1] ?? null) === 1062) {
+                $existing = $this->pdo->prepare(
+                    'SELECT request_hash, resource_id FROM booking_idempotency
+                     WHERE actor_user_id = :actor AND operation_key = :operation_key LIMIT 1'
+                );
+                $existing->execute(['actor' => $clientUserId, 'operation_key' => $operationKey]);
+                $row = $existing->fetch(PDO::FETCH_ASSOC);
+                if (is_array($row)) {
+                    if (!hash_equals((string) $row['request_hash'], $requestHash)) {
+                        throw new DomainException('Idempotency key was already used with different booking data.', 0, $exception);
+                    }
+                    return (string) $row['resource_id'];
+                }
+            }
+            throw $exception;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
