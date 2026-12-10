@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingNotificationOutboxDispatcher;
 use Talyvane\Identity\MailTransport;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -27,6 +30,10 @@ return [
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization);
         $operations = new BookingConciergeOperationsService($pdo, $authorization);
+        $sessions = new SessionService($pdo);
+        $clientSession = $sessions->create($clientId);
+        $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
+        $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
 
         $makeUser = static function (string $prefix, ?string $role = null) use ($pdo): string {
             $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -46,7 +53,7 @@ return [
             return $id;
         };
 
-        $clientId = $makeUser('offer-client');
+        $clientId = $makeUser('offer-client', 'client');
         $companionId = $makeUser('offer-companion', 'companion');
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
@@ -80,6 +87,39 @@ return [
         $queueStatus->execute(['id' => $queueBookingId]);
         if ($queueStatus->fetchColumn() !== 'NEEDS_INFORMATION') {
             throw new RuntimeException('Assigned concierge clarification must move the request into NEEDS_INFORMATION.');
+        }
+
+        $clarification = '{"clarification_response":"Time is flexible"}';
+        $intake->appendClarification($clientSession->sessionToken, $queueBookingId, 'INFO_001', $clarification);
+        $intake->appendClarification($clientSession->sessionToken, $queueBookingId, 'INFO_001', $clarification);
+        $clarificationConflict = false;
+        try {
+            $intake->appendClarification(
+                $clientSession->sessionToken,
+                $queueBookingId,
+                'INFO_001',
+                '{"clarification_response":"Different answer"}'
+            );
+        } catch (DomainException) {
+            $clarificationConflict = true;
+        }
+        if (!$clarificationConflict) {
+            throw new RuntimeException('Clarification idempotency must reject reuse with changed content.');
+        }
+        $storedPrivate = $pdo->prepare(
+            'SELECT private_payload_ciphertext, private_payload_key_version, status
+             FROM booking_requests WHERE id = :id'
+        );
+        $storedPrivate->execute(['id' => $queueBookingId]);
+        $storedRow = $storedPrivate->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($storedRow) || $storedRow['status'] !== 'TRIAGED'
+            || str_contains((string) $storedRow['private_payload_ciphertext'], 'Time is flexible')
+            || json_decode($cipher->decrypt(
+                (string) $storedRow['private_payload_ciphertext'],
+                (string) $storedRow['private_payload_key_version'],
+                $queueBookingId
+            ), true, 8, JSON_THROW_ON_ERROR)['clarification_response'] !== 'Time is flexible') {
+            throw new RuntimeException('Clarification must be encrypted at rest, idempotent and return the request to TRIAGED.');
         }
 
         $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $operations, $pdo): array {
