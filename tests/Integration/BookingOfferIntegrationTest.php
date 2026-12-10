@@ -590,7 +590,7 @@ return [
         $retryDispatcher->dispatch(1);
         $pdo->prepare('UPDATE booking_notification_outbox SET available_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id')->execute(['id' => $failedId]);
         $retryDispatcher->dispatch(1);
-        $failedState = $pdo->prepare('SELECT status, attempts FROM booking_notification_outbox WHERE id = :id');
+        $failedState = $pdo->prepare('SELECT status, attempts, last_error_code, failed_at FROM booking_notification_outbox WHERE id = :id');
         $failedState->execute(['id' => $failedId]);
         $failedRow = $failedState->fetch(PDO::FETCH_ASSOC);
         if (!is_array($failedRow) || $failedRow['status'] !== 'FAILED' || (int) $failedRow['attempts'] !== 2
