@@ -97,6 +97,15 @@ final class VerificationQueueService
 
         $items = [];
         foreach ($rows as $row) {
+            $canReview = $globalReview || $this->authorization->allows(
+                $actor->userId,
+                'verification.review',
+                ['case_id' => (string) $row['id']],
+                $actor->authLevel
+            );
+            if (!$globalAssign && !$canReview) {
+                continue;
+            }
             $items[] = [
                 'case_id' => (string) $row['id'],
                 'user_id' => (string) $row['user_id'],
@@ -108,7 +117,7 @@ final class VerificationQueueService
                 'expires_at' => $row['expires_at'] === null ? null : (string) $row['expires_at'],
                 'assigned_reviewer_id' => $row['assigned_reviewer_id'] === null ? null : (string) $row['assigned_reviewer_id'],
                 'assigned_at' => $row['assigned_at'] === null ? null : (string) $row['assigned_at'],
-                'can_review' => $globalReview || $this->authorization->allows($actor->userId, 'verification.review', ['case_id' => (string) $row['id']], $actor->authLevel),
+                'can_review' => $canReview,
                 'can_assign' => $globalAssign,
             ];
         }

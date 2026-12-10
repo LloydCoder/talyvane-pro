@@ -21,6 +21,7 @@ use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\HmacWebhookVerifier;
 use Talyvane\Identity\Verification\VerificationService;
+use Talyvane\Identity\Verification\VerificationQueueService;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -286,6 +287,28 @@ return [
 
             $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
 
+            $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            $assignmentRequest = $verificationQueue->requestAssignment(
+                $adminActorSession->sessionToken,
+                $caseId,
+                $userId,
+                $now + 91
+            );
+            if ($assignmentRequest === null) {
+                throw new RuntimeException('A privileged administrator should be able to request reviewer assignment.');
+            }
+            if ($verificationQueue->approveAssignment($adminActorSession->sessionToken, $assignmentRequest, $now + 92)) {
+                throw new RuntimeException('The requesting administrator must not approve their own reviewer assignment.');
+            }
+            if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 93)) {
+                throw new RuntimeException('A distinct privileged administrator should approve the reviewer assignment.');
+            }
+            $assignedReviewer = $pdo->prepare('SELECT assigned_reviewer_id FROM verification_cases WHERE id=:id');
+            $assignedReviewer->execute(['id' => $caseId]);
+            if ($assignedReviewer->fetchColumn() !== $userId) {
+                throw new RuntimeException('The dual-approved reviewer must be bound to the verification case.');
+            }
+
             try {
                 $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 90);
                 throw new RuntimeException('A high-impact role must require independent second approval.');
@@ -339,6 +362,11 @@ return [
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
             $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
+
+            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 96);
+            if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
+                throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
+            }
             if (
                 $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
                 || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
@@ -351,6 +379,10 @@ return [
             if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
                 throw new RuntimeException('Low-assurance session fixture did not authenticate at auth level 1.');
             }
+            $lowQueue = $verificationQueue->queue($clientLowSession->sessionToken, now: $now + 97);
+            if ($lowQueue !== null && $lowQueue['items'] !== []) {
+                throw new RuntimeException('A low-assurance session must not read a verification review queue.');
+            }
             if ($authorization->allows($userId, 'verification.review', ['case_id' => $caseId], 1)) {
                 throw new RuntimeException('MFA-required verification permission was granted to auth level 1.');
             }
@@ -360,6 +392,10 @@ return [
             }
             if (!$verification->recordManualDecision($caseId, $rotatedSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 98)) {
                 throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
+            }
+            $closedQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 99);
+            if ($closedQueue === null || $closedQueue['items'] !== []) {
+                throw new RuntimeException('A completed verification case must leave the active reviewer queue.');
             }
             if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
                 throw new RuntimeException('A low-assurance session must not remove an MFA factor.');

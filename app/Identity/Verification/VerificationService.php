@@ -174,6 +174,18 @@ final class VerificationService
                 'id' => $caseId,
             ]);
 
+            if (is_string($caseRow['assigned_reviewer_id'])) {
+                $revokeRole = $this->pdo->prepare(
+                    "DELETE FROM user_roles WHERE user_id=:user
+                     AND role_id=(SELECT id FROM roles WHERE role_slug='verification_reviewer')
+                     AND scope_type='case' AND scope_id=:case"
+                );
+                $revokeRole->execute([
+                    'user' => $caseRow['assigned_reviewer_id'],
+                    'case' => $caseId,
+                ]);
+            }
+
             $audit = $this->pdo->prepare(
                 'INSERT INTO verification_events
                     (case_id, actor_type, event_type, previous_status, new_status, reason_code, created_at)
@@ -232,7 +244,6 @@ final class VerificationService
 
             $query = $this->pdo->prepare('SELECT status, assigned_reviewer_id FROM verification_cases WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $caseId]);
-            $current = $query->fetchColumn();
             $caseRow = $query->fetch();
             if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)) {
                 $this->pdo->rollBack();
