@@ -16,6 +16,7 @@ use Talyvane\Admin\Http\ProfileAdminHttpController;
 use Talyvane\Admin\Http\VerificationAdminHttpController;
 use Talyvane\Companion\Http\CompanionProfileHttpController;
 use Talyvane\Companion\Media\MediaIntakeService;
+use Talyvane\Companion\Media\MediaPreviewService;
 use Talyvane\Companion\Media\MediaRightsService;
 use Talyvane\Companion\Media\MediaReviewService;
 use Talyvane\Companion\Media\MediaRenditionService;
@@ -155,7 +156,8 @@ try {
                 $categories,
                 $mediaReview,
                 $renditions,
-                $applicationUrl
+                $applicationUrl,
+                new MediaPreviewService($pdo, $sessions, $authorization, $privateMediaRoot)
             ))->register($router);
         }
     }
