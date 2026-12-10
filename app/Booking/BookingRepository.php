@@ -83,6 +83,7 @@ final class BookingRepository
             }
 
             $this->assertActiveVerifiedClient($clientUserId);
+            $this->assertIntakeRateLimit($clientUserId);
             $bookingId ??= self::uuidV4();
             $now = gmdate('Y-m-d H:i:s');
             $insert = $this->pdo->prepare(
@@ -298,11 +299,24 @@ final class BookingRepository
     private function assertActiveVerifiedClient(string $userId): void
     {
         $query = $this->pdo->prepare(
-            "SELECT 1 FROM users WHERE id = :id AND status = 'ACTIVE' AND email_verified_at IS NOT NULL LIMIT 1"
+            "SELECT 1 FROM users WHERE id = :id AND status = 'ACTIVE' AND email_verified_at IS NOT NULL LIMIT 1 FOR UPDATE"
         );
         $query->execute(['id' => $userId]);
         if ($query->fetchColumn() === false) {
             throw new DomainException('An active verified account is required.');
+        }
+    }
+
+    private function assertIntakeRateLimit(string $userId): void
+    {
+        $query = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM booking_idempotency
+             WHERE actor_user_id = :user
+               AND created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR)'
+        );
+        $query->execute(['user' => $userId]);
+        if ((int) $query->fetchColumn() >= 10) {
+            throw new DomainException('Private enquiry rate limit reached. Please try again later.');
         }
     }
 
