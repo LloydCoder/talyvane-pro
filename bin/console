@@ -11,6 +11,7 @@ require dirname(__DIR__).'/app/Core/Autoload.php';
 Environment::load(dirname(__DIR__).'/.env');
 $command=$argv[1]??'help';$root=dirname(__DIR__);
 try{
+ if($command==='app:key:generate'){fwrite(STDOUT,bin2hex(random_bytes(32)).PHP_EOL);exit(0);}
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
