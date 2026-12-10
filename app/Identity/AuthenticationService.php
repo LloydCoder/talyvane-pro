@@ -18,6 +18,7 @@ final class AuthenticationService
         private readonly SessionService $sessions,
         private readonly MfaService $mfa,
         private readonly LoginThrottle $throttle,
+        private readonly ?SecurityEventRecorder $events = null,
     ) {
     }
 
@@ -30,16 +31,19 @@ final class AuthenticationService
     ): AuthenticationResult {
         $now ??= time();
         if ($this->throttle->isBlocked($email, $ipAddress, $now)) {
+            $this->events?->record('LOGIN_THROTTLED', null, $ipAddress, $userAgentFingerprint);
             return AuthenticationResult::denied();
         }
 
         $attempt = $this->accounts->authenticate($email, $password);
         if (!$attempt->authenticated || $attempt->userId === null) {
             $this->throttle->recordFailure($email, $ipAddress, $now);
+            $this->events?->record('LOGIN_FAILED', null, $ipAddress, $userAgentFingerprint);
             return AuthenticationResult::denied();
         }
 
         $this->throttle->clear($email, $ipAddress);
+        $this->events?->record('LOGIN_PASSWORD_ACCEPTED', $attempt->userId, $ipAddress, $userAgentFingerprint, ['method' => $attempt->requiresMfa ? 'MFA_REQUIRED' : 'PASSWORD']);
         if ($attempt->requiresMfa && $attempt->mfaEnrolled) {
             $challenge = TokenDigest::generate();
             $statement = $this->pdo->prepare(
@@ -93,6 +97,7 @@ final class AuthenticationService
 
             if (!is_array($row) || (int) $row['attempts'] >= 5) {
                 $this->pdo->commit();
+                $this->events?->record('MFA_CHALLENGE_REJECTED');
                 return AuthenticationResult::denied();
             }
 
@@ -112,6 +117,7 @@ final class AuthenticationService
                     'id' => $row['id'],
                 ]);
                 $this->pdo->commit();
+                $this->events?->record('MFA_CHALLENGE_FAILED', $userId);
                 return AuthenticationResult::denied();
             }
 
@@ -129,6 +135,7 @@ final class AuthenticationService
 
             $session = $this->sessions->create($userId, 2, now: $now);
             $this->pdo->commit();
+            $this->events?->record('MFA_CHALLENGE_SUCCEEDED', $userId, null, null, ['auth_level' => 2]);
             return AuthenticationResult::authenticated($session);
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
