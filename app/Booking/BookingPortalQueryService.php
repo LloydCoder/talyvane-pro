@@ -125,11 +125,17 @@ final class BookingPortalQueryService
         );
         $holdQuery->execute(['booking' => $bookingId]);
         $hold = $holdQuery->fetch(PDO::FETCH_ASSOC);
+        $completionQuery = $this->pdo->prepare(
+            'SELECT id FROM booking_completion_reviews WHERE booking_id = :booking LIMIT 1'
+        );
+        $completionQuery->execute(['booking' => $bookingId]);
+        $completionRecorded = is_string($completionQuery->fetchColumn());
         return [
             'booking' => self::safeBookingProjection($booking),
             'private_details' => $payload,
             'timeline' => $this->timeline($bookingId),
             'availability_hold' => is_array($hold) ? $hold : null,
+            'completion_recorded' => $completionRecorded,
         ];
     }
 
