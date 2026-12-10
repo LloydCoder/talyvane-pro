@@ -43,7 +43,9 @@ final class ProfileAdminHttpController
         $router->post('/admin/profile/assign', fn (Request $request): Response => $this->assign());
         $router->post('/admin/profile/decision', fn (Request $request): Response => $this->decision());
         $router->post('/admin/profile/jurisdiction', fn (Request $request): Response => $this->jurisdiction());
-        $router->post('/admin/profile/publish', fn (Request $request): Response => $this->publish());\n        $router->post('/admin/profile/suspend', fn (Request $request): Response => $this->changeState('SUSPEND'));\n        $router->post('/admin/profile/archive', fn (Request $request): Response => $this->changeState('ARCHIVE'));
+        $router->post('/admin/profile/publish', fn (Request $request): Response => $this->publish());
+        $router->post('/admin/profile/suspend', fn (Request $request): Response => $this->changeState('SUSPEND'));
+        $router->post('/admin/profile/archive', fn (Request $request): Response => $this->changeState('ARCHIVE'));
         $router->post('/admin/profile/badge/assign', fn (Request $request): Response => $this->assignBadge());
         $router->post('/admin/profile/badge/revoke', fn (Request $request): Response => $this->revokeBadge());
         $router->post('/admin/profile/category/approve', fn (Request $request): Response => $this->approveCategory());

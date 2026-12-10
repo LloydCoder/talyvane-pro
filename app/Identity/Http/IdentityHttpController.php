@@ -288,7 +288,7 @@ final class IdentityHttpController
 
         try {
             $grant = $this->sessions->rotate($oldToken, $identity->userId);
-        } catch (\\RuntimeException) {
+        } catch (\RuntimeException) {
             return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
 

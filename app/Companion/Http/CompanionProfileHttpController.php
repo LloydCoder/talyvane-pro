@@ -28,7 +28,8 @@ final class CompanionProfileHttpController
         private readonly ProfileCategoryService $categories,
         private readonly MediaIntakeService $mediaIntake,
         private readonly MediaRightsService $mediaRights,
-        private readonly ProfileMediaService $profileMedia,\n        private readonly ProfileAgencyAffiliationService $agencyAffiliations,
+        private readonly ProfileMediaService $profileMedia,
+        private readonly ProfileAgencyAffiliationService $agencyAffiliations,
         private readonly SessionService $sessions,
         private readonly string $applicationUrl,
     ) {
@@ -50,7 +51,11 @@ final class CompanionProfileHttpController
         $router->post('/companion/profile/media/rights/grant', fn (Request $request): Response => $this->grantMediaRights());
         $router->post('/companion/profile/media/rights/revoke', fn (Request $request): Response => $this->revokeMediaRights());
         $router->post('/companion/profile/media/attach', fn (Request $request): Response => $this->attachMedia());
-        $router->post('/companion/profile/categories/request', fn (Request $request): Response => $this->requestCategory());\n        $router->post('/companion/profile/agency/invite', fn (Request $request): Response => $this->inviteAgency());\n        $router->post('/companion/profile/agency/revoke', fn (Request $request): Response => $this->revokeAgency());\n        $router->post('/agency/profile-affiliation/accept', fn (Request $request): Response => $this->acceptAgencyInvitation());\n        $router->post('/agency/profile-affiliation/revoke', fn (Request $request): Response => $this->revokeAgencyAffiliation());
+        $router->post('/companion/profile/categories/request', fn (Request $request): Response => $this->requestCategory());
+        $router->post('/companion/profile/agency/invite', fn (Request $request): Response => $this->inviteAgency());
+        $router->post('/companion/profile/agency/revoke', fn (Request $request): Response => $this->revokeAgency());
+        $router->post('/agency/profile-affiliation/accept', fn (Request $request): Response => $this->acceptAgencyInvitation());
+        $router->post('/agency/profile-affiliation/revoke', fn (Request $request): Response => $this->revokeAgencyAffiliation());
     }
 
     private function page(): Response
