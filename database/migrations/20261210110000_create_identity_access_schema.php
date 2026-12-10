@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use PDO;
 use Talyvane\Core\Database\Migration;
 
 return new class implements Migration {
