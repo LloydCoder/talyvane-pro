@@ -25,7 +25,7 @@ return [
         throw new RuntimeException('A blocklisted common password was accepted.');
     },
     'counts Unicode code points rather than bytes' => static function (): void {
-        PasswordPolicy::assertValid('ééééééééééééééé');
+        PasswordPolicy::assertValid('éàîôùñçøåßđłœžþ');
     },
     'rejects invalid UTF-8 password input' => static function (): void {
         try {
