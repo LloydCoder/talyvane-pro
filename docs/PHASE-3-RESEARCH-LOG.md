@@ -1,0 +1,91 @@
+# Phase 3 — Identity and Access Research Log
+
+Research snapshot: 10 December 2026. Sources are standards and official guidance. They guide the engineering baseline but do not determine the legal classification of Maison Privé or replace jurisdiction-specific counsel.
+
+## Digital identity and authentication
+
+### NIST SP 800-63-4 (July 2025)
+
+NIST's current Digital Identity Guidelines supersede SP 800-63-3 and cover identity proofing, authentication, federation, assurance levels and lifecycle management. The companion volumes separate:
+- SP 800-63A-4 — identity proofing and enrollment;
+- SP 800-63B-4 — authentication and authenticator management;
+- SP 800-63C-4 — federation and assertions.
+
+NIST guidance is written for government digital identity systems. It is used here as a technical reference, not represented as a legal requirement for this private platform.
+
+Sources:
+- https://csrc.nist.gov/pubs/sp/800/63/4/final
+- https://csrc.nist.gov/pubs/sp/800/63/a/4/final
+- https://csrc.nist.gov/pubs/sp/800/63/b/4/final
+- https://pages.nist.gov/800-63-4-Implementation-Resources/
+
+### OWASP controls
+
+- Password Storage Cheat Sheet recommends slow password hashing and identifies Argon2id as the preferred algorithm, with a minimum configuration of 19 MiB memory, two iterations and one degree of parallelism.
+- Authentication Cheat Sheet distinguishes authentication from identity proofing and recommends generic responses, throttling and secure account recovery.
+- Authorization Cheat Sheet recommends least privilege, deny-by-default and permission validation on every request.
+- Session Management Cheat Sheet covers secure session identifiers, lifecycle, rotation and server-side session protections.
+- CSRF Prevention Cheat Sheet recommends synchronizer tokens for stateful applications and treats SameSite as defence in depth, not a universal replacement.
+- Forgot Password Cheat Sheet recommends uniform account-existence responses and cryptographically random, single-use, expiring reset tokens.
+
+Sources:
+- https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+- https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html
+
+### PHP session and password APIs
+
+PHP provides standard password hashing, verification and rehash functions. Its session documentation recommends strict mode, HttpOnly and Secure cookies, SameSite settings and session ID regeneration after authentication/privilege changes. These are used rather than inventing a custom cryptographic primitive.
+
+Sources:
+- https://www.php.net/manual/en/function.password-hash.php
+- https://www.php.net/manual/en/function.password-verify.php
+- https://www.php.net/manual/en/session.security.ini.php
+- https://www.php.net/manual/en/session.security.management.php
+
+### WebAuthn Level 3
+
+W3C published Web Authentication Level 3 as a Recommendation on 25 August 2026. It provides origin-scoped public-key credentials and user-consented registration/authentication ceremonies. Passkeys are the preferred phishing-resistant path for privileged users, subject to browser and authenticator support.
+
+Sources:
+- https://www.w3.org/TR/webauthn-3/
+- https://www.w3.org/news/2026/web-authentication-an-api-for-accessing-public-key-credentials-level-3-is-now-a-w3c-recommendation/
+
+## Age assurance and identity proofing
+
+### ICO guidance
+
+The ICO describes age assurance as including self-declaration, estimation and verification methods. It emphasizes proportionality, accuracy, bias mitigation, transparency, data minimisation, purpose limitation, vendor due diligence and a route to challenge inaccurate results. The guidance is under review following UK legislative changes, so its status must be checked before a UK launch.
+
+Sources:
+- https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/how-to-use-our-guidance-for-standard-one-best-interests-of-the-child/best-interests-framework/age-assurance/
+- https://ico.org.uk/about-the-ico/what-we-do/information-commissions-opinions/age-assurance-for-the-children's-code/
+
+### Ofcom — UK Online Safety Act
+
+Ofcom's age-assurance guidance was updated 16 November 2026. For services within the relevant Online Safety Act scope, it describes highly effective age assurance methods for age-18 restrictions and states self-declaration is not sufficient for those duties. It also emphasizes privacy/data-protection compliance and records of age-assurance methods.
+
+The project's legal classification is not determined by this research. Whether a specific Maison Privé deployment is a Part 3 user-to-user service, Part 5 provider of regulated provider pornographic content, another regulated service or outside a given duty depends on its actual functionality, content, business model and jurisdiction. Obtain specialist advice before launch; do not assume the Part 5 rules apply merely because the product is adult-only.
+
+Source:
+- https://www.ofcom.org.uk/online-safety/protecting-children/age-assurance
+
+## Design decisions resulting from research
+
+1. Authentication is not identity proofing.
+2. Age assurance and identity proofing are separate workflows and records.
+3. Age assurance should return the minimum necessary eligibility claim; raw ID images, DOB and biometric templates are not retained by default.
+4. A verification provider is not selected until operating entity, launch jurisdictions, service classification, DPIA, processor terms, data residency and deletion guarantees are reviewed.
+5. Provider callbacks must be authenticated, bound to the correct case, time-bounded, replay-resistant and idempotent.
+6. Privileged staff use mandatory MFA; WebAuthn/passkeys are preferred.
+7. Browser sessions are opaque and server-side; JWTs are not the default browser session mechanism.
+8. Every access check is deny-by-default and object-scoped.
+9. Users must be able to challenge inaccurate age/identity decisions and request human review where appropriate.
+10. No identity/age evidence is committed to this public GitHub repository.
+
+## Existing project legal baseline
+
+Phase 0 already records the Nigeria Data Protection Act 2023 and NDPC GAID 2025, cross-border transfer considerations, DPIA triggers, retention, data subject rights and processor governance. The target operating jurisdictions remain unconfirmed, so no vendor, lawful basis or retention period is selected in this phase.
