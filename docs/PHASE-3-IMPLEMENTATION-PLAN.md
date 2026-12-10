@@ -40,7 +40,7 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] MFA challenges expire after five minutes and allow at most five attempts.
 - [x] Privileged roles require MFA; MFA elevation rotates the session and issues auth level 2.
 - [x] Required-MFA users cannot remove their last active factor; factor removal revokes sessions.
-- [ ] WebAuthn/passkey ceremonies. TOTP is the implemented second factor; passkeys remain deferred until a maintained PHP implementation clears current dependency-advisory review.
+- [ ] WebAuthn/passkey ceremonies. TOTP is the implemented second factor. web-auth/webauthn-lib 5.3.18 is the current reviewed candidate and fixes the advisories reported against earlier 5.3.x versions; implementation is deferred until a deterministic Composer lockfile, complete ceremony tests and cPanel vendor deployment are verified.
 - [ ] Benchmark Argon2id and session behavior on the selected cPanel host.
 
 ### 3.4 — Authorization and access control
