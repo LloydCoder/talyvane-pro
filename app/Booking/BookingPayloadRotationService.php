@@ -32,7 +32,7 @@ final class BookingPayloadRotationService
                  WHERE private_payload_ciphertext IS NOT NULL
                    AND private_payload_purged_at IS NULL
                    AND private_payload_key_version <> :active
-                 ORDER BY created_at, id LIMIT ' . $limit . ' FOR UPDATE SKIP LOCKED
+                 ORDER BY created_at, id LIMIT ' . $limit . ' FOR UPDATE SKIP LOCKED'
             );
             $query->execute(['active' => $this->activeKeyVersion]);
             $ids = $query->fetchAll(PDO::FETCH_COLUMN);
