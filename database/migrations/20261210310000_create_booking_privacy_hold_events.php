@@ -10,11 +10,13 @@ return new class implements Migration {
         $pdo->exec("CREATE TABLE booking_privacy_hold_events (
             id CHAR(36) NOT NULL PRIMARY KEY,
             booking_id CHAR(36) NOT NULL,
+            sequence_number INT UNSIGNED NOT NULL,
             actor_user_id CHAR(36) NOT NULL,
             event_type VARCHAR(16) NOT NULL,
             reason_code VARCHAR(64) NOT NULL,
             occurred_at DATETIME NOT NULL,
-            KEY idx_booking_privacy_hold_history (booking_id, occurred_at, id),
+            UNIQUE KEY uq_booking_privacy_hold_sequence (booking_id, sequence_number),
+            KEY idx_booking_privacy_hold_history (booking_id, sequence_number),
             CONSTRAINT fk_booking_privacy_hold_booking FOREIGN KEY (booking_id) REFERENCES booking_requests(id) ON DELETE RESTRICT,
             CONSTRAINT fk_booking_privacy_hold_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT,
             CONSTRAINT chk_booking_privacy_hold_event CHECK (event_type IN ('PLACED', 'RELEASED'))
