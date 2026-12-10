@@ -103,23 +103,6 @@ final class BookingIntakeService
         $requestHash = hash('sha256', $bookingId . '|' . $this->cipher->fingerprint($incoming));
         $this->pdo->beginTransaction();
         try {
-            $existing = $this->pdo->prepare(
-                'SELECT request_hash, resource_id FROM booking_idempotency
-                 WHERE actor_user_id = :actor AND operation_key = :operation FOR UPDATE'
-            );
-            $existing->execute(['actor' => $identity->userId, 'operation' => $operationKey]);
-            $prior = $existing->fetch(PDO::FETCH_ASSOC);
-            if (is_array($prior)) {
-                if (!hash_equals((string) $prior['request_hash'], $requestHash)) {
-                    throw new DomainException('Idempotency key was already used with different clarification data.');
-                }
-                if (!hash_equals((string) $prior['resource_id'], $bookingId)) {
-                    throw new DomainException('Clarification idempotency key belongs to another request.');
-                }
-                $this->pdo->commit();
-                return;
-            }
-
             $bookingQuery = $this->pdo->prepare(
                 'SELECT id, client_user_id, status, private_payload_ciphertext,
                         private_payload_key_version, assigned_concierge_user_id
@@ -127,8 +110,27 @@ final class BookingIntakeService
             );
             $bookingQuery->execute(['id' => $bookingId]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($booking) || !hash_equals((string) $booking['client_user_id'], $identity->userId)
-                || $booking['status'] !== 'NEEDS_INFORMATION') {
+            if (!is_array($booking) || !hash_equals((string) $booking['client_user_id'], $identity->userId)) {
+                throw new DomainException('Booking request is unavailable for clarification.');
+            }
+
+            // Lock the booking first so same-booking clarification retries serialize
+            // without taking competing gap locks on a not-yet-created idempotency row.
+            $existing = $this->pdo->prepare(
+                'SELECT request_hash, resource_id FROM booking_idempotency
+                 WHERE actor_user_id = :actor AND operation_key = :operation FOR UPDATE'
+            );
+            $existing->execute(['actor' => $identity->userId, 'operation' => $operationKey]);
+            $prior = $existing->fetch(PDO::FETCH_ASSOC);
+            if (is_array($prior)) {
+                if (!hash_equals((string) $prior['request_hash'], $requestHash)
+                    || !hash_equals((string) $prior['resource_id'], $bookingId)) {
+                    throw new DomainException('Clarification idempotency key was already used with different request data.');
+                }
+                $this->pdo->commit();
+                return;
+            }
+            if ($booking['status'] !== 'NEEDS_INFORMATION') {
                 throw new DomainException('Booking request is unavailable for clarification.');
             }
 
