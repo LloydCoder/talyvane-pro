@@ -88,6 +88,14 @@ final class BookingAvailabilityWindowService
                 'start' => $start->format('Y-m-d H:i:s'),
                 'end' => $end->format('Y-m-d H:i:s'),
             ]);
+            $audit = $this->pdo->prepare(
+                "INSERT INTO security_events (user_id, event_code, context_json, created_at)
+                 VALUES (:user, 'BOOKING_AVAILABILITY_WINDOW_CREATED', :context, UTC_TIMESTAMP())"
+            );
+            $audit->execute([
+                'user' => $identity->userId,
+                'context' => json_encode(['window_id' => $windowId, 'profile_id' => $profileId], JSON_THROW_ON_ERROR),
+            ]);
             $this->pdo->commit();
             return $windowId;
         } catch (Throwable $exception) {
@@ -167,6 +175,14 @@ final class BookingAvailabilityWindowService
             if ($update->rowCount() !== 1) {
                 throw new DomainException('Availability window changed while closing.');
             }
+            $audit = $this->pdo->prepare(
+                "INSERT INTO security_events (user_id, event_code, context_json, created_at)
+                 VALUES (:user, 'BOOKING_AVAILABILITY_WINDOW_CLOSED', :context, UTC_TIMESTAMP())"
+            );
+            $audit->execute([
+                'user' => $identity->userId,
+                'context' => json_encode(['window_id' => $windowId, 'profile_id' => $profileId], JSON_THROW_ON_ERROR),
+            ]);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
