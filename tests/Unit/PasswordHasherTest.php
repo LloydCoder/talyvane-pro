@@ -18,7 +18,7 @@ return [
             throw new RuntimeException('An incorrect password must not verify.');
         }
     },
-    'uses Argon2id when the runtime supports it' => static function (): void {
+    'requires Argon2id and uses the approved cost parameters' => static function (): void {
         if (!defined('PASSWORD_ARGON2ID') || !in_array('argon2id', password_algos(), true)) {
             throw new RuntimeException('The application requires PHP Argon2id support.');
         }
@@ -27,7 +27,14 @@ return [
         $info = password_get_info($hash);
 
         if (($info['algoName'] ?? '') !== 'argon2id') {
-            throw new RuntimeException('Argon2id must be preferred when supported by the PHP runtime.');
+            throw new RuntimeException('Password hashes must use Argon2id.');
+        }
+
+        $options = $info['options'] ?? [];
+        if (($options['memory_cost'] ?? null) !== 19 * 1024
+            || ($options['time_cost'] ?? null) !== 2
+            || ($options['threads'] ?? null) !== 1) {
+            throw new RuntimeException('Argon2id cost parameters do not meet the approved baseline.');
         }
     },
     'creates distinct salted hashes and detects legacy hashes for rehash' => static function (): void {
