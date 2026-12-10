@@ -43,6 +43,7 @@ final class BookingHttpController
         private readonly BookingOfferService $offers,
         private readonly BookingConciergeOperationsService $conciergeOperations,
         private readonly BookingActivityConsentService $activityConsent,
+        private readonly BookingPrivacyHoldService $privacyHolds,
         private readonly BookingPortalQueryService $portals,
         private readonly string $activityPolicyVersion,
         private readonly string $applicationUrl,
@@ -63,6 +64,14 @@ final class BookingHttpController
         $router->get('/companion/booking-portal', fn (Request $request): Response => $this->renderPortal('companion'));
         $router->get('/concierge/booking-portal', fn (Request $request): Response => $this->renderPortal('concierge'));
         $router->get('/safety/booking-portal', fn (Request $request): Response => $this->renderPortal('safety'));
+        $router->post(
+            '/privacy/bookings/{booking_id}/hold',
+            fn (Request $request): Response => $this->placePrivacyHold($request)
+        );
+        $router->post(
+            '/privacy/bookings/{booking_id}/release',
+            fn (Request $request): Response => $this->releasePrivacyHold($request)
+        );
         $router->post('/account/bookings', fn (Request $request): Response => $this->createDraft($request));
         $router->post('/account/bookings/{booking_id}/submit', fn (Request $request): Response => $this->submitDraft($request));
         $router->post(
@@ -232,6 +241,48 @@ final class BookingHttpController
             return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
         return $this->json(['csrf_token' => $token], 200);
+    }
+
+    private function placePrivacyHold(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $reasonCode = $this->postString('reason_code');
+        if ($reasonCode === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->privacyHolds->place(
+                $this->sessionToken(),
+                $request->routeParameter('booking_id') ?? '',
+                strtoupper($reasonCode)
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'PRIVACY_HOLD_NOT_PLACED'], 409);
+        }
+        return $this->json(['status' => 'PRIVACY_HOLD_PLACED'], 202);
+    }
+
+    private function releasePrivacyHold(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $reasonCode = $this->postString('reason_code');
+        if ($reasonCode === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->privacyHolds->release(
+                $this->sessionToken(),
+                $request->routeParameter('booking_id') ?? '',
+                strtoupper($reasonCode)
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'PRIVACY_HOLD_NOT_RELEASED'], 409);
+        }
+        return $this->json(['status' => 'PRIVACY_HOLD_RELEASED'], 202);
     }
 
     private function createDraft(Request $request): Response
