@@ -19,7 +19,6 @@ final class BookingOfferService
         private readonly BookingOfferPolicy $policy = new BookingOfferPolicy(),
         private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
         private readonly array $approvedJurisdictions = [],
-        private readonly ?BookingParticipantEligibility $participantEligibility = null,
     ) {
     }
 
@@ -35,7 +34,7 @@ final class BookingOfferService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, status FROM booking_requests WHERE id = :id FOR UPDATE'
+                'SELECT id, client_user_id, jurisdiction_code, status FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
             $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
