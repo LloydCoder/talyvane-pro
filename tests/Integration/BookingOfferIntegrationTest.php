@@ -31,7 +31,6 @@ return [
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $sessions = new SessionService($pdo);
-        $clientSession = $sessions->create($clientId);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
         $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
 
@@ -54,6 +53,7 @@ return [
         };
 
         $clientId = $makeUser('offer-client', 'client');
+        $clientSession = $sessions->create($clientId);
         $companionId = $makeUser('offer-companion', 'companion');
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
         $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
