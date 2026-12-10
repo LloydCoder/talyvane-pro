@@ -40,13 +40,14 @@ final class SessionService
              SELECT :id, u.id, :token_hash, :csrf_hash, :auth_level, :created_at, :last_activity_at, :expires_at, :ip_fingerprint, :user_agent_fingerprint
              FROM users u WHERE u.id = :user_id AND u.status = :active AND u.email_verified_at IS NOT NULL'
         );
+        $date = gmdate('Y-m-d H:i:s', $now);
         $statement->execute([
             'id' => $id,
             'token_hash' => hash('sha256', $token),
             'csrf_hash' => hash('sha256', $csrf),
             'auth_level' => $authLevel,
-            'created_at' => gmdate('Y-m-d H:i:s', $now),
-            'last_activity_at' => gmdate('Y-m-d H:i:s', $now),
+            'created_at' => $date,
+            'last_activity_at' => $date,
             'expires_at' => gmdate('Y-m-d H:i:s', $expires),
             'ip_fingerprint' => $ipFingerprint,
             'user_agent_fingerprint' => $userAgentFingerprint,
@@ -69,10 +70,13 @@ final class SessionService
 
         $now ??= time();
         $statement = $this->pdo->prepare(
-            'SELECT id, user_id, auth_level, UNIX_TIMESTAMP(created_at) AS created_at,
-                    UNIX_TIMESTAMP(last_activity_at) AS last_activity_at,
-                    UNIX_TIMESTAMP(revoked_at) AS revoked_at
-             FROM auth_sessions WHERE token_hash = :token_hash LIMIT 1'
+            "SELECT s.id, s.user_id, s.auth_level, UNIX_TIMESTAMP(s.created_at) AS created_at,
+                    UNIX_TIMESTAMP(s.last_activity_at) AS last_activity_at,
+                    UNIX_TIMESTAMP(s.revoked_at) AS revoked_at
+             FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = :token_hash AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+             LIMIT 1"
         );
         $statement->execute(['token_hash' => hash('sha256', $token)]);
         $row = $statement->fetch();
@@ -99,7 +103,9 @@ final class SessionService
             'id' => $row['id'],
         ]);
 
-        if ($update->rowCount() !== 1) {
+        $check = $this->pdo->prepare('SELECT revoked_at FROM auth_sessions WHERE id = :id');
+        $check->execute(['id' => $row['id']]);
+        if ($check->fetchColumn() !== null) {
             return null;
         }
 
@@ -119,7 +125,10 @@ final class SessionService
         }
 
         $statement = $this->pdo->prepare(
-            'SELECT csrf_hash FROM auth_sessions WHERE token_hash = :token_hash AND revoked_at IS NULL'
+            "SELECT s.csrf_hash FROM auth_sessions s
+             INNER JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = :token_hash AND s.revoked_at IS NULL
+               AND s.expires_at > UTC_TIMESTAMP() AND u.status = 'ACTIVE'"
         );
         $statement->execute(['token_hash' => hash('sha256', $sessionToken)]);
         $stored = $statement->fetchColumn();
