@@ -17,7 +17,8 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Argon2id password hashing with runtime capability checks and rehash support.
 - [x] Cryptographically random CSRF tokens with constant-time verification.
 - [x] Password and CSRF primitive tests.
-- [x] Password policy: 15-character minimum for client single-factor passwords; 16-character minimum for initial administrator; 1,024-byte upper bound; no composition rules.
+- [x] Password policy: 15-character minimum for client single-factor passwords; 16-character minimum for initial administrator; 1,024-byte upper bound; no composition rules; Unicode-aware validation and a local common-password blocklist.
+- [ ] Integrate and maintain a broader breached/common-password blocklist before production.
 - [ ] Benchmark Argon2id latency and memory pressure on the selected cPanel host.
 
 ### 3.2 — Account lifecycle and email ownership
@@ -38,6 +39,7 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Session rotation, logout, per-account revocation, 30-minute idle timeout and 8-hour absolute timeout.
 - [x] TOTP MFA (RFC 6238), encrypted secrets, replay prevention, 5-attempt/15-minute enrollment expiry, 10 single-use recovery codes.
 - [x] MFA challenges expire after five minutes and allow at most five attempts.
+- [x] Elevated sessions are issued only from a recent, single-use, database-recorded successful MFA challenge; session rotation cannot raise assurance.
 - [x] Privileged roles require MFA; MFA elevation rotates the session and issues auth level 2.
 - [x] Required-MFA users cannot remove their last active factor; factor removal revokes sessions.
 - [ ] WebAuthn/passkey ceremonies. TOTP is the implemented second factor. web-auth/webauthn-lib 5.3.18 is the current reviewed candidate and fixes the advisories reported against earlier 5.3.x versions; implementation is deferred until a deterministic Composer lockfile, complete ceremony tests and cPanel vendor deployment are verified.
@@ -48,7 +50,8 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Global, own, agency and case scopes.
 - [x] Deny-by-default evaluator; no wildcard grants.
 - [x] MFA-required permissions fail closed below auth level 2.
-- [x] Role assignment requires an authorized administrator; high-impact roles require an independent second approver.
+- [x] Role assignment requires validated administrator sessions; high-impact roles require an independent second MFA-authenticated approver.
+- [x] Account lifecycle and manual verification decisions require validated sessions and MFA-gated permissions.
 - [x] Verification case review checks reviewer permission, case scope and MFA.
 - [x] Cross-owner, cross-agency, cross-case, missing-scope and wildcard negative tests.
 - [ ] Extend authorization checks to every Phase 4+ domain service, export, download and media object as those modules are implemented.
