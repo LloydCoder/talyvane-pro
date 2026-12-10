@@ -18,6 +18,8 @@ final class BookingOfferService
         private readonly AuthorizationService $authorization,
         private readonly BookingOfferPolicy $policy = new BookingOfferPolicy(),
         private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
+        private readonly array $approvedJurisdictions = [],
+        private readonly ?BookingParticipantEligibility $participantEligibility = null,
     ) {
     }
 
@@ -40,6 +42,8 @@ final class BookingOfferService
             if (!is_array($booking) || $booking['status'] !== 'TRIAGED') {
                 throw new DomainException('Only a triaged request can receive an offer.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
@@ -73,6 +77,7 @@ final class BookingOfferService
                 throw new DomainException('A live offer already exists for this request.');
             }
 
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $profile['owner_user_id']);
             $this->stateMachine->transition('TRIAGED', 'OFFERED', 'CONCIERGE');
             $offerId = self::uuidV4();
             $created = $now->format('Y-m-d H:i:s');
@@ -157,6 +162,7 @@ final class BookingOfferService
                 throw new DomainException('Only the selected companion may respond to this offer.');
             }
 
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult($companionUserId);
             $now = gmdate('Y-m-d H:i:s');
             $accepted = $decision === 'ACCEPT';
             $next = $accepted ? 'ACCEPTED' : 'DECLINED';
