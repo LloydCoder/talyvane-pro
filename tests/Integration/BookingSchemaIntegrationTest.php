@@ -41,6 +41,7 @@ return [
             'booking_notification_outbox',
             'booking_activity_consent_events',
             'booking_offers',
+            'booking_completion_reviews',
         ];
         $query = $pdo->prepare(
             'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
