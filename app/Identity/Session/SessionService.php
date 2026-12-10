@@ -235,85 +235,40 @@ final class SessionService
 
     public function revoke(string $token, ?int $now = null): void
     {
-        if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $token) !== 1) {
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $token) !== 1) {
             return;
         }
-
+        $tokenHash = hash('sha256', $token);
+        $this->pdo->prepare(
+            'DELETE csrf FROM auth_session_csrf_tokens csrf
+             INNER JOIN auth_sessions s ON s.id = csrf.session_id
+             WHERE s.token_hash = :token_hash'
+        )->execute(['token_hash' => $tokenHash]);
         $statement = $this->pdo->prepare(
             'UPDATE auth_sessions SET revoked_at = :revoked_at
              WHERE token_hash = :token_hash AND revoked_at IS NULL'
         );
         $statement->execute([
             'revoked_at' => gmdate('Y-m-d H:i:s', $now ?? time()),
-            'token_hash' => hash('sha256', $token),
+            'token_hash' => $tokenHash,
         ]);
     }
 
     public function revokeAllForUser(string $userId, ?int $now = null): void
     {
+        $this->pdo->prepare(
+            'DELETE csrf FROM auth_session_csrf_tokens csrf
+             INNER JOIN auth_sessions s ON s.id = csrf.session_id
+             WHERE s.user_id = :user_id'
+        )->execute(['user_id' => $userId]);
         $statement = $this->pdo->prepare(
-            'UPDATE auth_sessions SET revoked_at = :revoked_at WHERE user_id = :user_id AND revoked_at IS NULL'
+            'UPDATE auth_sessions SET revoked_at = :revoked_at
+             WHERE user_id = :user_id AND revoked_at IS NULL'
         );
         $statement->execute([
             'revoked_at' => gmdate('Y-m-d H:i:s', $now ?? time()),
             'user_id' => $userId,
         ]);
-    }
-
-    /**
-     * Rotates a live session without allowing the caller to raise its assurance level.
-     * The new session inherits the old session's verified level and device fingerprints.
-     */
-    public function rotate(string $oldToken, string $userId, ?int $now = null): SessionGrant
-    {
-        $now ??= time();
-        $this->pdo->beginTransaction();
-
-        try {
-            if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $oldToken) !== 1) {
-                throw new RuntimeException('An active session is required for rotation.');
-            }
-
-            $current = $this->pdo->prepare(
-                'SELECT user_id, auth_level, ip_fingerprint, user_agent_fingerprint,
-                        UNIX_TIMESTAMP(created_at) AS created_at,
-                        UNIX_TIMESTAMP(last_activity_at) AS last_activity_at,
-                        UNIX_TIMESTAMP(expires_at) AS expires_at,
-                        UNIX_TIMESTAMP(revoked_at) AS revoked_at
-                 FROM auth_sessions WHERE token_hash = :token_hash FOR UPDATE'
-            );
-            $current->execute(['token_hash' => hash('sha256', $oldToken)]);
-            $row = $current->fetch();
-            if (
-                !is_array($row)
-                || !hash_equals((string) $row['user_id'], $userId)
-                || (int) $row['expires_at'] <= $now
-                || !$this->policy->isValid(
-                    (int) $row['created_at'],
-                    (int) $row['last_activity_at'],
-                    $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
-                    $now
-                )
-            ) {
-                throw new RuntimeException('An active matching session is required for rotation.');
-            }
-
-            $this->revoke($oldToken, $now);
-            $grant = $this->insertSession(
-                $userId,
-                (int) $row['auth_level'],
-                $row['ip_fingerprint'] === null ? null : (string) $row['ip_fingerprint'],
-                $row['user_agent_fingerprint'] === null ? null : (string) $row['user_agent_fingerprint'],
-                $now
-            );
-            $this->pdo->commit();
-            return $grant;
-        } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $exception;
-        }
     }
 
     private function insertSession(
