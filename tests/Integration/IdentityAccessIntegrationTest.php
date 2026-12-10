@@ -273,11 +273,11 @@ return [
 
             $adminActorSession = $adminOneAuthenticated->session;
             $secondAdminSession = $adminTwoAuthenticated->session;
-            $adminLowSession = $sessions->create($adminIds[0], now: $now + 45);
+            $adminLowSession = $sessions->create($adminIds[0], now: $now + 90);
             $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
 
             try {
-                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 91);
                 throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'permission denied')) {
