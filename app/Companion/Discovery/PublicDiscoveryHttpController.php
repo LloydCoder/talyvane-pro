@@ -141,7 +141,7 @@ final class PublicDiscoveryHttpController
         if (!$this->ready() || !$this->indexingEnabled) {
             $body = "User-agent: *\nDisallow: /\n";
         } else {
-            $body = "User-agent: *\nDisallow: /companions?\nDisallow: /companions/*?\n"
+            $body = "User-agent: *\nDisallow:\n"
                 . 'Sitemap: ' . $this->applicationUrl . "/sitemap.xml\n";
         }
         return Response::text($body, 200, ['Cache-Control' => 'private, no-store, max-age=0']);
