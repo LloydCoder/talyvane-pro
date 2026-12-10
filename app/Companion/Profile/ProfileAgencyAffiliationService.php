@@ -148,7 +148,7 @@ final class ProfileAgencyAffiliationService
             );
             $query->execute(['id' => $affiliationId]);
             $row = $query->fetch();
-            if (!is_array($row) || $row['status'] !== 'ACTIVE') {
+            if (!is_array($row) || !in_array($row['status'], ['PENDING', 'ACTIVE'], true)) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -165,7 +165,7 @@ final class ProfileAgencyAffiliationService
             $timestamp = gmdate('Y-m-d H:i:s', $now);
             $update = $this->pdo->prepare(
                 "UPDATE companion_agency_affiliations SET status='REVOKED', ends_at=:ended, updated_at=:updated
-                 WHERE id=:id AND status='ACTIVE'"
+                 WHERE id=:id AND status IN ('PENDING', 'ACTIVE')"
             );
             $update->execute(['ended' => $timestamp, 'updated' => $timestamp, 'id' => $affiliationId]);
             $this->event($affiliationId, $actor->userId, 'REVOKED', $reasonCode, $timestamp);
