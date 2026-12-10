@@ -53,7 +53,7 @@ final class RoleAssignmentService
             // SessionService's activity update locks the live session row until commit.
             $actor = $this->sessions->authenticate($actorSessionToken, $now);
             if ($actor === null) {
-                throw new RuntimeException('Role assignment requires a live acting administrator session.');
+                throw new RuntimeException('Role assignment requires an authenticated administrator session with sufficient assurance.');
             }
             if ($actor->userId === $targetUserId) {
                 throw new RuntimeException('An administrator cannot grant a role to their own account.');
