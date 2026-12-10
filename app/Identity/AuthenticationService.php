@@ -65,7 +65,7 @@ final class AuthenticationService
             $attempt->userId,
             1,
             $this->fingerprint($ipAddress),
-            $userAgentFingerprint,
+            $this->fingerprint($userAgentFingerprint ?? ''),
             $now
         );
 
@@ -156,7 +156,12 @@ final class AuthenticationService
             return null;
         }
 
-        return hash('sha256', $value);
+        $key = getenv('APP_KEY');
+        if (!is_string($key) || preg_match('/\\A[a-f0-9]{64}\\z/iD', $key) !== 1) {
+            return null;
+        }
+
+        return hash_hmac('sha256', $value, hex2bin($key));
     }
 
     private static function uuid(): string
