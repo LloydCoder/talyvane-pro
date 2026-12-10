@@ -43,6 +43,7 @@ return [
             'booking_activity_consent_events',
             'booking_offers',
             'booking_completion_reviews',
+            'booking_privacy_hold_events',
         ];
         $query = $pdo->prepare(
             'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
@@ -90,6 +91,24 @@ return [
                 throw new RuntimeException('Booking outbox schema is missing lease/retry column: ' . $column);
             }
         }
+        $privacyHoldColumns = $pdo->query('SHOW COLUMNS FROM booking_privacy_hold_events')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['id', 'booking_id', 'actor_user_id', 'event_type', 'reason_code', 'occurred_at'] as $column) {
+            if (!in_array($column, $privacyHoldColumns, true)) {
+                throw new RuntimeException('Privacy hold audit schema is missing column: ' . $column);
+            }
+        }
+        $privacyPermission = $pdo->query(
+            "SELECT p.requires_mfa
+             FROM permissions p
+             INNER JOIN role_permissions rp ON rp.permission_id = p.id
+             INNER JOIN roles r ON r.id = rp.role_id
+             WHERE p.permission_key = 'booking.privacy.manage'
+               AND r.role_slug = 'security_administrator'"
+        )->fetchColumn();
+        if ((int) $privacyPermission !== 1) {
+            throw new RuntimeException('Privacy hold management must be explicitly granted and MFA-gated.');
+        }
+
         $offerColumns = $pdo->query('SHOW COLUMNS FROM booking_offers')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['id', 'booking_id', 'companion_profile_id', 'offered_by_user_id', 'status', 'expires_at', 'responded_at', 'reason_code'] as $column) {
             if (!in_array($column, $offerColumns, true)) {
