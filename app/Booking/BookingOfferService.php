@@ -53,7 +53,7 @@ final class BookingOfferService
             (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
 
             $profileQuery = $this->pdo->prepare(
-                'SELECT id, owner_user_id, lifecycle_state, publication_consent_at,
+                'SELECT id, owner_user_id, country_code, lifecycle_state, publication_consent_at,
                         publication_consent_revoked_at, jurisdiction_status
                  FROM companion_profiles WHERE id = :id FOR UPDATE'
             );
@@ -61,6 +61,7 @@ final class BookingOfferService
             $profile = $profileQuery->fetch(PDO::FETCH_ASSOC);
             if (!is_array($profile)
                 || hash_equals((string) $booking['client_user_id'], (string) $profile['owner_user_id'])
+                || !hash_equals((string) $booking['jurisdiction_code'], (string) $profile['country_code'])
                 || $profile['lifecycle_state'] !== 'PUBLISHED'
                 || $profile['publication_consent_at'] === null
                 || $profile['publication_consent_revoked_at'] !== null
