@@ -12,7 +12,7 @@ Reason: collapsing these concepts creates unsafe authorization shortcuts and ove
 
 Status: Accepted.
 
-Use PHP `password_hash`, `password_verify` and `password_needs_rehash`. Prefer Argon2id when the runtime supports it; use PASSWORD_DEFAULT only as a documented compatibility fallback. Do not implement custom hashing.
+Use PHP `password_hash`, `password_verify` and `password_needs_rehash` with Argon2id. Argon2id is required; preflight blocks deployment if the runtime lacks support. Do not silently downgrade. Do not implement custom hashing.
 
 Reason: standard APIs reduce cryptographic implementation risk and support algorithm upgrades.
 
