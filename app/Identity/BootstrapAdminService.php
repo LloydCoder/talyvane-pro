@@ -31,11 +31,14 @@ final class BootstrapAdminService
 
         $this->pdo->beginTransaction();
         try {
-            $existing = $this->pdo->query(
-                "SELECT COUNT(*) FROM user_roles ur
-                 INNER JOIN roles r ON r.id = ur.role_id
-                 WHERE r.role_slug = 'super_admin'"
-            );
+            $roleLock = $this->pdo->query("SELECT id FROM roles WHERE role_slug = 'super_admin' AND is_active = 1 FOR UPDATE");
+            $superAdminRoleId = $roleLock->fetchColumn();
+            if (!is_numeric($superAdminRoleId)) {
+                throw new RuntimeException('Super administrator role is unavailable.');
+            }
+
+            $existing = $this->pdo->prepare('SELECT COUNT(*) FROM user_roles WHERE role_id = :role_id');
+            $existing->execute(['role_id' => $superAdminRoleId]);
             if ((int) $existing->fetchColumn() > 0) {
                 throw new RuntimeException('Initial administrator bootstrap is already complete.');
             }
