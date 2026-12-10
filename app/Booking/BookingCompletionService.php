@@ -66,6 +66,9 @@ final class BookingCompletionService
                 throw new DomainException('Only a confirmed or independently cleared disputed booking can be completed.');
             }
             if ($booking['status'] === 'DISPUTED') {
+                if ($reasonCode !== 'DISPUTE_RESOLVED') {
+                    throw new DomainException('A disputed booking requires an explicit DISPUTE_RESOLVED concierge decision.');
+                }
                 $priorCompletion = $this->pdo->prepare(
                     'SELECT id FROM booking_completion_reviews WHERE booking_id = :booking LIMIT 1 FOR UPDATE'
                 );
