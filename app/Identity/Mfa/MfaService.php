@@ -213,13 +213,15 @@ final class MfaService
     public function disableTotp(string $sessionToken, string $methodId, ?int $now = null): bool
     {
         $now ??= time();
-        $identity = $this->sessions->authenticate($sessionToken, $now);
-        if ($identity === null || $identity->authLevel < 2) {
-            return false;
-        }
-        $userId = $identity->userId;
         $this->pdo->beginTransaction();
         try {
+            // Validate and lock the elevated session inside the factor-revocation transaction.
+            $identity = $this->sessions->authenticate($sessionToken, $now);
+            if ($identity === null || $identity->authLevel < 2) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $userId = $identity->userId;
             $lock = $this->pdo->prepare('SELECT id FROM users WHERE id = :user_id FOR UPDATE');
             $lock->execute(['user_id' => $userId]);
             if (!is_string($lock->fetchColumn())) {
@@ -251,7 +253,19 @@ final class MfaService
                 return false;
             }
 
+            $remaining = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE'"
+            );
+            $remaining->execute(['user_id' => $userId]);
             $date = gmdate('Y-m-d H:i:s', $now);
+            if ((int) $remaining->fetchColumn() === 0) {
+                $invalidateRecovery = $this->pdo->prepare(
+                    'UPDATE mfa_recovery_codes SET used_at = :used_at
+                     WHERE user_id = :user_id AND used_at IS NULL'
+                );
+                $invalidateRecovery->execute(['used_at' => $date, 'user_id' => $userId]);
+            }
+
             $revoke = $this->pdo->prepare(
                 'UPDATE auth_sessions SET revoked_at = :revoked_at WHERE user_id = :user_id AND revoked_at IS NULL'
             );
