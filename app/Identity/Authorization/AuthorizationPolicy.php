@@ -47,6 +47,11 @@ final class AuthorizationPolicy
                         return true;
                     }
                     break;
+                case 'booking':
+                    if (is_string($scopeId) && $scopeId !== '' && ($resource['booking_id'] ?? null) === $scopeId) {
+                        return true;
+                    }
+                    break;
             }
         }
 

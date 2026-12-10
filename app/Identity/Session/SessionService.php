@@ -146,45 +146,124 @@ final class SessionService
 
     public function verifyCsrf(string $sessionToken, string $submittedToken): bool
     {
-        if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $sessionToken) !== 1) {
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $sessionToken) !== 1
+            || preg_match('/\\A[a-f0-9]{64}\\z/D', $submittedToken) !== 1) {
             return false;
         }
-
         $statement = $this->pdo->prepare(
-            "SELECT s.csrf_hash FROM auth_sessions s
+            "SELECT s.id, s.csrf_hash FROM auth_sessions s
              INNER JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = :token_hash AND s.revoked_at IS NULL
                AND s.expires_at > UTC_TIMESTAMP() AND u.status = 'ACTIVE'
                AND u.email_verified_at IS NOT NULL"
         );
         $statement->execute(['token_hash' => hash('sha256', $sessionToken)]);
-        $stored = $statement->fetchColumn();
+        $session = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($session)) {
+            return false;
+        }
+        $submittedHash = hash('sha256', $submittedToken);
+        if (is_string($session['csrf_hash']) && hash_equals($session['csrf_hash'], $submittedHash)) {
+            return true;
+        }
+        $additional = $this->pdo->prepare(
+            'SELECT 1 FROM auth_session_csrf_tokens
+             WHERE session_id = :session AND token_hash = :hash AND expires_at > UTC_TIMESTAMP()
+             LIMIT 1'
+        );
+        $additional->execute(['session' => $session['id'], 'hash' => $submittedHash]);
+        return $additional->fetchColumn() !== false;
+    }
 
-        return is_string($stored)
-            && preg_match('/\A[a-f0-9]{64}\z/D', $submittedToken) === 1
-            && hash_equals($stored, hash('sha256', $submittedToken));
+    public function issueCsrfToken(string $sessionToken, ?int $now = null): ?string
+    {
+        $identity = $this->authenticate($sessionToken, $now);
+        if ($identity === null) {
+            return null;
+        }
+        $now ??= time();
+        $this->pdo->beginTransaction();
+        try {
+            $sessionQuery = $this->pdo->prepare(
+                'SELECT id FROM auth_sessions
+                 WHERE token_hash = :token_hash AND revoked_at IS NULL AND expires_at > :now
+                 LIMIT 1 FOR UPDATE'
+            );
+            $sessionQuery->execute([
+                'token_hash' => hash('sha256', $sessionToken),
+                'now' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            $sessionId = $sessionQuery->fetchColumn();
+            if (!is_string($sessionId)) {
+                $this->pdo->rollBack();
+                return null;
+            }
+            $this->pdo->prepare(
+                'DELETE FROM auth_session_csrf_tokens
+                 WHERE session_id = :session AND expires_at <= UTC_TIMESTAMP()'
+            )->execute(['session' => $sessionId]);
+            $token = CsrfToken::generate();
+            $createdAt = gmdate('Y-m-d H:i:s', $now);
+            $insert = $this->pdo->prepare(
+                'INSERT INTO auth_session_csrf_tokens (session_id, token_hash, expires_at, created_at)
+                 VALUES (:session, :hash, DATE_ADD(:created, INTERVAL 30 MINUTE), :created_at)'
+            );
+            $insert->execute([
+                'session' => $sessionId,
+                'hash' => hash('sha256', $token),
+                'created' => $createdAt,
+                'created_at' => $createdAt,
+            ]);
+            $this->pdo->prepare(
+                'DELETE FROM auth_session_csrf_tokens
+                 WHERE session_id = :session_a AND id NOT IN (
+                     SELECT id FROM (
+                         SELECT id FROM auth_session_csrf_tokens
+                         WHERE session_id = :session_b ORDER BY id DESC LIMIT 10
+                     ) AS retained_tokens
+                 )'
+            )->execute(['session_a' => $sessionId, 'session_b' => $sessionId]);
+            $this->pdo->commit();
+            return $token;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function revoke(string $token, ?int $now = null): void
     {
-        if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $token) !== 1) {
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $token) !== 1) {
             return;
         }
-
+        $tokenHash = hash('sha256', $token);
+        $this->pdo->prepare(
+            'DELETE csrf FROM auth_session_csrf_tokens csrf
+             INNER JOIN auth_sessions s ON s.id = csrf.session_id
+             WHERE s.token_hash = :token_hash'
+        )->execute(['token_hash' => $tokenHash]);
         $statement = $this->pdo->prepare(
             'UPDATE auth_sessions SET revoked_at = :revoked_at
              WHERE token_hash = :token_hash AND revoked_at IS NULL'
         );
         $statement->execute([
             'revoked_at' => gmdate('Y-m-d H:i:s', $now ?? time()),
-            'token_hash' => hash('sha256', $token),
+            'token_hash' => $tokenHash,
         ]);
     }
 
     public function revokeAllForUser(string $userId, ?int $now = null): void
     {
+        $this->pdo->prepare(
+            'DELETE csrf FROM auth_session_csrf_tokens csrf
+             INNER JOIN auth_sessions s ON s.id = csrf.session_id
+             WHERE s.user_id = :user_id'
+        )->execute(['user_id' => $userId]);
         $statement = $this->pdo->prepare(
-            'UPDATE auth_sessions SET revoked_at = :revoked_at WHERE user_id = :user_id AND revoked_at IS NULL'
+            'UPDATE auth_sessions SET revoked_at = :revoked_at
+             WHERE user_id = :user_id AND revoked_at IS NULL'
         );
         $statement->execute([
             'revoked_at' => gmdate('Y-m-d H:i:s', $now ?? time()),
@@ -193,19 +272,19 @@ final class SessionService
     }
 
     /**
-     * Rotates a live session without allowing the caller to raise its assurance level.
-     * The new session inherits the old session's verified level and device fingerprints.
+     * Rotates a live session without raising its assurance level or extending
+     * the original absolute lifetime. The old bearer token is revoked in the
+     * same transaction that issues the replacement.
      */
     public function rotate(string $oldToken, string $userId, ?int $now = null): SessionGrant
     {
         $now ??= time();
+        if (preg_match('/\\A[A-Za-z0-9_-]{43}\\z/D', $oldToken) !== 1 || $userId === '') {
+            throw new RuntimeException('An active matching session is required for rotation.');
+        }
+
         $this->pdo->beginTransaction();
-
         try {
-            if (preg_match('/\A[A-Za-z0-9_-]{43}\z/D', $oldToken) !== 1) {
-                throw new RuntimeException('An active session is required for rotation.');
-            }
-
             $current = $this->pdo->prepare(
                 'SELECT user_id, auth_level, ip_fingerprint, user_agent_fingerprint,
                         UNIX_TIMESTAMP(created_at) AS created_at,
@@ -215,9 +294,9 @@ final class SessionService
                  FROM auth_sessions WHERE token_hash = :token_hash FOR UPDATE'
             );
             $current->execute(['token_hash' => hash('sha256', $oldToken)]);
-            $row = $current->fetch();
-            if (
-                !is_array($row)
+            $row = $current->fetch(PDO::FETCH_ASSOC);
+
+            if (!is_array($row)
                 || !hash_equals((string) $row['user_id'], $userId)
                 || (int) $row['expires_at'] <= $now
                 || !$this->policy->isValid(
@@ -225,8 +304,7 @@ final class SessionService
                     (int) $row['last_activity_at'],
                     $row['revoked_at'] === null ? null : (int) $row['revoked_at'],
                     $now
-                )
-            ) {
+                )) {
                 throw new RuntimeException('An active matching session is required for rotation.');
             }
 
@@ -236,7 +314,9 @@ final class SessionService
                 (int) $row['auth_level'],
                 $row['ip_fingerprint'] === null ? null : (string) $row['ip_fingerprint'],
                 $row['user_agent_fingerprint'] === null ? null : (string) $row['user_agent_fingerprint'],
-                $now
+                $now,
+                (int) $row['created_at'],
+                (int) $row['expires_at']
             );
             $this->pdo->commit();
             return $grant;
@@ -254,6 +334,8 @@ final class SessionService
         ?string $ipFingerprint,
         ?string $userAgentFingerprint,
         int $now,
+        ?int $createdAt = null,
+        ?int $expiresAt = null,
     ): SessionGrant {
         if ($userId === '' || !in_array($authLevel, [1, 2], true)) {
             throw new RuntimeException('Invalid session identity or assurance level.');
@@ -261,9 +343,14 @@ final class SessionService
 
         $token = self::base64Url(random_bytes(32));
         $csrf = CsrfToken::generate();
-        $expires = $now + 28800;
+        $createdAt ??= $now;
+        $expiresAt ??= $now + 28800;
+        if ($createdAt > $now || $expiresAt <= $now || $expiresAt <= $createdAt) {
+            throw new RuntimeException('Session timestamps exceed the allowed lifetime.');
+        }
         $id = self::uuid();
-        $date = gmdate('Y-m-d H:i:s', $now);
+        $createdDate = gmdate('Y-m-d H:i:s', $createdAt);
+        $activityDate = gmdate('Y-m-d H:i:s', $now);
 
         $statement = $this->pdo->prepare(
             'INSERT INTO auth_sessions
@@ -276,9 +363,9 @@ final class SessionService
             'token_hash' => hash('sha256', $token),
             'csrf_hash' => hash('sha256', $csrf),
             'auth_level' => $authLevel,
-            'created_at' => $date,
-            'last_activity_at' => $date,
-            'expires_at' => gmdate('Y-m-d H:i:s', $expires),
+            'created_at' => $createdDate,
+            'last_activity_at' => $activityDate,
+            'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt),
             'ip_fingerprint' => $ipFingerprint,
             'user_agent_fingerprint' => $userAgentFingerprint,
             'user_id' => $userId,
@@ -289,7 +376,7 @@ final class SessionService
             throw new RuntimeException('Active, email-verified account is required to create a session.');
         }
 
-        return new SessionGrant($token, $csrf, $expires);
+        return new SessionGrant($token, $csrf, $expiresAt);
     }
 
     private function revokeById(string $id, int $now): void

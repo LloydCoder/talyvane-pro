@@ -41,6 +41,17 @@ return [
             throw new RuntimeException('Unassigned case must be inaccessible.');
         }
     },
+    'booking-scoped permissions require an exact booking identifier' => static function (): void {
+        $policy = new AuthorizationPolicy();
+        $grant = [['permission' => 'safety.case.manage', 'scope_type' => 'booking', 'scope_id' => 'booking-1']];
+        if (!$policy->allows($grant, 'safety.case.manage', 'reviewer-1', ['booking_id' => 'booking-1'])) {
+            throw new RuntimeException('Assigned booking should be accessible to its safeguarding reviewer.');
+        }
+        if ($policy->allows($grant, 'safety.case.manage', 'reviewer-1', ['booking_id' => 'booking-2'])
+            || $policy->allows($grant, 'safety.case.manage', 'reviewer-1', [])) {
+            throw new RuntimeException('Booking scope must not permit cross-booking or unscoped access.');
+        }
+    },
     'global scope is explicit and rejects malformed grants' => static function (): void {
         $policy = new AuthorizationPolicy();
         if (!$policy->allows([['permission' => 'security.audit', 'scope_type' => 'global', 'scope_id' => null]], 'security.audit', 'staff', [])) {
