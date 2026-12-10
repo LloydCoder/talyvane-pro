@@ -218,7 +218,15 @@ final class BookingOfferService
                 );
                 $bookingQuery->execute(['id' => $offer['booking_id']]);
                 $booking = $bookingQuery->fetch(PDO::FETCH_ASSOC);
-                if (!is_array($booking) || $booking['status'] !== 'OFFERED') {
+                if (!is_array($booking)) {
+                    continue;
+                }
+                if ($booking['status'] !== 'OFFERED') {
+                    $closeStale = $this->pdo->prepare(
+                        "UPDATE booking_offers SET status = 'CANCELLED'
+                         WHERE id = :id AND status = 'OPEN'"
+                    );
+                    $closeStale->execute(['id' => $offer['id']]);
                     continue;
                 }
                 $this->stateMachine->transition('OFFERED', 'EXPIRED', 'SYSTEM');
