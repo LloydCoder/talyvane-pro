@@ -364,6 +364,36 @@ return [
         if (!$overlapWindowRejected) {
             throw new RuntimeException('Companion availability windows must reject overlapping intervals.');
         }
+        $pdo2 = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        $pdo2->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        $availabilityConcurrent = new AvailabilityReservationService($pdo2, new AuthorizationService($pdo2));
+        $pdo->beginTransaction();
+        $pdo->prepare('SELECT id FROM companion_profiles WHERE id = :id FOR UPDATE')
+            ->execute(['id' => $profileId]);
+        $profileLockTimeoutObserved = false;
+        try {
+            $availabilityConcurrent->hold(
+                $acceptedBookingId,
+                $conciergeId,
+                $availabilityWindowId,
+                gmdate('Y-m-d H:i:s', time() + 7200),
+                gmdate('Y-m-d H:i:s', time() + 10800),
+                gmdate('Y-m-d H:i:s', time() + 3600),
+                2
+            );
+        } catch (PDOException $exception) {
+            $profileLockTimeoutObserved = (int) ($exception->errorInfo[1] ?? 0) === 1205;
+        } finally {
+            $pdo->rollBack();
+        }
+        if (!$profileLockTimeoutObserved) {
+            throw new RuntimeException('Concurrent availability writes must serialize on the companion profile row.');
+        }
         $holdId = $availability->hold(
             $acceptedBookingId,
             $conciergeId,
