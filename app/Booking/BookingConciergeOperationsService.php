@@ -15,6 +15,7 @@ final class BookingConciergeOperationsService
         private readonly PDO $pdo,
         private readonly AuthorizationService $authorization,
         private readonly BookingStateMachine $stateMachine = new BookingStateMachine(),
+        private readonly array $approvedJurisdictions = [],
     ) {
     }
 
@@ -72,6 +73,8 @@ final class BookingConciergeOperationsService
                     && !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id']))) {
                 throw new DomainException('Booking is not available for this concierge to triage.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
             $this->stateMachine->transition('SUBMITTED', 'TRIAGED', 'CONCIERGE');
             $now = gmdate('Y-m-d H:i:s');
             $update = $this->pdo->prepare(
