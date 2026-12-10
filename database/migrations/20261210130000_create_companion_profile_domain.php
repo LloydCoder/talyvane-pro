@@ -44,6 +44,7 @@ return new class implements Migration {
                 submitted_at DATETIME NOT NULL,
                 moderation_status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
                 UNIQUE KEY uq_profile_revision_number (profile_id, revision_number),
+                UNIQUE KEY uq_profile_revision_identity (id, profile_id),
                 UNIQUE KEY uq_profile_revision_hash (profile_id, content_hash),
                 KEY idx_profile_revision_submitted (profile_id, submitted_at),
                 CONSTRAINT fk_profile_revision_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
@@ -164,9 +165,9 @@ return new class implements Migration {
                 UNIQUE KEY uq_profile_revision_asset (revision_id, asset_id),
                 KEY idx_profile_media_order (profile_id, revision_id, sort_order),
                 CONSTRAINT fk_profile_media_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
-                CONSTRAINT fk_profile_media_revision FOREIGN KEY (revision_id) REFERENCES companion_profile_revisions(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_media_revision FOREIGN KEY (revision_id, profile_id) REFERENCES companion_profile_revisions(id, profile_id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_media_asset FOREIGN KEY (asset_id) REFERENCES media_assets(id) ON DELETE RESTRICT,
-                CONSTRAINT fk_profile_media_rights FOREIGN KEY (rights_grant_id) REFERENCES media_rights_grants(id) ON DELETE RESTRICT
+                CONSTRAINT fk_profile_media_rights FOREIGN KEY (rights_grant_id, asset_id) REFERENCES media_rights_grants(id, asset_id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE profile_moderation_cases (
                 id CHAR(36) NOT NULL PRIMARY KEY,
@@ -179,7 +180,7 @@ return new class implements Migration {
                 KEY idx_profile_moderation_queue (status, opened_at),
                 KEY idx_profile_moderation_reviewer (assigned_reviewer_id, status),
                 CONSTRAINT fk_profile_moderation_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
-                CONSTRAINT fk_profile_moderation_revision FOREIGN KEY (revision_id) REFERENCES companion_profile_revisions(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_moderation_revision FOREIGN KEY (revision_id, profile_id) REFERENCES companion_profile_revisions(id, profile_id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_moderation_reviewer FOREIGN KEY (assigned_reviewer_id) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE profile_moderation_events (
@@ -251,7 +252,7 @@ return new class implements Migration {
                 KEY idx_profile_publication_history (profile_id, created_at),
                 KEY idx_profile_publication_revision (revision_id, action),
                 CONSTRAINT fk_profile_publication_profile FOREIGN KEY (profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
-                CONSTRAINT fk_profile_publication_revision FOREIGN KEY (revision_id) REFERENCES companion_profile_revisions(id) ON DELETE RESTRICT,
+                CONSTRAINT fk_profile_publication_revision FOREIGN KEY (revision_id, profile_id) REFERENCES companion_profile_revisions(id, profile_id) ON DELETE RESTRICT,
                 CONSTRAINT fk_profile_publication_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
