@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingPortalQueryService;
@@ -31,6 +32,7 @@ final class BookingHttpController
         private readonly SessionService $sessions,
         private readonly BookingIntakeService $intake,
         private readonly BookingRepository $bookings,
+        private readonly AvailabilityReservationService $availability,
         private readonly BookingPolicyAcknowledgementService $acknowledgements,
         private readonly BookingConfirmationService $confirmation,
         private readonly BookingSafeguardingReviewService $safeguarding,
@@ -72,6 +74,14 @@ final class BookingHttpController
         $router->post(
             '/concierge/bookings/{booking_id}/confirm',
             fn (Request $request): Response => $this->confirmBooking($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/availability-holds',
+            fn (Request $request): Response => $this->createAvailabilityHold($request)
+        );
+        $router->post(
+            '/concierge/availability-holds/{hold_id}/release',
+            fn (Request $request): Response => $this->releaseAvailabilityHold($request)
         );
         $router->post(
             '/concierge/bookings/{booking_id}/safeguarding-review',
@@ -282,6 +292,59 @@ final class BookingHttpController
             return $this->json(['status' => 'BOOKING_NOT_ELIGIBLE'], 409);
         }
         return $this->json(['status' => 'CONFIRMED'], 200);
+    }
+
+    private function createAvailabilityHold(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        $windowId = $this->postString('availability_window_id');
+        $start = $this->postString('starts_at_utc');
+        $end = $this->postString('ends_at_utc');
+        $expires = $this->postString('expires_at_utc');
+        if ($windowId === null || $start === null || $end === null || $expires === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $holdId = $this->availability->hold(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $windowId,
+                $start,
+                $end,
+                $expires,
+                $identity->authLevel
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'AVAILABILITY_NOT_HELD'], 409);
+        }
+        return $this->json(['hold_id' => $holdId, 'status' => 'HELD'], 201);
+    }
+
+    private function releaseAvailabilityHold(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            $this->availability->release(
+                $request->routeParameter('hold_id') ?? '',
+                $identity->userId,
+                $identity->authLevel
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'AVAILABILITY_NOT_RELEASED'], 409);
+        }
+        return $this->json(['status' => 'RELEASED'], 202);
     }
 
     private function reviewSafeguarding(Request $request): Response
