@@ -81,37 +81,61 @@ final class ProfileCategoryService
             return false;
         }
 
-        $case = $this->pdo->prepare(
-            "SELECT id FROM profile_moderation_cases
-             WHERE id=:case AND profile_id=:profile AND status IN ('OPEN', 'IN_REVIEW')"
-        );
-        $case->execute(['case' => $caseId, 'profile' => $profileId]);
-        if (!is_string($case->fetchColumn())) {
-            return false;
-        }
+        $this->pdo->beginTransaction();
+        try {
+            $case = $this->pdo->prepare(
+                "SELECT id FROM profile_moderation_cases
+                 WHERE id=:case AND profile_id=:profile AND status IN ('OPEN', 'IN_REVIEW') FOR UPDATE"
+            );
+            $case->execute(['case' => $caseId, 'profile' => $profileId]);
+            if (!is_string($case->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
 
-        $update = $this->pdo->prepare(
-            'UPDATE companion_profile_categories SET approved_by=:reviewer, approved_at=:approved
-             WHERE profile_id=:profile AND category_id=:category AND approved_at IS NULL'
-        );
-        $update->execute([
-            'reviewer' => $reviewer->userId,
-            'approved' => gmdate('Y-m-d H:i:s', $now),
-            'profile' => $profileId,
-            'category' => $categoryId,
-        ]);
-        if ($update->rowCount() !== 1) {
-            return false;
+            $category = $this->pdo->prepare(
+                "SELECT c.id FROM companion_categories c
+                 INNER JOIN companion_profiles p ON p.id=:profile
+                 WHERE c.id=:category AND c.is_active=1
+                   AND (c.jurisdiction_code IS NULL OR c.jurisdiction_code=p.country_code)"
+            );
+            $category->execute(['profile' => $profileId, 'category' => $categoryId]);
+            if (!is_string($category->fetchColumn()) && !is_int($category->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $update = $this->pdo->prepare(
+                'UPDATE companion_profile_categories SET approved_by=:reviewer, approved_at=:approved
+                 WHERE profile_id=:profile AND category_id=:category AND approved_at IS NULL'
+            );
+            $timestamp = gmdate('Y-m-d H:i:s', $now);
+            $update->execute([
+                'reviewer' => $reviewer->userId,
+                'approved' => $timestamp,
+                'profile' => $profileId,
+                'category' => $categoryId,
+            ]);
+            if ($update->rowCount() !== 1) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $event = $this->pdo->prepare(
+                "INSERT INTO profile_moderation_events (case_id, actor_user_id, event_type, reason_code, created_at)
+                 VALUES (:case, :actor, 'CATEGORY_APPROVED', 'CATEGORY_REVIEWED', :created)"
+            );
+            $event->execute([
+                'case' => $caseId,
+                'actor' => $reviewer->userId,
+                'created' => $timestamp,
+            ]);
+            $this->pdo->commit();
+            return true;
+        } catch (\\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
         }
-        $event = $this->pdo->prepare(
-            "INSERT INTO profile_moderation_events (case_id, actor_user_id, event_type, reason_code, created_at)
-             VALUES (:case, :actor, 'CATEGORY_APPROVED', 'CATEGORY_REVIEWED', :created)"
-        );
-        $event->execute([
-            'case' => $caseId,
-            'actor' => $reviewer->userId,
-            'created' => gmdate('Y-m-d H:i:s', $now),
-        ]);
-        return true;
     }
 }
