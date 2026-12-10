@@ -6,6 +6,7 @@ namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingIntakeService;
+use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Booking\BookingPolicyAcknowledgementService;
 use Talyvane\Booking\BookingSafeguardingReviewService;
@@ -15,6 +16,7 @@ use Talyvane\Core\Http\Router;
 use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
 use DomainException;
+use Throwable;
 
 final class BookingHttpController
 {
@@ -29,6 +31,7 @@ final class BookingHttpController
         private readonly BookingPolicyAcknowledgementService $acknowledgements,
         private readonly BookingConfirmationService $confirmation,
         private readonly BookingSafeguardingReviewService $safeguarding,
+        private readonly BookingOfferService $offers,
         private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
@@ -54,6 +57,14 @@ final class BookingHttpController
         $router->post(
             '/concierge/bookings/{booking_id}/safeguarding-review',
             fn (Request $request): Response => $this->reviewSafeguarding($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/offer',
+            fn (Request $request): Response => $this->createOffer($request)
+        );
+        $router->post(
+            '/companion/offers/{offer_id}/respond',
+            fn (Request $request): Response => $this->respondToOffer($request)
         );
     }
 
@@ -165,6 +176,61 @@ final class BookingHttpController
             return $this->json(['status' => 'REVIEW_NOT_ACCEPTED'], 403);
         }
         return $this->json(['status' => 'REVIEW_RECORDED'], 202);
+    }
+
+    private function createOffer(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $profileId = $this->postString('companion_profile_id');
+        $expiresAt = $this->postString('expires_at_utc');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($profileId === null || $expiresAt === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $offerId = $this->offers->createOffer(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $identity->authLevel,
+                $profileId,
+                $expiresAt
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'OFFER_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['offer_id' => $offerId, 'status' => 'OFFERED'], 201);
+    }
+
+    private function respondToOffer(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $decision = $this->postString('decision');
+        $reasonCode = $this->postString('reason_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($decision === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->offers->respond(
+                $request->routeParameter('offer_id') ?? '',
+                $identity->userId,
+                strtoupper($decision),
+                $reasonCode === null ? null : strtoupper($reasonCode)
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'OFFER_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'RESPONSE_RECORDED'], 202);
     }
 
     private function validSessionRequest(): bool
