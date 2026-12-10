@@ -32,7 +32,7 @@ try{
  }
  if($command==='booking:privacy:retention'){
   if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
-  $days=Config::int('BOOKING_PRIVATE_RETENTION_DAYS',0);
+  $days=Config::int('BOOKING_PRIVATE_RETENTION_DAYS',0,0,3650);
   if($days<1){fwrite(STDERR,"BOOKING_PRIVATE_RETENTION_DAYS must be configured before retention can run.\\n");exit(1);}
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
   $count=(new BookingPrivacyRetentionService($pdo,$days))->purgeDue(50);
