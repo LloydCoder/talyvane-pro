@@ -32,12 +32,7 @@ final class MediaReviewService
         }
         $now ??= time();
         $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
-        if ($reviewer === null || !$this->authorization->allows(
-            $reviewer->userId,
-            'profile.media.review',
-            [],
-            $reviewer->authLevel
-        )) {
+        if ($reviewer === null) {
             return false;
         }
 
@@ -48,7 +43,14 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $status = $asset->fetchColumn();
-            if ($status !== 'PENDING') {
+            $caseId = $this->activeCaseForAsset($assetId);
+            $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
+            if ($status !== 'PENDING' || !$this->authorization->allows(
+                $reviewer->userId,
+                'profile.media.review',
+                $resource,
+                $reviewer->authLevel
+            )) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -88,12 +90,7 @@ final class MediaReviewService
         }
         $now ??= time();
         $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
-        if ($reviewer === null || !$this->authorization->allows(
-            $reviewer->userId,
-            'profile.media.review',
-            [],
-            $reviewer->authLevel
-        )) {
+        if ($reviewer === null) {
             return false;
         }
 
@@ -104,7 +101,10 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $row = $asset->fetch();
-            if (!is_array($row) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING') {
+            $caseId = $this->activeCaseForAsset($assetId);
+            $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
+            if (!is_array($row) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
+                || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -147,5 +147,19 @@ final class MediaReviewService
             }
             throw $exception;
         }
+    }
+
+    private function activeCaseForAsset(string $assetId): ?string
+    {
+        $query = $this->pdo->prepare(
+            "SELECT id FROM profile_moderation_cases
+             WHERE revision_id IN (
+                 SELECT revision_id FROM companion_profile_media WHERE asset_id=:asset
+             ) AND status IN ('OPEN', 'IN_REVIEW')
+             ORDER BY opened_at DESC LIMIT 1"
+        );
+        $query->execute(['asset' => $assetId]);
+        $caseId = $query->fetchColumn();
+        return is_string($caseId) ? $caseId : null;
     }
 }
