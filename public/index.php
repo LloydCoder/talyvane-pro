@@ -14,6 +14,7 @@ use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
 use Talyvane\Booking\BookingActivityConsentPolicy;
 use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingPortalQueryService;
+use Talyvane\Booking\BookingPrivacyHoldService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
@@ -187,6 +188,7 @@ try {
                 new BookingOfferService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
                 new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: $approvedJurisdictions),
                 new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy($activityCodes), $approvedJurisdictions),
+                new BookingPrivacyHoldService($pdo, $sessions, $authorization),
                 new BookingPortalQueryService($pdo, $authorization, $payloadCipher),
                 $activityPolicyVersion,
                 $applicationUrl
