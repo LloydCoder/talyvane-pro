@@ -467,10 +467,13 @@ return [
                 }
             }
             putenv('APP_KEY');
-            $migrationPath = dirname(__DIR__, 2) . '/database/migrations/20261210110000_create_identity_access_schema.php';
-            $migration = require $migrationPath;
-            $migration->down($pdo);
+            $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
+            $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
+            $profileMigration->down($pdo);
+            $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
+            $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
+            $removeLedger->execute(['migration' => '20261210130000_create_companion_profile_domain']);
             $removeLedger->execute(['migration' => '20261210110000_create_identity_access_schema']);
         }
     },
