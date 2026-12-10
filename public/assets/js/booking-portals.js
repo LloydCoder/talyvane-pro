@@ -56,7 +56,13 @@
     panel.addEventListener('submit', async event => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(panel).entries());
-      await onSubmit(values);
+      const submit = panel.querySelector('button[type="submit"]');
+      if (submit) submit.disabled = true;
+      try {
+        await onSubmit(values);
+      } finally {
+        if (submit) submit.disabled = false;
+      }
     });
     panel.append(element('h3', 'form-title', title));
     for (const item of fields) panel.append(item.wrapper);
@@ -156,6 +162,8 @@
     const contactPhone = field('Contact phone (optional)', 'contact_phone', 'tel', '', false);
     const itinerary = field('General itinerary or timing (optional)', 'itinerary', 'text', '', false);
     const requirements = field('Special requirements (optional)', 'special_requirements', 'text', '', false);
+    let lastDraftFingerprint = null;
+    let draftIdempotencyKey = null;
     actionsHost.append(form('Create a private enquiry draft', [
       serviceCode, jurisdiction, timezone, contactName, contactEmail, contactPhone, itinerary, requirements
     ], 'Save private draft', values => runAction(async () => {
@@ -163,12 +171,18 @@
       for (const key of ['contact_name', 'contact_email', 'contact_phone', 'itinerary', 'special_requirements']) {
         if (typeof values[key] === 'string' && values[key].trim() !== '') privatePayload[key] = values[key].trim();
       }
-      await api('/account/bookings', 'POST', {
+      const requestValues = {
         service_code: values.service_code.trim().toUpperCase(),
         jurisdiction_code: values.jurisdiction_code.trim().toUpperCase(),
         timezone_name: values.timezone_name.trim(),
         private_payload: JSON.stringify(privatePayload)
-      }, { 'Idempotency-Key': idempotencyKey() });
+      };
+      const fingerprint = JSON.stringify(requestValues);
+      if (fingerprint !== lastDraftFingerprint) {
+        lastDraftFingerprint = fingerprint;
+        draftIdempotencyKey = idempotencyKey();
+      }
+      await api('/account/bookings', 'POST', requestValues, { 'Idempotency-Key': draftIdempotencyKey });
       await loadClient();
     }, 'Private enquiry draft saved. It has not been submitted or confirmed.')));
     actionsHost.append(element('p', 'record-meta', 'Do not include payment details or an exact meeting address in this initial enquiry. A saved draft is not a booking.'));
@@ -222,10 +236,16 @@
 
           if (booking.status === 'NEEDS_INFORMATION') {
             const clarification = field('Additional information requested by the concierge', 'clarification_response');
+            let lastClarification = null;
+            let clarificationKey = null;
             detailHost.append(form('Respond to clarification request', [clarification], 'Send clarification', values => runAction(async () => {
-              await api('/account/bookings/' + encodeURIComponent(booking.id) + '/information', 'POST', {
-                private_payload: JSON.stringify({ clarification_response: values.clarification_response.trim() })
-              }, { 'Idempotency-Key': idempotencyKey() });
+              const requestValues = { private_payload: JSON.stringify({ clarification_response: values.clarification_response.trim() }) };
+              const fingerprint = JSON.stringify(requestValues);
+              if (fingerprint !== lastClarification) {
+                lastClarification = fingerprint;
+                clarificationKey = idempotencyKey();
+              }
+              await api('/account/bookings/' + encodeURIComponent(booking.id) + '/information', 'POST', requestValues, { 'Idempotency-Key': clarificationKey });
               await loadClient();
             }, 'Clarification submitted. The request has returned to concierge triage.')));
           }
@@ -264,23 +284,50 @@
 
   async function loadCompanion() {
     setStatus('Loading offers addressed to your companion profile…');
-    const data = await api('/companion/offers');
+    clear(actionsHost);
     clear(itemsHost);
+    const [data, codes] = await Promise.all([
+      api('/companion/offers'),
+      api('/account/booking-activity-codes')
+    ]);
+    const allowedActivityCodes = Array.isArray(codes.items) ? codes.items : [];
     for (const offer of data.items || []) {
       const card = recordCard(offer.service_code || 'Private offer', offer.offer_status);
       card.append(element('p', 'record-meta', 'Jurisdiction ' + offer.jurisdiction_code + ' · Expires ' + offer.expires_at));
-      card.append(button('Accept offer', () => runAction(
-        () => api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', { decision: 'ACCEPT' }),
-        'Offer response recorded.'
-      ), 'button-primary'));
-      card.append(button('Decline offer', () => runAction(
-        () => api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', { decision: 'DECLINE', reason_code: 'COMPANION_UNAVAILABLE' }),
-        'Offer declined.'
-      )));
-      card.append(button('Cancel booking', () => runAction(
-        () => api('/companion/bookings/' + encodeURIComponent(offer.booking_id) + '/cancel', 'POST', { reason_code: 'COMPANION_CANCELLED' }),
-        'Cancellation submitted.'
-      ), 'button-danger'));
+      card.append(button('View offer details', async () => {
+        try {
+          const detail = await api('/companion/offers/' + encodeURIComponent(offer.offer_id));
+          showDetails('Private offer details', detail);
+        } catch (error) {
+          setStatus(error instanceof Error ? error.message : 'Offer details are unavailable.', true);
+        }
+      }));
+      if (offer.offer_status === 'OPEN') {
+        card.append(button('Accept offer', () => runAction(async () => {
+          await api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', { decision: 'ACCEPT' });
+          await loadCompanion();
+        }, 'Offer response recorded.'), 'button-primary'));
+        card.append(button('Decline offer', () => runAction(async () => {
+          await api('/companion/offers/' + encodeURIComponent(offer.offer_id) + '/respond', 'POST', {
+            decision: 'DECLINE', reason_code: 'COMPANION_UNAVAILABLE'
+          });
+          await loadCompanion();
+        }, 'Offer declined.')));
+      }
+      if (['ACCEPTED', 'CONFIRMED'].includes(offer.booking_status)) {
+        card.append(button('Cancel booking', () => runAction(async () => {
+          await api('/companion/bookings/' + encodeURIComponent(offer.booking_id) + '/cancel', 'POST', { reason_code: 'COMPANION_CANCELLED' });
+          await loadCompanion();
+        }, 'Cancellation submitted.'), 'button-danger'));
+      }
+      if (offer.booking_status === 'CONFIRMED' && allowedActivityCodes.length > 0) {
+        const activity = selectField('Specific activity covered by this consent', 'activity_code',
+          allowedActivityCodes.map(code => [code, code.replaceAll('_', ' ').toLowerCase()]));
+        card.append(form('Grant separate activity-specific consent', [activity], 'Record consent', values => runAction(
+          () => api('/account/bookings/' + encodeURIComponent(offer.booking_id) + '/activity-consent', 'POST', values),
+          'Consent grant recorded. It remains specific and withdrawable.'
+        )));
+      }
       itemsHost.append(card);
     }
     const profileId = field('Your companion profile ID', 'profile_id');
@@ -297,7 +344,7 @@
       () => loadWindows(values.list_profile_id),
       'Availability windows loaded.'
     )));
-    setStatus((data.items || []).length ? 'Offers are shown below. Your private client details are not exposed.' : 'No open offers are available.');
+    setStatus((data.items || []).length ? 'Offers are shown below. Client identifiers and private enquiry details remain hidden.' : 'No open offers are available.');
   }
 
   async function loadWindows(profileId) {
