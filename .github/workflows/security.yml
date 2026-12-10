@@ -17,19 +17,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
-      - name: Run PHP security rules
-        run: pipx run --spec semgrep semgrep scan --config p/php --error --metrics=off
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Run pinned PHP security rules
+        run: pipx run --spec semgrep==1.188.0 semgrep scan --config p/php --error --metrics=off
 
   secrets:
     name: Secret scanning
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - name: Install Gitleaks
+      - name: Install pinned Gitleaks
         run: go install github.com/zricethezav/gitleaks/v8@v8.30.1
       - name: Scan full Git history
         run: $(go env GOPATH)/bin/gitleaks git --redact --exit-code 1 .
