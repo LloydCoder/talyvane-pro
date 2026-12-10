@@ -33,7 +33,7 @@ return [
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
-        $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']));
+        $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
         $sessions = new SessionService($pdo);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
         $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
