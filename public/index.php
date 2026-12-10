@@ -90,10 +90,50 @@ try {
             $applicationUrl
         ))->register($router);
 
+        $authorization = new AuthorizationService($pdo);
+        $privateMediaRoot = Config::string('PRIVATE_MEDIA_STORAGE_PATH', '');
+
+        if (Config::bool('COMPANION_PORTAL_ENABLED', false)) {
+            $profileService = new CompanionProfileService($pdo, $sessions, $authorization);
+            $consentService = new ProfileConsentService($pdo, $sessions, $authorization);
+            $categoryService = new ProfileCategoryService($pdo, $sessions, $authorization);
+            $mediaIntake = new MediaIntakeService($pdo, $sessions, $authorization, $privateMediaRoot, __DIR__);
+            $mediaRights = new MediaRightsService($pdo, $sessions, $authorization);
+            $profileMedia = new ProfileMediaService($pdo, $sessions, $authorization);
+            (new CompanionProfileHttpController(
+                $profileService,
+                $consentService,
+                $categoryService,
+                $mediaIntake,
+                $mediaRights,
+                $profileMedia,
+                $sessions,
+                $applicationUrl
+            ))->register($router);
+        }
+
         if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
-            $authorization = new AuthorizationService($pdo);
             $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
             (new AdminHttpController($dashboard, $applicationUrl))->register($router);
+
+            $moderation = new ProfileModerationService($pdo, $sessions, $authorization);
+            $publication = new ProfilePublicationService($pdo, $sessions, $authorization);
+            $compliance = new ProfileComplianceService($pdo, $sessions, $authorization);
+            $badges = new ProfileBadgeService($pdo, $sessions, $authorization);
+            $categories = new ProfileCategoryService($pdo, $sessions, $authorization);
+            $mediaReview = new MediaReviewService($pdo, $sessions, $authorization);
+            $renditions = new MediaRenditionService($pdo, $sessions, $authorization, $privateMediaRoot);
+            (new ProfileAdminHttpController(
+                $sessions,
+                $moderation,
+                $publication,
+                $compliance,
+                $badges,
+                $categories,
+                $mediaReview,
+                $renditions,
+                $applicationUrl
+            ))->register($router);
         }
     }
 

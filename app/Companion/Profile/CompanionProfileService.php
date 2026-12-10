@@ -255,6 +255,30 @@ final class CompanionProfileService
     }
 
     /** @return array<string, mixed>|null */
+    public function currentOwnedProfile(string $sessionToken, ?int $now = null): ?array
+    {
+        $actor = $this->sessions->authenticate($sessionToken, $now);
+        if ($actor === null) {
+            return null;
+        }
+        $query = $this->pdo->prepare(
+            'SELECT * FROM companion_profiles WHERE owner_user_id=:owner LIMIT 1'
+        );
+        $query->execute(['owner' => $actor->userId]);
+        $profile = $query->fetch();
+        if (!is_array($profile) || !$this->authorization->allows(
+            $actor->userId,
+            'profile.manage',
+            ['owner_id' => (string) $profile['owner_user_id']],
+            $actor->authLevel
+        )) {
+            return null;
+        }
+
+        return $profile;
+    }
+
+    /** @return array<string, mixed>|null */
     public function ownedProfile(string $sessionToken, string $profileId, ?int $now = null): ?array
     {
         $actor = $this->sessions->authenticate($sessionToken, $now);
