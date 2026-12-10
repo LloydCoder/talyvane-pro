@@ -8,7 +8,10 @@
 - W3C WCAG 2.2: https://www.w3.org/TR/WCAG22/
 
 ## Implementation implications
-- Search filters are a strict allow-list, not arbitrary SQL column names.
+- Search filters are a strict allow-list, not arbitrary SQL column names; unknown query keys are rejected.
+- Search matches only public snapshot display-name, headline and biography fields.
+- Anonymous listing, detail and media requests are rate-limited using HMAC-derived IP buckets; raw IPs are not persisted.
+- Discovery and indexing are independently disabled by default. Only unfiltered English page 1 and English profile pages are indexable.
 - Free text is length-bounded and parameterized; sorting uses fixed expressions.
 - Public HTML uses context-aware escaping and strict CSP.
 - Canonical URLs are built from trusted configuration, not the request Host header.

@@ -26,7 +26,7 @@
 | Host-header poisoning in canonical URLs | Canonical URL built from trusted configured APP_URL |
 | XSS via search query/profile copy | Context-specific escaping, strict CSP, no unsafe inline script |
 | Duplicate/indexable filter URLs | Canonicalization, noindex on internal filter combinations, sitemap allow-list |
-| Search resource exhaustion | Query length limits, page size cap, indexes, rate limits and bounded result counts |
+| Search resource exhaustion | Query length limits, page size cap, bounded result counts and a DB-backed HMAC-IP fixed-window rate limiter; raw IPs are not persisted |
 | Public media path traversal | UUID-only rendition identifiers, database lookup, realpath containment, hash verification |
 | Translation changes companion meaning | Translate interface labels only; no unapproved machine translation of authored content |
 | Feature accidentally exposed before launch | `PUBLIC_DISCOVERY_ENABLED=false` by default and server-side enforcement |
