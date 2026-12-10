@@ -61,12 +61,12 @@ final class BookingPrivacyRetentionService
         $this->pdo->beginTransaction();
         try {
             $query = $this->pdo->prepare(
-                'SELECT id FROM booking_requests
+                "SELECT id FROM booking_requests
                  WHERE client_user_id = :user AND private_payload_ciphertext IS NOT NULL
                    AND private_payload_purged_at IS NULL AND privacy_hold_at IS NULL
                    AND status IN ('COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED')
                    AND (requested_end_at IS NULL OR requested_end_at <= UTC_TIMESTAMP())
-                 ORDER BY created_at, id'
+                 ORDER BY created_at, id"
             );
             $query->execute(['user' => $userId]);
             $ids = $query->fetchAll(PDO::FETCH_COLUMN);
@@ -89,13 +89,16 @@ final class BookingPrivacyRetentionService
     private function purgeLockedBooking(string $bookingId, string $reason): bool
     {
         $lock = $this->pdo->prepare(
-            'SELECT id, private_payload_ciphertext, privacy_hold_at
+            'SELECT id, private_payload_ciphertext, privacy_hold_at, status, requested_end_at, created_at
              FROM booking_requests WHERE id = :id FOR UPDATE'
         );
         $lock->execute(['id' => $bookingId]);
         $booking = $lock->fetch(PDO::FETCH_ASSOC);
         if (!is_array($booking) || $booking['private_payload_ciphertext'] === null
-            || $booking['privacy_hold_at'] !== null) {
+            || $booking['privacy_hold_at'] !== null
+            || !in_array($booking['status'], ['COMPLETED', 'CANCELLED', 'DECLINED', 'EXPIRED'], true)
+            || ($booking['requested_end_at'] !== null
+                && strtotime((string) $booking['requested_end_at'] . ' UTC') > time())) {
             return false;
         }
 
