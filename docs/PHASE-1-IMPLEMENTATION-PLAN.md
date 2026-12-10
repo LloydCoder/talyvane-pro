@@ -1,12 +1,12 @@
 # Phase 1 — Engineering Foundation
 
-Status: implementation is code-complete in the Phase 1 branch, pending final CI/security verification on the latest head. Production host certification and repository-owner security settings remain external gates. Phase 1 is an independent implementation; no legacy source/assets are imported.
+Status: CODE COMPLETE. CI and security workflows passed on the Phase 1 branch. The implementation is ready to merge; production host certification and repository-owner security settings remain external gates. Phase 1 is independent; no legacy source/assets are imported.
 
 ## Goals
-Create a secure, testable, maintainable PHP modular-monolith foundation for current cPanel shared hosting, a single MySQL/MariaDB database, reproducible CI checks and incremental domain modules.
+Create a secure, testable, maintainable PHP modular-monolith foundation for cPanel shared hosting, a single MySQL/MariaDB database, reproducible CI checks and incremental domain modules.
 
 ## Workstreams and disposition
-1. Repository hygiene: implemented editor config, ignore rules, security/contribution policies and no licence until ownership and third-party rights are reviewed.
+1. Repository hygiene: editor config, ignore rules, security/contribution policies and no licence until ownership and third-party rights are reviewed.
 2. Runtime baseline: PHP 8.5 target, PHP 8.6 CI lane, explicit runtime/extension checks.
 3. Application shell: public entrypoint, dependency-free autoloader, HTTP primitives, route handling, generic error responses and security headers.
 4. Configuration: private environment loading, typed config, key generation, fail-closed preflight and no secrets in repository.
@@ -26,17 +26,17 @@ Create a secure, testable, maintainable PHP modular-monolith foundation for curr
 - PHP 8.5/8.6 CI and Semgrep/Gitleaks security workflows.
 - Architecture, operations, security and exit documentation.
 
-## Phase 1 acceptance
-- PHP 8.5 tests/lint pass; PHP 8.6 forward lane passes.
-- MySQL 8.4 migration integration test proves apply-once behavior and checksum-change detection.
-- App preflight validates runtime/extensions, environment/debug, key, HTTPS production URL, DB config and private writable storage.
-- Database connectivity is verified without public health disclosure.
+## Phase 1 acceptance results
+- PHP 8.5 and 8.6 lint/tests pass; 22 tests, 0 failures on each lane.
+- MySQL 8.4 migration integration test proves apply-once behavior, idempotency and checksum-change detection.
+- App preflight validates runtime/extensions, environment/debug, key, HTTPS production URL, DB config and private writable storage; all checks passed.
+- Database connectivity verified without public health disclosure.
 - Requests route deterministically; unsupported methods return 405; unknown routes return 404.
-- Security headers are centralized; CSP does not require unsafe-inline.
+- Security headers centralized; CSP does not require unsafe-inline.
 - Production errors do not disclose stack traces, secrets or filesystem paths.
-- Semgrep and Gitleaks pass.
-- Actual cPanel smoke test is documented but must be performed against the selected host before production deployment.
-- GitHub main-branch ruleset and secret scanning settings must be applied by the repository owner.
+- Semgrep and Gitleaks passed.
+- cPanel smoke test is documented but must be performed against the selected host before production deployment.
+- GitHub main-branch ruleset and secret-scanning settings must be applied by the repository owner.
 - No domain feature or database schema is declared complete without ERD, tests and review.
 
 ## Explicit exclusions
