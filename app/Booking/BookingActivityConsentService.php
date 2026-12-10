@@ -156,6 +156,34 @@ final class BookingActivityConsentService
         }
     }
 
+    /** @return list<array{consent_id:string,activity_code:string,event_type:string,policy_version:?string,occurred_at:string}> */
+    public function listForParticipant(string $bookingId, string $actorUserId): array
+    {
+        if ($bookingId === '' || $actorUserId === '') {
+            throw new DomainException('Booking and participant are required.');
+        }
+        $booking = $this->pdo->prepare(
+            'SELECT id, client_user_id, companion_profile_id FROM booking_requests WHERE id = :id LIMIT 1'
+        );
+        $booking->execute(['id' => $bookingId]);
+        $row = $booking->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || !$this->isParticipant($row, $actorUserId)) {
+            throw new DomainException('Activity consent history is unavailable.');
+        }
+        $query = $this->pdo->prepare(
+            'SELECT e.consent_id, e.activity_code, e.event_type, e.policy_version, e.occurred_at
+             FROM booking_activity_consent_events e
+             WHERE e.booking_id = :booking AND e.actor_user_id = :actor
+               AND e.id = (
+                   SELECT MAX(latest.id) FROM booking_activity_consent_events latest
+                   WHERE latest.consent_id = e.consent_id AND latest.actor_user_id = e.actor_user_id
+               )
+             ORDER BY e.occurred_at DESC, e.id DESC'
+        );
+        $query->execute(['booking' => $bookingId, 'actor' => $actorUserId]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     /** @return array<string, mixed> */
     private function lockBooking(string $bookingId): array
     {
