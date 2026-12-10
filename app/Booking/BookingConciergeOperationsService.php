@@ -33,7 +33,7 @@ final class BookingConciergeOperationsService
             "SELECT id, client_user_id, status, service_code, jurisdiction_code,
                     assigned_concierge_user_id, created_at, updated_at
              FROM booking_requests
-             WHERE status IN ('SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION')
+             WHERE status IN ('SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION', 'OFFERED', 'ACCEPTED', 'CONFIRMED', 'DISPUTED')
                AND (assigned_concierge_user_id IS NULL OR assigned_concierge_user_id = :assignee)
              ORDER BY created_at ASC, id ASC LIMIT {$limit}"
         );
