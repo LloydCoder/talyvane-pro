@@ -204,6 +204,34 @@ return [
                 new SecurityEventRecorder($pdo, $key)
             );
 
+            $expireTransferredFactor = $pdo->prepare("UPDATE mfa_methods SET status = 'EXPIRED' WHERE id = :id");
+            $expireTransferredFactor->execute(['id' => $boundEnrollment['method_id']]);
+            $otherEnrollment = $mfa->beginTotpEnrollment($otherUserId, $now + 45);
+            $otherRecoveryCodes = $mfa->confirmTotpEnrollment(
+                $otherUserId,
+                $otherEnrollment['method_id'],
+                Totp::codeAt($otherEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+            $otherLogin = $loginFlow->login($otherEmail, 'another test account passphrase 2026', '203.0.113.22', null, $now + 60);
+            if ($otherLogin->status !== 'MFA_REQUIRED' || $otherLogin->challengeToken === null) {
+                throw new RuntimeException('An account with an enrolled optional MFA factor must complete MFA at login.');
+            }
+            $otherAuthenticated = $loginFlow->completeMfa(
+                $otherLogin->challengeToken,
+                Totp::codeAt($otherEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($otherAuthenticated->session === null || count($otherRecoveryCodes) !== 10) {
+                throw new RuntimeException('Optional MFA account did not receive a valid elevated session and recovery codes.');
+            }
+            if (!$mfa->disableTotp($otherAuthenticated->session->sessionToken, $otherEnrollment['method_id'], $now + 95)) {
+                throw new RuntimeException('An MFA-authenticated user should be able to remove their optional final factor.');
+            }
+            if ($mfa->consumeRecoveryCode($otherUserId, $otherRecoveryCodes[0], $now + 96)) {
+                throw new RuntimeException('Recovery codes must be invalidated when the final MFA factor is removed.');
+            }
+
             $adminOneEnrollment = $mfa->beginTotpEnrollment($adminIds[0], $now + 45);
             $mfa->confirmTotpEnrollment(
                 $adminIds[0],
