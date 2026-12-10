@@ -34,6 +34,18 @@ final class MediaReviewService
             [],
             $reviewer->authLevel
         );
+        if (!$global) {
+            $scope = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM user_roles ur
+                 INNER JOIN roles r ON r.id=ur.role_id
+                 WHERE ur.user_id=:user AND r.role_slug='profile_moderator'
+                   AND ur.scope_type='case' AND ur.scope_id IS NOT NULL"
+            );
+            $scope->execute(['user' => $reviewer->userId]);
+            if ((int) $scope->fetchColumn() < 1) {
+                return null;
+            }
+        }
         $sql = "SELECT a.id AS asset_id, a.scan_status, a.moderation_status, a.byte_size,
                        a.width, a.height, p.slug, p.display_name, pm.alt_text, c.id AS case_id,
                        c.assigned_reviewer_id, c.opened_at
@@ -111,7 +123,7 @@ final class MediaReviewService
             $status = $asset->fetchColumn();
             $caseId = $this->activeCaseForAsset($assetId, $now);
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
-            if ($status !== 'PENDING' || !$this->authorization->allows(
+            if ($status !== 'PENDING' || !is_string($caseId) || !$this->authorization->allows(
                 $reviewer->userId,
                 'profile.media.review',
                 $resource,
@@ -169,7 +181,7 @@ final class MediaReviewService
             $row = $asset->fetch();
             $caseId = $this->activeCaseForAsset($assetId, $now);
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
-            if (!is_array($row) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
+            if (!is_array($row) || !is_string($caseId) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
                 || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
                 $this->pdo->rollBack();
                 return false;
