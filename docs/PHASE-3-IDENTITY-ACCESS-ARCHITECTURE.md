@@ -73,8 +73,9 @@ Registration policy:
 ### Passwords
 
 - Use PHP `password_hash()`, `password_verify()` and `password_needs_rehash()`.
-- Prefer Argon2id when available, using at least OWASP's baseline parameters: 19 MiB memory, two iterations and one lane.
-- Use PHP `PASSWORD_DEFAULT` only as a compatibility fallback when Argon2id is unavailable; record this runtime capability and test the actual algorithm.
+- Argon2id is a required runtime capability, using at least OWASP's baseline parameters: 19 MiB memory, two iterations and one lane.
+- Preflight blocks deployment when Argon2id is unavailable; do not silently downgrade to `PASSWORD_DEFAULT` or bcrypt.
+- cPanel EasyApache 4 lists the `argon2` PHP extension as an available option, but the selected host/account must enable it and the actual domain runtime must be tested.
 - Never implement custom password hashing, manual salts, reversible password encryption or fast hashes.
 - Password policy must allow long passphrases, reject known-compromised values where a privacy-safe method is approved, avoid arbitrary composition rules and avoid periodic resets absent compromise or risk.
 - Password policy and hash configuration are separate: validation rules must not be embedded in the hasher.
