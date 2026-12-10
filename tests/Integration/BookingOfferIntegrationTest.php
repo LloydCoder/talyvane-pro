@@ -793,13 +793,22 @@ return [
             throw new RuntimeException('The reviewer who escalated a confirmed booking must not clear it.');
         }
         $safeguarding->review($secondSafetySessionToken, $acceptedBookingId, 'CLEARED', 'INDEPENDENT_CLEARANCE');
+        $escalationSequenceQuery = $pdo->prepare(
+            "SELECT sequence_number FROM booking_events
+             WHERE booking_id = :booking AND reason_code = 'COERCION_REPORT'
+             ORDER BY sequence_number DESC LIMIT 1"
+        );
+        $escalationSequenceQuery->execute(['booking' => $acceptedBookingId]);
+        $escalationSequence = (int) $escalationSequenceQuery->fetchColumn();
         $participantStatusNotice = $pdo->prepare(
             "SELECT COUNT(*) FROM booking_notification_outbox
-             WHERE booking_id = :booking AND template_key = 'booking.status_updated'
+             WHERE booking_id = :booking AND event_sequence = :sequence
+               AND template_key = 'booking.status_updated'
                AND recipient_user_id IN (:client, :companion)"
         );
         $participantStatusNotice->execute([
             'booking' => $acceptedBookingId,
+            'sequence' => $escalationSequence,
             'client' => $clientId,
             'companion' => $companionId,
         ]);
