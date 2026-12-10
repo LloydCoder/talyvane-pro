@@ -82,7 +82,13 @@ The current Talyvane Pro requirements instead specify:
 - Official payment marks only, subject to provider brand rules and confirmed acceptance.
 - Private payment instructions only through authorised, verified business communication channels.
 
-## 7. Forensic work still required
+## 7. Owner's ownership clarification
+
+On 10 December 2026, the project owner explicitly clarified that they own the customised V-Prive implementation, including all images, profiles, content, location data, backend, Super Admin, PHP files and database, and that their developer built these customised components from the foundation template. This is an owner-provided declaration and updates the working provenance position.
+
+The audit must now distinguish: (a) the underlying foundation template, reportedly associated with Scent; (b) developer-authored commissioned modifications; (c) owner-provided or owner-commissioned content and assets; and (d) third-party libraries, media, likenesses and personal data. The lack of a root repository LICENSE is not proof that the owner lacks rights in their commissioned modifications. Conversely, the owner's claim to customised deliverables does not by itself prove that the foundation template or third-party material can be redistributed or white-labelled.
+
+## 8. Forensic work still required
 
 - [ ] Enumerate every current source file and classify by origin, function and sensitivity.
 - [ ] Inspect all commit history, pull requests, contributors and relevant branches.
