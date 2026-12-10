@@ -37,6 +37,7 @@ return [
             'booking_policy_acknowledgements',
             'booking_safeguarding_reviews',
             'booking_notification_outbox',
+            'booking_activity_consent_events',
         ];
         $query = $pdo->prepare(
             'SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
@@ -67,6 +68,13 @@ return [
         }
         if (!$hasSequenceGuard) {
             throw new RuntimeException('Booking event ledger must enforce unique sequence numbers per request.');
+        }
+
+        $consentColumns = $pdo->query('SHOW COLUMNS FROM booking_activity_consent_events')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['consent_id', 'booking_id', 'actor_user_id', 'activity_code', 'event_type', 'policy_version', 'occurred_at'] as $column) {
+            if (!in_array($column, $consentColumns, true)) {
+                throw new RuntimeException('Activity consent event schema is missing column: ' . $column);
+            }
         }
     },
 ];
