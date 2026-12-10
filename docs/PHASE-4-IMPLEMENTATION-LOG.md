@@ -32,4 +32,4 @@ Phase 4 has started on branch phase-4/admin-console-operations.
 - Production activation remains a separate legal, privacy, host and operational approval.
 
 ## Verification
-The new admin tests and PHP 8.5/8.6 CI, MySQL integration, Semgrep and Gitleaks checks are running for the current branch head. Do not treat a queued or in-progress run as a pass.
+Verified on implementation commit 594b3bd4768e028d4022756b3f2c8d4752093e40: PHP 8.5 and 8.6 CI passed, including lint, 70 tests, MySQL 8.4 integration, preflight, database connectivity and route/asset smoke tests. Semgrep and Gitleaks passed. The draft PR checks are running separately.
