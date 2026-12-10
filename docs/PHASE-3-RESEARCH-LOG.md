@@ -11,7 +11,7 @@ NIST's current Digital Identity Guidelines supersede SP 800-63-3 and cover ident
 - SP 800-63B-4 — authentication and authenticator management;
 - SP 800-63C-4 — federation and assertions.
 
-NIST guidance is written for government digital identity systems. It is used here as a technical reference, not represented as a legal requirement for this private platform.
+NIST guidance is written for government digital identity systems. It is used here as a technical reference, not represented as a legal requirement for this private platform. SP 800-63B-4 requires at least 15 characters for single-factor passwords, permits a lower floor of eight only when the password is used as part of MFA, requires checking against a blocklist of common/compromised values, and disallows arbitrary composition rules. The implementation adopts a 15-character floor, no composition rules and a small local blocklist baseline; a maintained, broader compromised-password blocklist remains a production hardening item.
 
 Sources:
 - https://csrc.nist.gov/pubs/sp/800/63/4/final
