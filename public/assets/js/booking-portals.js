@@ -345,10 +345,35 @@
       if (offer.booking_status === 'CONFIRMED' && allowedActivityCodes.length > 0) {
         const activity = selectField('Specific activity covered by this consent', 'activity_code',
           allowedActivityCodes.map(code => [code, code.replaceAll('_', ' ').toLowerCase()]));
-        card.append(form('Grant separate activity-specific consent', [activity], 'Record consent', values => runAction(
-          () => api('/account/bookings/' + encodeURIComponent(offer.booking_id) + '/activity-consent', 'POST', values),
-          'Consent grant recorded. It remains specific and withdrawable.'
-        )));
+        card.append(form('Grant separate activity-specific consent', [activity], 'Record consent', values => runAction(async () => {
+          await api('/account/bookings/' + encodeURIComponent(offer.booking_id) + '/activity-consent', 'POST', values);
+          await loadCompanion();
+        }, 'Consent grant recorded. It remains specific and withdrawable.')));
+      } else if (offer.booking_status === 'CONFIRMED') {
+        card.append(element('p', 'record-meta', 'No activity-specific consent categories are currently configured. Booking confirmation does not imply consent.'));
+      }
+      if (['CONFIRMED', 'COMPLETED'].includes(offer.booking_status)) {
+        card.append(button('View activity-consent history', async () => {
+          try {
+            const history = await api('/account/bookings/' + encodeURIComponent(offer.booking_id) + '/activity-consents');
+            clear(detailHost);
+            detailHost.hidden = false;
+            detailHost.append(element('h2', 'section-title', 'Your activity-consent history'));
+            for (const consent of history.items || []) {
+              const row = element('div', 'consent-row', consent.activity_code + ' · ' + consent.event_type + ' · ' + consent.occurred_at);
+              if (consent.event_type === 'GRANTED') {
+                row.append(button('Withdraw consent', () => runAction(async () => {
+                  await api('/account/activity-consents/' + encodeURIComponent(consent.consent_id) + '/withdraw', 'POST', {});
+                  await loadCompanion();
+                }, 'Consent withdrawal recorded.'), 'button-danger'));
+              }
+              detailHost.append(row);
+            }
+            if (!(history.items || []).length) detailHost.append(element('p', 'record-meta', 'No activity-specific consent has been recorded.'));
+          } catch (error) {
+            setStatus(error instanceof Error ? error.message : 'Consent history is unavailable.', true);
+          }
+        }));
       }
       itemsHost.append(card);
     }
