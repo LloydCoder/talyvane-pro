@@ -543,7 +543,7 @@
             )));
           }
           if (['CONFIRMED', 'DISPUTED'].includes(state)) {
-            const reason = field('Completion reason code', 'reason_code', 'text', 'SERVICE_COMPLETED');
+            const reason = field('Completion reason code', 'reason_code', 'text', state === 'DISPUTED' ? 'DISPUTE_RESOLVED' : 'SERVICE_COMPLETED');
             detailHost.append(form('Complete booking after required review', [reason], 'Complete booking', values => runAction(
               async () => {
                 await api(path + '/complete', 'POST', values);
