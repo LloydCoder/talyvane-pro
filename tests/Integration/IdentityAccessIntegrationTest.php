@@ -105,19 +105,58 @@ return [
             if (!$mfa->consumeRecoveryCode($userId, $codes[0]) || $mfa->consumeRecoveryCode($userId, $codes[0])) {
                 throw new RuntimeException('Recovery codes must be single-use.');
             }
-            $mfaAttempt = $accounts->authenticate($email, 'new secure passphrase 2026');
-            if (!$mfaAttempt->authenticated || !$mfaAttempt->requiresMfa) {
-                throw new RuntimeException('An account with enrolled MFA must require the second factor.');
-            }
-
             $authorization = new AuthorizationService($pdo);
             $verification = new VerificationService($pdo, $authorization);
             $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
-            $assign = $pdo->prepare(
-                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-                 SELECT :user_id, id, 'case', :scope_id FROM roles WHERE role_slug = 'verification_reviewer'"
+
+            $adminIds = [];
+            $adminInsert = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
             );
-            $assign->execute(['user_id' => $userId, 'scope_id' => $caseId]);
+            $adminRole = $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug = 'super_admin'"
+            );
+            for ($index = 0; $index < 2; ++$index) {
+                $adminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+                $adminIds[] = $adminId;
+                $adminEmail = 'phase3-admin-' . bin2hex(random_bytes(5)) . '@example.test';
+                $adminInsert->execute([
+                    'id' => $adminId,
+                    'email' => $adminEmail,
+                    'normalized' => strtolower($adminEmail),
+                    'hash' => $hasher->hash('administrator passphrase 2026'),
+                ]);
+                $adminRole->execute(['user_id' => $adminId]);
+            }
+
+            $roleAssignments = new RoleAssignmentService($pdo, $authorization);
+            $roleAssignments->assign($adminIds[0], $userId, 'verification_reviewer', 'case', $caseId, 2, $adminIds[1], 2);
+
+            $loginFlow = new AuthenticationService(
+                $pdo,
+                $accounts,
+                $sessions,
+                $mfa,
+                new LoginThrottle($pdo, $key)
+            );
+            $login = $loginFlow->login($email, 'new secure passphrase 2026', '203.0.113.10', null, $now + 60);
+            if ($login->status !== 'MFA_REQUIRED' || $login->challengeToken === null) {
+                throw new RuntimeException('An enrolled MFA factor must require a separate login challenge.');
+            }
+            $completed = $loginFlow->completeMfa(
+                $login->challengeToken,
+                Totp::codeAt($enrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($completed->status !== 'AUTHENTICATED' || $completed->session === null) {
+                throw new RuntimeException('A valid second factor must complete authentication.');
+            }
+            $authenticatedSession = $sessions->authenticate($completed->session->sessionToken, $now + 90);
+            if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
+                throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
+            }
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
             if (!$verification->recordManualDecision($caseId, $userId, 'PASSED', 'MANUAL_REVIEW_OK', $expires, time())) {
                 throw new RuntimeException('Assigned MFA-authenticated reviewer should be able to complete a case.');
@@ -164,6 +203,12 @@ return [
             if (is_string($userId)) {
                 $delete = $pdo->prepare('DELETE FROM users WHERE id = :id');
                 $delete->execute(['id' => $userId]);
+            }
+            if (isset($adminIds) && is_array($adminIds)) {
+                $deleteAdmins = $pdo->prepare('DELETE FROM users WHERE id = :id');
+                foreach ($adminIds as $adminId) {
+                    $deleteAdmins->execute(['id' => $adminId]);
+                }
             }
             putenv('APP_KEY');
         }
