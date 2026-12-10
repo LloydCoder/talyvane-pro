@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\BootstrapAdminService;
 use Talyvane\Identity\AccountLifecycleService;
@@ -433,6 +434,22 @@ return [
                 $timestamp
             )) {
                 throw new RuntimeException('Provider webhook replay must be rejected.');
+            }
+
+            $adminDashboard = new AdminDashboardService($pdo, $sessions, $authorization);
+            $overview = $adminDashboard->overview($adminActorSession->sessionToken, $now + 200);
+            if (!is_array($overview)
+                || !isset($overview['account_statuses'], $overview['verification_statuses'])
+                || !array_key_exists('security_events_24h', $overview)
+                || !array_key_exists('active_sessions', $overview)) {
+                throw new RuntimeException('A global MFA-authenticated administrator should receive aggregate dashboard metrics.');
+            }
+            if ($adminDashboard->overview($adminLowSession->sessionToken, $now + 200) !== null) {
+                throw new RuntimeException('A low-assurance administrator must not access the admin dashboard.');
+            }
+            $ordinaryClientSession = $sessions->create($userId, now: $now + 200);
+            if ($adminDashboard->overview($ordinaryClientSession->sessionToken, $now + 200) !== null) {
+                throw new RuntimeException('An ordinary client must not access the admin dashboard.');
             }
         } finally {
             if (is_string($otherUserId)) {
