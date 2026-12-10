@@ -133,6 +133,18 @@ final class BookingHttpController
             '/concierge/bookings/{booking_id}/cancel',
             fn (Request $request): Response => $this->cancelBooking($request, 'CONCIERGE')
         );
+        $router->post(
+            '/account/bookings/{booking_id}/dispute',
+            fn (Request $request): Response => $this->disputeBooking($request, 'CLIENT')
+        );
+        $router->post(
+            '/companion/bookings/{booking_id}/dispute',
+            fn (Request $request): Response => $this->disputeBooking($request, 'COMPANION')
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/dispute',
+            fn (Request $request): Response => $this->disputeBooking($request, 'CONCIERGE')
+        );
         $router->get(
             '/concierge/bookings',
             fn (Request $request): Response => $this->conciergeQueue($request)
@@ -623,6 +635,34 @@ final class BookingHttpController
             return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
         return $this->json(['items' => $this->activityConsent->allowedActivityCodes()]);
+    }
+
+    private function disputeBooking(Request $request, string $actorRole): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $reasonCode = $this->postString('reason_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($reasonCode === null || preg_match('/\\A[A-Z0-9_]{3,64}\\z/D', strtoupper($reasonCode)) !== 1) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->bookings->transition(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $actorRole,
+                'DISPUTED',
+                ['reason_code' => strtoupper($reasonCode)],
+                $identity->authLevel
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'DISPUTE_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'DISPUTED'], 202);
     }
 
     private function clientBookingList(Request $request): Response
