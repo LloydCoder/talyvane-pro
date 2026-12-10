@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Booking\Http;
 
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
@@ -32,6 +33,7 @@ final class BookingHttpController
         private readonly BookingConfirmationService $confirmation,
         private readonly BookingSafeguardingReviewService $safeguarding,
         private readonly BookingOfferService $offers,
+        private readonly BookingConciergeOperationsService $conciergeOperations,
         private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
@@ -65,6 +67,22 @@ final class BookingHttpController
         $router->post(
             '/companion/offers/{offer_id}/respond',
             fn (Request $request): Response => $this->respondToOffer($request)
+        );
+        $router->get(
+            '/concierge/bookings',
+            fn (Request $request): Response => $this->conciergeQueue($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/triage',
+            fn (Request $request): Response => $this->triageBooking($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/assign',
+            fn (Request $request): Response => $this->assignBooking($request)
+        );
+        $router->post(
+            '/concierge/bookings/{booking_id}/request-information',
+            fn (Request $request): Response => $this->requestBookingInformation($request)
         );
     }
 
@@ -231,6 +249,92 @@ final class BookingHttpController
             return $this->json(['status' => 'OFFER_NOT_AVAILABLE'], 409);
         }
         return $this->json(['status' => 'RESPONSE_RECORDED'], 202);
+    }
+
+    private function conciergeQueue(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            return $this->json(['items' => $this->conciergeOperations->queue($identity->userId, $identity->authLevel)]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'QUEUE_UNAVAILABLE'], 403);
+        }
+    }
+
+    private function triageBooking(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            $this->conciergeOperations->triage(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $identity->authLevel
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'BOOKING_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'TRIAGED'], 202);
+    }
+
+    private function assignBooking(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $target = $this->postString('concierge_user_id');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($target === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->conciergeOperations->assign(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $identity->authLevel,
+                $target
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'ASSIGNMENT_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'ASSIGNED'], 202);
+    }
+
+    private function requestBookingInformation(Request $request): Response
+    {
+        if (!$this->validSessionRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        $reason = $this->postString('reason_code');
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($reason === null) {
+            return $this->json(['status' => 'INVALID_REQUEST'], 400);
+        }
+        try {
+            $this->conciergeOperations->requestInformation(
+                $request->routeParameter('booking_id') ?? '',
+                $identity->userId,
+                $identity->authLevel,
+                strtoupper($reason)
+            );
+        } catch (DomainException) {
+            return $this->json(['status' => 'CLARIFICATION_NOT_AVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'NEEDS_INFORMATION'], 202);
     }
 
     private function validSessionRequest(): bool
