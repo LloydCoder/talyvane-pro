@@ -28,7 +28,10 @@ try {
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {
-        $response = Response::html($views->render('not-found'), 404);
+        $notFound = Response::html($views->render('not-found'), 404);
+        $response = $request->method() === 'HEAD'
+            ? new Response('', 404, $notFound->headers())
+            : $notFound;
     }
     $response->send();
 } catch (Throwable $exception) {
