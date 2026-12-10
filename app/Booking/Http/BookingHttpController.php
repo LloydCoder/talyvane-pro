@@ -57,6 +57,7 @@ final class BookingHttpController
 
     public function register(Router $router): void
     {
+        $router->post('/account/csrf-token', fn (Request $request): Response => $this->issueCsrfToken($request));
         $router->post('/account/bookings', fn (Request $request): Response => $this->createDraft($request));
         $router->post('/account/bookings/{booking_id}/submit', fn (Request $request): Response => $this->submitDraft($request));
         $router->post(
@@ -165,6 +166,18 @@ final class BookingHttpController
             '/concierge/bookings/{booking_id}/request-information',
             fn (Request $request): Response => $this->requestBookingInformation($request)
         );
+    }
+
+    private function issueCsrfToken(Request $request): Response
+    {
+        if (!$this->sameOriginRequest()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $token = $this->sessions->issueCsrfToken($this->sessionToken());
+        if ($token === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        return $this->json(['csrf_token' => $token], 200);
     }
 
     private function createDraft(Request $request): Response
@@ -745,11 +758,13 @@ final class BookingHttpController
     {
         $token = $this->sessionToken();
         $submitted = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
-        if (!is_string($submitted) || $submitted === ''
-            || !$this->sessions->verifyCsrf($token, $submitted)) {
-            return false;
-        }
+        return is_string($submitted) && $submitted !== ''
+            && $this->sessions->verifyCsrf($token, $submitted)
+            && $this->sameOriginRequest();
+    }
 
+    private function sameOriginRequest(): bool
+    {
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
         if (!is_string($origin) || $origin === '') {
             return false;
