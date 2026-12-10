@@ -105,12 +105,15 @@ final class BookingPortalQueryService
         );
         $query->execute(['id' => $bookingId]);
         $booking = $query->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($booking) || !$this->authorization->allows(
-            $conciergeUserId,
-            'booking.manage',
-            ['owner_id' => (string) $booking['client_user_id']],
-            $authLevel
-        )) {
+        if (!is_array($booking)
+            || (is_string($booking['assigned_concierge_user_id'])
+                && !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id']))
+            || !$this->authorization->allows(
+                $conciergeUserId,
+                'booking.manage',
+                ['owner_id' => (string) $booking['client_user_id']],
+                $authLevel
+            )) {
             throw new DomainException('Booking request was not found.');
         }
         $payload = $this->decryptForAuthorizedRead($booking, $conciergeUserId, 'CONCIERGE');
