@@ -52,7 +52,9 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 - Acceptance tests were committed before implementation; the initial red run failed because the Phase 3 classes did not exist.
 - Unit tests cover lifecycle transitions, deny-by-default and scoped authorization, TOTP RFC vectors/replay, session policy/cookies, verification fail-closed behavior, webhook signatures and email-link safety.
 - MySQL integration tests cover account registration, token digest storage, email verification, password reset, session revocation, MFA challenge/replay/recovery, login throttling, dual-control role assignment, age verification, webhook replay, account suspension and migration rollback/reapply.
-- Final PHP CI and security-scan results will be recorded after the latest branch commit completes. Do not treat earlier cancelled CI runs as passing evidence.
+- Latest verified GitHub Actions run: PHP 8.5.13 and PHP 8.6.0 both passed 68 tests with 0 failures against MySQL 8.4; lint, application preflight, database connectivity and public route/asset smoke tests passed. The smoke suite also confirms `/account/csrf` returns 404 while identity endpoints are disabled by default.
+- Latest security run: Semgrep PHP security analysis passed and Gitleaks full-history secret scanning passed.
+- These results validate the tested GitHub commit, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
 
 ## Explicitly deferred / external gates
 
