@@ -29,6 +29,9 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     env:
+      APP_ENV: testing
+      APP_DEBUG: false
+      APP_URL: https://example.test
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
       DB_NAME: talyvane_test
@@ -47,7 +50,13 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, fileinfo, mbstring
           coverage: none
+      - name: Generate ephemeral test application key
+        run: echo "APP_KEY=$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
       - name: Lint PHP files
         run: make lint
       - name: Run unit and database integration tests
         run: make test
+      - name: Run application preflight
+        run: make preflight
+      - name: Verify database connectivity
+        run: make db-check
