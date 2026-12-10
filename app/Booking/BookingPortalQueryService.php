@@ -117,10 +117,19 @@ final class BookingPortalQueryService
             throw new DomainException('Booking request was not found.');
         }
         $payload = $this->decryptForAuthorizedRead($booking, $conciergeUserId, 'CONCIERGE');
+        $holdQuery = $this->pdo->prepare(
+            "SELECT id, status, starts_at_utc, ends_at_utc, expires_at
+             FROM booking_availability_holds
+             WHERE booking_id = :booking AND status IN ('HELD', 'CONFIRMED')
+             ORDER BY created_at DESC, id DESC LIMIT 1"
+        );
+        $holdQuery->execute(['booking' => $bookingId]);
+        $hold = $holdQuery->fetch(PDO::FETCH_ASSOC);
         return [
             'booking' => self::safeBookingProjection($booking),
             'private_details' => $payload,
             'timeline' => $this->timeline($bookingId),
+            'availability_hold' => is_array($hold) ? $hold : null,
         ];
     }
 
