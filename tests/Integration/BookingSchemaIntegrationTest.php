@@ -180,8 +180,10 @@ return [
         $thirdBooking->execute(['user' => $clientId, 'first' => $firstId, 'second' => $secondBookingId]);
         $thirdBookingId = (string) $thirdBooking->fetchColumn();
         $pdo->prepare(
-            'UPDATE booking_requests SET created_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)
-             WHERE id = :id'
+            "UPDATE booking_requests SET status = 'CANCELLED',
+             requested_end_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY),
+             created_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)
+             WHERE id = :id"
         )->execute(['id' => $firstId]);
         $retention = new BookingPrivacyRetentionService($pdo, 1);
         if ($retention->purgeDue(10) !== 1) {
@@ -198,13 +200,13 @@ return [
             throw new RuntimeException('Retention must erase ciphertext and key metadata while preserving a purge audit timestamp.');
         }
         $pdo->prepare(
-            'UPDATE booking_requests SET private_payload_ciphertext = \'hold-ciphertext\',
-             private_payload_key_version = \'v1\', privacy_hold_at = UTC_TIMESTAMP()
-             WHERE id = :id'
+            "UPDATE booking_requests SET status = 'CANCELLED', private_payload_ciphertext = 'hold-ciphertext',
+             private_payload_key_version = 'v1', privacy_hold_at = UTC_TIMESTAMP()
+             WHERE id = :id"
         )->execute(['id' => $thirdBookingId]);
         $pdo->prepare(
-            'UPDATE booking_requests SET private_payload_ciphertext = \'erase-ciphertext\',
-             private_payload_key_version = \'v1\' WHERE id = :id'
+            "UPDATE booking_requests SET status = 'CANCELLED', private_payload_ciphertext = 'erase-ciphertext',
+             private_payload_key_version = 'v1' WHERE id = :id"
         )->execute(['id' => $secondBookingId]);
         if ($retention->purgeForUser($clientId) !== 1) {
             throw new RuntimeException('Erasure must purge eligible private payloads while preserving records under legal hold.');
