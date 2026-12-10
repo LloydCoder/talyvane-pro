@@ -217,7 +217,7 @@ final class BookingConfirmationService
         $query = $this->pdo->prepare(
             "SELECT 1 FROM users
              WHERE id = :id AND status = 'ACTIVE' AND email_verified_at IS NOT NULL
-             LIMIT 1"
+             LIMIT 1 FOR UPDATE"
         );
         $query->execute(['id' => $userId]);
         return $query->fetchColumn() !== false;
@@ -228,7 +228,7 @@ final class BookingConfirmationService
         $query = $this->pdo->prepare(
             'SELECT status, expires_at FROM verification_cases
              WHERE user_id = :user AND verification_type = :type
-             ORDER BY created_at DESC, id DESC LIMIT 1'
+             ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE'
         );
         $query->execute(['user' => $userId, 'type' => $type]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
@@ -245,7 +245,7 @@ final class BookingConfirmationService
              WHERE booking_id = :booking AND user_id = :user
                AND policy_key = 'BOOKING_CONFIRMATION'
                AND policy_version = :version AND revoked_at IS NULL
-             LIMIT 1"
+             LIMIT 1 FOR UPDATE"
         );
         $query->execute(['booking' => $bookingId, 'user' => $userId, 'version' => $version]);
         return $query->fetchColumn() !== false;
@@ -256,7 +256,7 @@ final class BookingConfirmationService
         $query = $this->pdo->prepare(
             "SELECT reviewer_user_id, outcome FROM booking_safeguarding_reviews
              WHERE booking_id = :booking AND superseded_at IS NULL
-             ORDER BY reviewed_at DESC LIMIT 1"
+             ORDER BY reviewed_at DESC LIMIT 1 FOR UPDATE"
         );
         $query->execute(['booking' => $bookingId]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
