@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Booking\\PrivatePayloadCipher;
+use Talyvane\Booking\PrivatePayloadCipher;
 
 return [
     'private booking payload encrypts and decrypts with authenticated context' => static function (): void {
