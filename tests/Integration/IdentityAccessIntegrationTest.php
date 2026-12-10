@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\AccountService;
+use Talyvane\Identity\AuthenticationService;
+use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\Authorization\RoleAssignmentService;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\IdentityNotifier;
 use Talyvane\Identity\Mfa\MfaService;
