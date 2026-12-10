@@ -73,3 +73,16 @@ The trigger migration was removed after the MySQL 8.4 CI service rejected trigge
 Verification at commit `e77046d6164f4e704867d73eaa8c5ca015f1949d`: PHP 8.5 and 8.6 each passed 125 tests, lint, preflight, database connectivity and route/asset smoke tests; Security Analysis passed. Subsequent confirmation-controller, feature-flag and documentation changes are not included in that verified commit and require a fresh full run.
 
 Remaining gaps are still material: no private intake endpoint, no queue/assignment/clarification UI, no offer persistence or companion acceptance portal, no expiry worker, no client/companion/concierge dashboards or timeline, no scheduled outbox worker, no activity-specific consent UI/API, no retention/erasure worker, no key-management integration and no full confirmation/availability concurrency integration tests.
+
+
+## Private intake, encryption and idempotency slice
+
+- Added `BookingIntakeService` and private POST routes to create a draft and submit it. The controller requires a live session, session-bound CSRF token and exact same-origin Origin header; booking routes remain disabled unless both existing booking/concierge flags are enabled.
+- Private payloads are accepted only as bounded JSON objects with an explicit allow-list of contact and itinerary fields. The intake service canonicalizes the JSON, encrypts it using XChaCha20-Poly1305 with the generated booking ID as associated data, and passes ciphertext/key version only to the repository.
+- Added a separate stable HMAC fingerprint key to `PrivatePayloadCipher`. Fingerprints are deterministic across encryption-key rotation; the fingerprint key must remain stable until idempotency records expire.
+- `BookingRepository::createDraft` accepts a booking ID and stable payload fingerprint, computes idempotency over canonical request identity rather than randomized ciphertext, and recovers from duplicate-key races by reading the committed idempotency row. Reusing a key with changed request content is rejected.
+- The repository serializes per-client draft creation on the user row and enforces a maximum of 10 new private enquiries per hour. Integration coverage verifies the limit, ciphertext-independent retry identity and changed-payload conflict.
+- Added a CI smoke test proving intake, submit, policy acknowledgement and concierge confirmation routes return 404 when feature flags are disabled.
+- Added configuration placeholders for encryption keyring, active key version, stable fingerprint key, approved jurisdictions and booking policy version. If booking flags are enabled without valid keys or approved jurisdictions, startup fails closed.
+
+The code still does not provide client/companion booking dashboards, concierge queue/assignment, offer persistence and response, expiry worker, scheduled notification worker, activity-specific consent endpoints, retention/erasure, or full concurrent availability/confirmation integration coverage. Phase 6 remains open.
