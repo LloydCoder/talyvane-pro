@@ -103,6 +103,15 @@ return [
         }
         $operations->triage($queueBookingId, $secondConciergeId, 2);
         $operations->requestInformation($queueBookingId, $secondConciergeId, 2, 'CLARIFY_TIME');
+        $assignmentTakeoverRejected = false;
+        try {
+            $operations->assign($queueBookingId, $conciergeId, 2, $conciergeId);
+        } catch (DomainException) {
+            $assignmentTakeoverRejected = true;
+        }
+        if (!$assignmentTakeoverRejected) {
+            throw new RuntimeException('An unrelated concierge must not take over an assigned booking.');
+        }
         $queueStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
         $queueStatus->execute(['id' => $queueBookingId]);
         if ($queueStatus->fetchColumn() !== 'NEEDS_INFORMATION') {
@@ -145,6 +154,15 @@ return [
 
         $clientDetail = $portals->clientDetail($clientId, $queueBookingId);
         $conciergeDetail = $portals->conciergeDetail($secondConciergeId, 2, $queueBookingId);
+        $unassignedConciergeReadRejected = false;
+        try {
+            $portals->conciergeDetail($conciergeId, 2, $queueBookingId);
+        } catch (DomainException) {
+            $unassignedConciergeReadRejected = true;
+        }
+        if (!$unassignedConciergeReadRejected) {
+            throw new RuntimeException('An unrelated concierge must not read another operator assigned private booking.');
+        }
         $clientList = $portals->clientBookings($clientId);
         if (($clientDetail['private_details']['clarification_response'] ?? null) !== 'Time is flexible'
             || ($conciergeDetail['private_details']['special_requirements'] ?? null) !== 'Quiet'
