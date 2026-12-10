@@ -26,6 +26,10 @@ DRAFT → SUBMITTED → TRIAGED → NEEDS_INFORMATION → TRIAGED → OFFERED �
 
 Side/terminal paths: DECLINED, CANCELLED, EXPIRED, DISPUTED. A PAID state is expressly excluded. State transition rules and role authority are specified in PHASE-6-STATE-MACHINE.md.
 
+## Implementation status
+
+The initial 6.0 pure PHP state-machine slice is implemented on the branch. Nine TDD cases cover role authority, participant acceptance, confirmation gates, completion review, cancellation, expiry, invalid/payment states and the non-equivalence of booking confirmation and activity-specific consent. The latest PHP 8.5/8.6 and security workflows passed. Persistence, routes and portals have not yet been implemented.
+
 ## Initial implementation slice
 Start with a pure PHP state machine and exhaustive unit tests before adding database persistence. Then define a transactional booking service and migrations. Do not expose an HTTP route until authorization, concurrency, eligibility and privacy tests pass.
 

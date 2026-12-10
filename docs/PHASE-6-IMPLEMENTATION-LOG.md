@@ -13,4 +13,4 @@ Started on branch phase-6/booking-concierge (Issue #9), based on Phase 5 merge c
 - No public booking route, payment state, pricing, checkout or payment integration.
 - Confirmation is not activity-specific consent.
 - Booking and concierge features remain disabled by default until legal, privacy, safeguarding and operations approval.
-- The current PHP 8.5/8.6 and security workflows for the first implementation commit are pending; update this log only with verified results.
+- The initial implementation passed PHP 8.5 and PHP 8.6 CI with 98 tests and 0 failures. Application preflight, DB connectivity, route/asset smoke checks, Semgrep and full-history Gitleaks also passed on commit 562ec2e423cb958ef6ba1a0a41e8fdd1fa4821ea.
