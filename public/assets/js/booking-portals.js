@@ -247,10 +247,17 @@
 
           if (booking.status === 'NEEDS_INFORMATION') {
             const clarification = field('Additional information requested by the concierge', 'clarification_response');
+            const meetingAddress = field('Meeting address (only if explicitly requested)', 'meeting_address', 'text', '', false);
+            const itineraryDetails = field('Additional itinerary details (optional)', 'itinerary', 'text', '', false);
+            const specialRequirements = field('Special requirements (optional)', 'special_requirements', 'text', '', false);
             let lastClarification = null;
             let clarificationKey = null;
-            detailHost.append(form('Respond to clarification request', [clarification], 'Send clarification', values => runAction(async () => {
-              const requestValues = { private_payload: JSON.stringify({ clarification_response: values.clarification_response.trim() }) };
+            detailHost.append(form('Respond to clarification request', [clarification, meetingAddress, itineraryDetails, specialRequirements], 'Send clarification', values => runAction(async () => {
+              const privatePayload = { clarification_response: values.clarification_response.trim() };
+              for (const key of ['meeting_address', 'itinerary', 'special_requirements']) {
+                if (typeof values[key] === 'string' && values[key].trim() !== '') privatePayload[key] = values[key].trim();
+              }
+              const requestValues = { private_payload: JSON.stringify(privatePayload) };
               const fingerprint = JSON.stringify(requestValues);
               if (fingerprint !== lastClarification) {
                 lastClarification = fingerprint;
