@@ -227,6 +227,7 @@ final class AvailabilityReservationService
                 );
                 $event->execute([
                     'booking' => $hold['booking_id'],
+                    'booking_id' => $hold['booking_id'],
                     'sequence' => (int) $sequence->fetchColumn(),
                     'context' => json_encode(['availability_hold_id' => $hold['id']], JSON_THROW_ON_ERROR),
                 ]);
