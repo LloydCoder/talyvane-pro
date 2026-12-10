@@ -56,8 +56,8 @@ final class ProfileComplianceService
             $timestamp = gmdate('Y-m-d H:i:s', $now);
             $update = $this->pdo->prepare(
                 'UPDATE companion_profiles SET jurisdiction_status=:status,
-                    lifecycle_state=CASE WHEN :decision=\'REJECTED\' AND lifecycle_state=\'PUBLISHED\' THEN \'SUSPENDED\' ELSE lifecycle_state END,
                     suspended_at=CASE WHEN :decision2=\'REJECTED\' AND lifecycle_state=\'PUBLISHED\' THEN :suspended ELSE suspended_at END,
+                    lifecycle_state=CASE WHEN :decision=\'REJECTED\' AND lifecycle_state=\'PUBLISHED\' THEN \'SUSPENDED\' ELSE lifecycle_state END,
                     updated_at=:updated WHERE id=:id'
             );
             $update->execute([
