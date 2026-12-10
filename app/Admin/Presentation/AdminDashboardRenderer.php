@@ -60,7 +60,7 @@ final class AdminDashboardRenderer
 <main id="main" class="admin-content">
 <div class="page-heading"><div><p class="eyebrow">PLATFORM OPERATIONS</p><h1>Administration overview</h1><p>Aggregate operational signals. Sensitive account and verification records remain access-scoped.</p></div><span class="status-chip">MFA SESSION</span></div>
 <section aria-labelledby="accounts-heading"><div class="section-heading"><h2 id="accounts-heading">Accounts</h2><span>Current totals</span></div><div class="metric-grid">' . $accounts . '</div></section>
-<section aria-labelledby="verification-heading"><div class="section-heading"><h2 id="verification-heading">Verification</h2><span>Current case totals</span></div><div class="metric-grid">' . $verification . '</div></section>
+<section aria-labelledby="verification-heading"><div class="section-heading"><h2 id="verification-heading">Verification queue</h2><span>Current case totals</span></div><div class="metric-grid">' . $verification . '</div></section>
 <section aria-labelledby="security-heading"><div class="section-heading"><h2 id="security-heading">Security &amp; access</h2><span>Operational signals</span></div><div class="metric-grid">
 <article class="metric-card"><span>Security events · 24 hours</span><strong>' . $events . '</strong><small>Aggregate count only</small></article>
 <article class="metric-card"><span>Active sessions</span><strong>' . $sessions . '</strong><small>Unrevoked and unexpired</small></article>
