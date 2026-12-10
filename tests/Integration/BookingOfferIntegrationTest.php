@@ -312,6 +312,22 @@ return [
         if (!$mfaBypassRejected) {
             throw new RuntimeException('Repository concierge transitions must honor the caller actual MFA assurance level.');
         }
+        $unassignedRepositoryActionRejected = false;
+        try {
+            $repository->transition(
+                $acceptedBookingId,
+                $secondConciergeId,
+                'CONCIERGE',
+                'CANCELLED',
+                ['reason_code' => 'OPERATOR_CANCELLED'],
+                2
+            );
+        } catch (DomainException) {
+            $unassignedRepositoryActionRejected = true;
+        }
+        if (!$unassignedRepositoryActionRejected) {
+            throw new RuntimeException('An unrelated concierge must not mutate another operator assigned booking.');
+        }
         $unassignedConfirmRejected = false;
         try {
             $confirmation->confirm($acceptedBookingId, $secondConciergeId, 2);
