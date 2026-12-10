@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Presentation;
 
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 final class ViewRenderer
