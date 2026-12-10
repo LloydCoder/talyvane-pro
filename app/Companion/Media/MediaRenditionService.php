@@ -23,12 +23,7 @@ final class MediaRenditionService
     {
         $now ??= time();
         $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
-        if ($reviewer === null || !$this->authorization->allows(
-            $reviewer->userId,
-            'profile.media.review',
-            [],
-            $reviewer->authLevel
-        )) {
+        if ($reviewer === null) {
             return null;
         }
 
@@ -41,6 +36,17 @@ final class MediaRenditionService
         $asset = $query->fetch();
         if (!is_array($asset) || $asset['scan_status'] !== 'CLEAN'
             || $asset['moderation_status'] !== 'APPROVED' || $asset['retention_status'] !== 'ACTIVE') {
+            return null;
+        }
+        $caseQuery = $this->pdo->prepare(
+            "SELECT id FROM profile_moderation_cases
+             WHERE revision_id IN (SELECT revision_id FROM companion_profile_media WHERE asset_id=:asset)
+               AND status IN ('OPEN', 'IN_REVIEW') ORDER BY opened_at DESC LIMIT 1"
+        );
+        $caseQuery->execute(['asset' => $assetId]);
+        $caseId = $caseQuery->fetchColumn();
+        $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
+        if (!$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
             return null;
         }
 
