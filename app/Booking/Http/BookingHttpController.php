@@ -7,6 +7,7 @@ namespace Talyvane\Booking\Http;
 use Talyvane\Booking\BookingConfirmationService;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingActivityConsentService;
+use Talyvane\Booking\BookingPortalQueryService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\BookingRepository;
@@ -36,6 +37,7 @@ final class BookingHttpController
         private readonly BookingOfferService $offers,
         private readonly BookingConciergeOperationsService $conciergeOperations,
         private readonly BookingActivityConsentService $activityConsent,
+        private readonly BookingPortalQueryService $portals,
         private readonly string $activityPolicyVersion,
         private readonly string $applicationUrl,
     ) {
@@ -86,6 +88,20 @@ final class BookingHttpController
         $router->get(
             '/concierge/bookings',
             fn (Request $request): Response => $this->conciergeQueue($request)
+        );
+        $router->get('/account/bookings', fn (Request $request): Response => $this->clientBookingList($request));
+        $router->get(
+            '/account/bookings/{booking_id}',
+            fn (Request $request): Response => $this->clientBookingDetail($request)
+        );
+        $router->get('/companion/offers', fn (Request $request): Response => $this->companionOfferList($request));
+        $router->get(
+            '/companion/offers/{offer_id}',
+            fn (Request $request): Response => $this->companionOfferDetail($request)
+        );
+        $router->get(
+            '/concierge/bookings/{booking_id}',
+            fn (Request $request): Response => $this->conciergeBookingDetail($request)
         );
         $router->post(
             '/concierge/bookings/{booking_id}/triage',
@@ -333,6 +349,73 @@ final class BookingHttpController
             return $this->json(['status' => 'OFFER_NOT_AVAILABLE'], 409);
         }
         return $this->json(['status' => 'RESPONSE_RECORDED'], 202);
+    }
+
+    private function clientBookingList(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        return $this->json(['items' => $this->portals->clientBookings($identity->userId)]);
+    }
+
+    private function clientBookingDetail(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            return $this->json($this->portals->clientDetail(
+                $identity->userId,
+                $request->routeParameter('booking_id') ?? ''
+            ));
+        } catch (DomainException) {
+            return $this->json(['status' => 'BOOKING_NOT_FOUND'], 404);
+        }
+    }
+
+    private function companionOfferList(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        return $this->json(['items' => $this->portals->companionOffers($identity->userId)]);
+    }
+
+    private function companionOfferDetail(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            return $this->json($this->portals->companionOfferDetail(
+                $identity->userId,
+                $request->routeParameter('offer_id') ?? ''
+            ));
+        } catch (DomainException) {
+            return $this->json(['status' => 'OFFER_NOT_FOUND'], 404);
+        }
+    }
+
+    private function conciergeBookingDetail(Request $request): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        try {
+            return $this->json($this->portals->conciergeDetail(
+                $identity->userId,
+                $identity->authLevel,
+                $request->routeParameter('booking_id') ?? ''
+            ));
+        } catch (DomainException) {
+            return $this->json(['status' => 'BOOKING_NOT_FOUND'], 404);
+        }
     }
 
     private function conciergeQueue(Request $request): Response
