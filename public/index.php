@@ -66,7 +66,7 @@ try {
             $notifier,
             $sessions
         );
-        $mfa = new MfaService($pdo, $applicationKey);
+        $mfa = new MfaService($pdo, $applicationKey, $sessions);
         $authentication = new AuthenticationService(
             $pdo,
             $accounts,
