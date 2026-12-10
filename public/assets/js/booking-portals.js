@@ -527,10 +527,10 @@
         ['CLEARED', 'Cleared'], ['BLOCKED', 'Blocked'], ['ESCALATE', 'Escalate']
       ]);
       const reason = field('Reason code', 'reason_code', 'text', 'SAFEGUARDING_REVIEW');
-      card.append(form('Record independent safeguarding decision', [outcome, reason], 'Record decision', values => runAction(
-        () => api('/safety/bookings/' + encodeURIComponent(booking.booking_id) + '/review', 'POST', values),
-        'Safeguarding decision recorded.'
-      )));
+      card.append(form('Record independent safeguarding decision', [outcome, reason], 'Record decision', values => runAction(async () => {
+        await api('/safety/bookings/' + encodeURIComponent(booking.booking_id) + '/review', 'POST', values);
+        await loadSafety();
+      }, 'Safeguarding decision recorded.')));
       itemsHost.append(card);
     }
     setStatus((data.items || []).length ? 'Review queue loaded. Only limited operational metadata is displayed.' : 'No safeguarding reviews are waiting.');
