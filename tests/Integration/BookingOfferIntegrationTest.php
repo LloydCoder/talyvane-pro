@@ -18,6 +18,7 @@ use Talyvane\Booking\BookingNotificationOutboxDispatcher;
 use Talyvane\Booking\BookingPayloadRotationService;
 use Talyvane\Identity\MailTransport;
 use Talyvane\Booking\BookingConciergeOperationsService;
+use Talyvane\Booking\BookingSafeguardingReviewService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\Authorization\AuthorizationService;
