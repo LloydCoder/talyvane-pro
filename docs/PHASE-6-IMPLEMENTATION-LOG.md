@@ -38,3 +38,10 @@ This resolves the CI regression only. It does not complete the outstanding Phase
 Added PrivatePayloadCipher and unit tests for authenticated round-trip, tamper detection, cross-booking ciphertext substitution, key-version rotation and malformed keyring rejection. The class deliberately accepts binary keys through dependency injection; no key material is stored in the repository or database. CI for the newest commit is pending and this slice is not considered verified until both PHP runtime lanes and security workflows complete.
 
 The overall Phase 6 status remains partial: there is still no private booking HTTP intake, concierge queue/assignment/offer service, participant booking portal, atomic final confirmation coordinator, separate activity-consent and safeguarding workflow, outbox dispatcher, retention/erasure worker or comprehensive repository/concurrency integration coverage.
+
+
+## Additional Phase 6 implementation slice — activity-specific consent
+
+Added `BookingActivityConsentPolicy` and `BookingActivityConsentService`. Consent is explicitly separate from booking state: a grant requires a confirmed booking, an identified booking participant, a configured activity code and an explicit policy version. Withdrawal is recorded as a new immutable `WITHDRAWN` event tied to the participant's consent ID; no booking state or generic acknowledgement is treated as activity consent. The service serializes grant/withdraw operations through the booking row and uses an append-only event table.
+
+Added migration `20261210190000_create_booking_activity_consent_events.php`, policy unit tests and schema integration assertions. Consent UI/HTTP endpoints, activity catalog configuration, safeguarding escalation, and end-to-end participant authentication/authorization integration are still required. This is a domain/service foundation, not a production-enabled consent flow.
