@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingActivityConsentPolicy;
+use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingNotificationOutboxDispatcher;
@@ -30,6 +32,7 @@ return [
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
+        $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']));
         $sessions = new SessionService($pdo);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
         $intake = new BookingIntakeService($pdo, $sessions, $repository, $cipher);
@@ -167,6 +170,27 @@ return [
         $accepted->execute(['id' => $acceptedBookingId]);
         if ($accepted->fetchColumn() !== 'ACCEPTED') {
             throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
+        }
+
+        $pdo->prepare("UPDATE booking_requests SET status = 'CONFIRMED' WHERE id = :id")->execute(['id' => $acceptedBookingId]);
+        $consentId = $activityConsent->grant($acceptedBookingId, $clientId, 'COMPANIONSHIP', 'activity-v1');
+        $wrongConsentActorRejected = false;
+        try {
+            $activityConsent->withdraw($consentId, $companionId);
+        } catch (DomainException) {
+            $wrongConsentActorRejected = true;
+        }
+        if (!$wrongConsentActorRejected) {
+            throw new RuntimeException('Only the participant who granted activity consent may withdraw it.');
+        }
+        $activityConsent->withdraw($consentId, $clientId);
+        $consentHistory = $pdo->prepare(
+            'SELECT event_type FROM booking_activity_consent_events
+             WHERE consent_id = :consent ORDER BY id DESC LIMIT 1'
+        );
+        $consentHistory->execute(['consent' => $consentId]);
+        if ($consentHistory->fetchColumn() !== 'WITHDRAWN') {
+            throw new RuntimeException('Activity consent withdrawal must be recorded as a separate event.');
         }
 
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
