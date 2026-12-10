@@ -132,6 +132,9 @@ final class BookingRepository
         if (!in_array($actorRole, ['CLIENT', 'COMPANION', 'CONCIERGE'], true)) {
             throw new DomainException('Unsupported booking actor role.');
         }
+        if (in_array($nextState, ['CONFIRMED', 'COMPLETED'], true)) {
+            throw new DomainException('Confirmation and completion require their dedicated verified workflow coordinators.');
+        }
 
         $this->pdo->beginTransaction();
         try {
