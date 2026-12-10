@@ -59,9 +59,11 @@ final class BookingRepository
         }
 
         $operationKey = hash('sha256', $idempotencyKey);
+        $payloadIdentity = $requestFingerprint !== null
+            ? $requestFingerprint
+            : [$encryptedPrivatePayload, $keyVersion];
         $requestHash = hash('sha256', json_encode([
-            $serviceCode, $jurisdictionCode, $timezoneName,
-            $requestFingerprint ?? $encryptedPrivatePayload, $keyVersion,
+            $serviceCode, $jurisdictionCode, $timezoneName, $payloadIdentity,
         ], JSON_THROW_ON_ERROR));
 
         $this->pdo->beginTransaction();
