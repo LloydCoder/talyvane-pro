@@ -7,7 +7,7 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 - Phase 0 — engineering discovery and requirements baseline closed.
 - Phase 1 — engineering foundation merged to `main` in PR #2.
 - Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3; 34 tests passed on PHP 8.5 and 8.6, MySQL 8.4 integration and security scans passed.
-- Phase 3 — implementation candidate ready for review in PR #5. Argon2id, account lifecycle, verified-session assurance, TOTP MFA, scoped RBAC, age-verification services and gated identity endpoints are implemented. Latest CI passed 68 tests on PHP 8.5.13 and 8.6.0 with MySQL 8.4; Semgrep and Gitleaks passed. PR #5 is open and not merged. Public identity endpoints remain disabled by default; WebAuthn/passkeys, provider onboarding and host/legal launch gates remain open.
+- Phase 3 — implementation candidate in PR #5. Includes Argon2id, account lifecycle, verified-session assurance, TOTP MFA, persistent account-wide MFA failure throttling, scoped RBAC, age-verification services and gated identity endpoints. The original candidate passed PHP 8.5/8.6, MySQL 8.4, Semgrep and Gitleaks; a forensic MFA-throttle fix and regression test are now undergoing fresh CI. PR #5 remains open. Public identity endpoints remain disabled by default; WebAuthn/passkeys, provider onboarding and host/legal launch gates remain open.
 
 This is an independent implementation. No historical V-Prive source or assets have been imported.
 
