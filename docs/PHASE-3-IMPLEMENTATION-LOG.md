@@ -7,7 +7,8 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 ## Implemented code
 
 ### Account lifecycle
-- Argon2id password hashing and rehash support.
+- Argon2id password hashing and rehash support (OWASP minimum 19 MiB / 2 iterations / 1 lane).
+- 15-character minimum for client passwords used as a single factor; 16-character initial-administrator minimum; 1,024-byte upper bound and no composition rules.
 - Client registration creates a PENDING_EMAIL account; active access is denied until email ownership is verified.
 - Email verification and password-reset tokens are 256-bit random values; only SHA-256 digests are stored.
 - Email verification expires after 24 hours; password reset expires after 30 minutes. Both are single-use.
