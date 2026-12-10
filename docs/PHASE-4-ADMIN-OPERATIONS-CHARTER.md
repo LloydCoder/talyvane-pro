@@ -1,17 +1,21 @@
-# Phase 4 — Administration and Operations Console
+# Phase 4 — Profile Operations Console
 
 ## Objective
-Build an authenticated, permission-scoped operational console on top of Phase 3 identity, session assurance, RBAC, verification and audit foundations. The console is a management surface, not a bypass around domain services.
+Build the authenticated, permission-scoped operational surfaces required for companion profile management, verification gates, media rights and moderation. The console is a management surface, not a bypass around domain services.
 
 ## Core modules
-1. Admin shell and navigation: responsive desktop/mobile layout, accessible keyboard navigation, breadcrumbs and explicit empty/error states.
-2. Operations overview: aggregate account, verification, session and security metrics only.
-3. Verification operations: scoped queues, case assignment, review decisions and immutable decision history.
-4. Account administration: exact-match lookup, minimum metadata and reason-coded status changes via AccountLifecycleService.
-5. Companion profile and media administration: owner-controlled drafts, versioned publication consent, rights records, safe media staging, moderation and withdrawal propagation.
-6. Content and theme management: draft/preview/publish, revision history, translations, header/footer settings and safe theme allowlists.
-7. Private enquiry and concierge operations: scoped assignment, internal notes, consent/safety checks and explicit client communication.
-8. Security and governance: audit review, session revocation, dual approval and role-aware navigation.
+1. MFA-gated admin overview with aggregate-only operational metrics.
+2. Verification queue and scoped reviewer assignment using Phase 3 verification records.
+3. Companion-owned profile draft, revision, submission, withdrawal and publication-consent controls.
+4. Media intake, owner-specific rights grants, private reviewer preview, manual content inspection and controlled renditions.
+5. Profile moderation, jurisdiction decisions, category approval, editorial badges and agency affiliations.
+6. Explicit public profile projection and publication/unpublication history.
+
+## Deferred to later phases
+- Full account directory, security-event investigation, session administration and advanced governance.
+- CMS, reusable theme editing, translation workflow and public footer/payment-policy CMS.
+- Private enquiry and concierge operations.
+- Public discovery/search/profile pages and public media delivery routes (Phase 5).
 
 ## Non-negotiable boundaries
 - No public prices, rates, deposits, checkout, payment collection, payment account identifiers or payment instructions.
@@ -21,10 +25,7 @@ Build an authenticated, permission-scoped operational console on top of Phase 3 
 - No admin role automatically receives raw evidence or safety-case access.
 - All consequential reads and mutations are scoped and server-authorized. High-impact actions require MFA and dual approval where defined.
 - Keep one unified MySQL/MariaDB schema, versioned migrations and native PHP/cPanel compatibility.
-- ADMIN_CONSOLE_ENABLED and IDENTITY_PUBLIC_ENDPOINTS_ENABLED remain false by default.
-
-## Current implementation slice
-The first Phase 4 delivery implements the disabled-by-default admin route, MFA-gated global admin overview, aggregate-only dashboard service, responsive admin presentation, no-store/noindex response controls and CI/integration tests. Remaining modules are tracked in the Phase 4 implementation plan and log.
+- ADMIN_CONSOLE_ENABLED, COMPANION_PORTAL_ENABLED and IDENTITY_PUBLIC_ENDPOINTS_ENABLED remain false by default.
 
 ## Acceptance
-Every admin route must validate a live active session, verified account, explicit permission, resource scope and required MFA at the server boundary. Every sensitive mutation must use CSRF, a reason code, a domain service and append-only audit. Positive and negative tests, MySQL migration rollback/reapply, PHP 8.5/8.6 CI, Semgrep, Gitleaks and accessibility review are required. Production activation is separate from code completion and remains gated by legal, privacy, provider and host approvals.
+Every admin route validates a live active session, verified account, explicit permission, resource scope and required MFA at the server boundary. Every sensitive mutation uses CSRF, a reason code, a domain service and append-only audit. Positive and negative tests, MySQL migration rollback/reapply, PHP 8.5/8.6 CI, Semgrep, Gitleaks and accessibility review are required. Production activation is separate from code completion and remains gated by legal, privacy, provider and host approvals.
