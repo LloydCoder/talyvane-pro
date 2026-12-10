@@ -73,7 +73,7 @@ final class IdentityHttpController
 
         try {
             $this->accounts->registerClient($email, $password);
-        } catch (\\InvalidArgumentException) {
+        } catch (\InvalidArgumentException) {
             return $this->json(['status' => 'INVALID_REQUEST'], 400);
         }
         return $this->json([
@@ -95,7 +95,7 @@ final class IdentityHttpController
         if ($email !== null) {
             try {
                 $this->accounts->requestEmailVerification($email);
-            } catch (\\InvalidArgumentException) {
+            } catch (\InvalidArgumentException) {
                 // Keep the public response indistinguishable for unknown and malformed addresses.
             }
         }
@@ -119,7 +119,7 @@ final class IdentityHttpController
 
         try {
             $this->accounts->requestPasswordReset($email);
-        } catch (\\InvalidArgumentException) {
+        } catch (\InvalidArgumentException) {
             // Keep the public response indistinguishable for unknown and malformed addresses.
         }
         return $this->json([
@@ -153,7 +153,7 @@ final class IdentityHttpController
 
         try {
             $reset = $this->accounts->resetPassword($token, $password);
-        } catch (\\InvalidArgumentException) {
+        } catch (\InvalidArgumentException) {
             return $this->json(['status' => 'INVALID_PASSWORD'], 400);
         }
         return $this->json(
@@ -182,7 +182,7 @@ final class IdentityHttpController
                 (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
                 (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
             );
-        } catch (\\InvalidArgumentException) {
+        } catch (\InvalidArgumentException) {
             return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
         }
 
