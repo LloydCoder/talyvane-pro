@@ -8,7 +8,7 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 
 ### Account lifecycle
 - Argon2id password hashing and rehash support (OWASP minimum 19 MiB / 2 iterations / 1 lane).
-- 15-character minimum for client passwords used as a single factor; 16-character initial-administrator minimum; 1,024-byte upper bound and no composition rules.
+- 15-character minimum for client passwords used as a single factor; 16-character initial-administrator minimum; 1,024-byte upper bound, Unicode-aware counting, no composition rules and a small local common-password blocklist. A comprehensive compromised-password corpus remains a hardening item.
 - Client registration creates a PENDING_EMAIL account; active access is denied until email ownership is verified.
 - Email verification and password-reset tokens are 256-bit random values; only SHA-256 digests are stored.
 - Email verification expires after 24 hours; password reset expires after 30 minutes. Both are single-use.
@@ -23,17 +23,18 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 - HTTPS uses a host-only __Host-talyvane cookie with Secure, HttpOnly, SameSite=Lax and Path=/; no Domain attribute.
 - Authenticated mutations use a session-bound CSRF token. Pre-authentication mutations use an HttpOnly double-submit cookie, a hidden/API token and exact Origin validation.
 - Idle timeout is 30 minutes; absolute timeout is eight hours. Session rotation requires a live matching session.
-- TOTP uses RFC 6238; secrets are encrypted with AES-256-GCM using a key derived from APP_KEY.
+- TOTP uses RFC 6238; secrets are encrypted with AES-256-GCM using a domain-separated HKDF key and authenticated associated data bound to the user and factor IDs; ciphertext is versioned.
 - Enrollment expires after 15 minutes and locks after five invalid confirmation attempts.
 - TOTP steps cannot be replayed. Ten recovery codes are generated once, stored as hashes and consumed once.
-- MFA challenge lifetime is five minutes, with five attempts. Required-MFA roles cannot remove their final active factor.
+- MFA challenge lifetime is five minutes, with five attempts. A successful challenge creates a short-lived, one-use database proof; only that proof can issue an auth-level-2 session. Session rotation preserves the existing assurance level and cannot elevate it. Required-MFA roles cannot remove their final active factor.
 - Successful MFA rotates the session and upgrades the application auth level to 2.
 
 ### Authorization and verification
 - Explicit roles and permission catalogue; global, own, agency and case scopes.
 - Deny-by-default policy; wildcard permissions are rejected.
 - Permissions marked MFA-required are denied below auth level 2.
-- High-impact role assignment requires an independent second approver and is written to the security audit table.
+- High-impact role assignment requires two independently authenticated MFA sessions and is written to the security audit table.
+- Verification decisions, role assignments, MFA-factor removal and account status changes derive user identity and assurance from live server-side session records rather than caller-supplied user IDs or assurance levels.
 - Age eligibility requires a passed, unexpired result. Missing, failed, pending, malformed, expired or revoked states fail closed.
 - Provider callbacks are signature-verified inside the service, bound to provider and case identifiers, time-limited and replay-protected.
 - Raw identity documents, selfie images and biometric templates are not persisted by this implementation. Only minimal status, assurance, expiry and event metadata are retained.
