@@ -79,7 +79,7 @@ return [
                 throw new RuntimeException('Verified client credentials should authenticate without an MFA requirement.');
             }
 
-            $grant = $sessions->create($userId, 1, now: time());
+            $grant = $sessions->create($userId, now: time());
             $identity = $sessions->authenticate($grant->sessionToken);
             if ($identity === null || $identity->userId !== $userId || !$sessions->verifyCsrf($grant->sessionToken, $grant->csrfToken)) {
                 throw new RuntimeException('Session authentication or session-bound CSRF verification failed.');
@@ -189,32 +189,6 @@ return [
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
 
-            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
-            $adminActorSession = $sessions->create($adminIds[0], 2, now: $now + 45);
-            $secondAdminSession = $sessions->create($adminIds[1], 2, now: $now + 45);
-            $adminLowSession = $sessions->create($adminIds[0], 1, now: $now + 45);
-            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
-
-            try {
-                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken);
-                throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
-            } catch (RuntimeException $exception) {
-                if (!str_contains($exception->getMessage(), 'permission denied')) {
-                    throw $exception;
-                }
-            }
-
-            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken);
-
-            try {
-                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null);
-                throw new RuntimeException('A high-impact role must require independent second approval.');
-            } catch (RuntimeException $exception) {
-                if (!str_contains($exception->getMessage(), 'second approver')) {
-                    throw $exception;
-                }
-            }
-
             $loginFlow = new AuthenticationService(
                 $pdo,
                 $accounts,
@@ -223,6 +197,66 @@ return [
                 new LoginThrottle($pdo, $key),
                 new SecurityEventRecorder($pdo, $key)
             );
+
+            $adminOneEnrollment = $mfa->beginTotpEnrollment($adminIds[0], $now + 45);
+            $mfa->confirmTotpEnrollment(
+                $adminIds[0],
+                $adminOneEnrollment['method_id'],
+                Totp::codeAt($adminOneEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+            $adminTwoEnrollment = $mfa->beginTotpEnrollment($adminIds[1], $now + 45);
+            $mfa->confirmTotpEnrollment(
+                $adminIds[1],
+                $adminTwoEnrollment['method_id'],
+                Totp::codeAt($adminTwoEnrollment['secret'], $now + 45),
+                $now + 45
+            );
+
+            $adminOneLogin = $loginFlow->login($bootstrapEmail, 'initial administrator passphrase 2026', '203.0.113.20', null, $now + 60);
+            $adminTwoLogin = $loginFlow->login($adminEmail, 'second administrator passphrase 2026', '203.0.113.21', null, $now + 60);
+            if ($adminOneLogin->status !== 'MFA_REQUIRED' || $adminOneLogin->challengeToken === null
+                || $adminTwoLogin->status !== 'MFA_REQUIRED' || $adminTwoLogin->challengeToken === null) {
+                throw new RuntimeException('Both administrators must complete MFA before privileged role approval.');
+            }
+            $adminOneAuthenticated = $loginFlow->completeMfa(
+                $adminOneLogin->challengeToken,
+                Totp::codeAt($adminOneEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            $adminTwoAuthenticated = $loginFlow->completeMfa(
+                $adminTwoLogin->challengeToken,
+                Totp::codeAt($adminTwoEnrollment['secret'], $now + 90),
+                $now + 90
+            );
+            if ($adminOneAuthenticated->session === null || $adminTwoAuthenticated->session === null) {
+                throw new RuntimeException('Both administrators must receive verified MFA sessions.');
+            }
+
+            $adminActorSession = $adminOneAuthenticated->session;
+            $secondAdminSession = $adminTwoAuthenticated->session;
+            $adminLowSession = $sessions->create($adminIds[0], now: $now + 45);
+            $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
+
+            try {
+                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+                throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'permission denied')) {
+                    throw $exception;
+                }
+            }
+
+            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+
+            try {
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 90);
+                throw new RuntimeException('A high-impact role must require independent second approval.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'second approver')) {
+                    throw $exception;
+                }
+            }
             $login = $loginFlow->login($email, 'new secure passphrase 2026', '203.0.113.10', null, $now + 60);
             if ($login->status !== 'MFA_REQUIRED' || $login->challengeToken === null) {
                 throw new RuntimeException('An enrolled MFA factor must require a separate login challenge.');
@@ -239,7 +273,7 @@ return [
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
-            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, 2, $now + 95);
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
             if (
                 $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
                 || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
@@ -247,7 +281,7 @@ return [
                 throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
             }
 
-            $clientLowSession = $sessions->create($userId, 1, now: $now + 96);
+            $clientLowSession = $sessions->create($userId, now: $now + 96);
             $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
             if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
                 throw new RuntimeException('Low-assurance session fixture did not authenticate at auth level 1.');
