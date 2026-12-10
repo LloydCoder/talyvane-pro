@@ -65,38 +65,48 @@ final class CompanionProfileService
     public function saveDraft(string $sessionToken, string $profileId, array $input, ?int $now = null): bool
     {
         $now ??= time();
-        $actor = $this->sessions->authenticate($sessionToken, $now);
-        if ($actor === null) {
-            return false;
-        }
-        $profile = $this->lockOwnedProfile($profileId, $actor->userId);
-        if ($profile === null || !$this->authorization->allows(
-            $actor->userId,
-            'profile.manage',
-            ['owner_id' => (string) $profile['owner_user_id']],
-            $actor->authLevel
-        ) || !in_array($profile['lifecycle_state'], ['DRAFT', 'CHANGES_REQUESTED'], true)) {
-            return false;
-        }
+        $this->pdo->beginTransaction();
+        try {
+            $actor = $this->sessions->authenticate($sessionToken, $now);
+            if ($actor === null) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $profile = $this->lockOwnedProfile($profileId, $actor->userId);
+            if ($profile === null || !$this->authorization->allows(
+                $actor->userId,
+                'profile.manage',
+                ['owner_id' => (string) $profile['owner_user_id']],
+                $actor->authLevel
+            ) || !in_array($profile['lifecycle_state'], ['DRAFT', 'CHANGES_REQUESTED'], true)) {
+                $this->pdo->rollBack();
+                return false;
+            }
 
-        $fields = $this->validatedFields($input);
-        $update = $this->pdo->prepare(
-            'UPDATE companion_profiles SET display_name=:display_name, headline=:headline,
-             biography=:biography, region_label=:region, country_code=:country, updated_at=:updated
-             WHERE id=:id AND owner_user_id=:owner AND lifecycle_state IN (\'DRAFT\', \'CHANGES_REQUESTED\')'
-        );
-        $update->execute([
-            'display_name' => $fields['display_name'],
-            'headline' => $fields['headline'],
-            'biography' => $fields['biography'],
-            'region' => $fields['region_label'],
-            'country' => $fields['country_code'],
-            'updated' => gmdate('Y-m-d H:i:s', $now),
-            'id' => $profileId,
-            'owner' => $actor->userId,
-        ]);
-
-        return $update->rowCount() === 1;
+            $fields = $this->validatedFields($input);
+            $update = $this->pdo->prepare(
+                "UPDATE companion_profiles SET display_name=:display_name, headline=:headline,
+                 biography=:biography, region_label=:region, country_code=:country, updated_at=:updated
+                 WHERE id=:id AND owner_user_id=:owner AND lifecycle_state IN ('DRAFT', 'CHANGES_REQUESTED')"
+            );
+            $update->execute([
+                'display_name' => $fields['display_name'],
+                'headline' => $fields['headline'],
+                'biography' => $fields['biography'],
+                'region' => $fields['region_label'],
+                'country' => $fields['country_code'],
+                'updated' => gmdate('Y-m-d H:i:s', $now),
+                'id' => $profileId,
+                'owner' => $actor->userId,
+            ]);
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function submit(string $sessionToken, string $profileId, ?int $now = null): ?string
