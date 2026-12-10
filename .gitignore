@@ -17,6 +17,7 @@
 # Runtime data, logs, uploads, backups
 /storage/*
 !/storage/.gitkeep
+!/storage/.htaccess
 *.log
 *.sql.gz
 *.dump
