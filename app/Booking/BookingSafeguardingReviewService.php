@@ -19,6 +19,50 @@ final class BookingSafeguardingReviewService
     ) {
     }
 
+    /** @return list<array{booking_id:string,status:string,service_code:string,jurisdiction_code:string,review_outcome:?string,created_at:string}> */
+    public function queue(string $reviewerSessionToken, int $limit = 50, ?int $now = null): array
+    {
+        if ($limit < 1 || $limit > 100) {
+            throw new DomainException('Safeguarding queue limit must be between 1 and 100.');
+        }
+        $reviewer = $this->sessions->authenticate($reviewerSessionToken, $now);
+        if ($reviewer === null || $reviewer->authLevel < 2
+            || !$this->authorization->allows($reviewer->userId, 'safety.case.read', [], $reviewer->authLevel)) {
+            throw new DomainException('An MFA-authenticated safeguarding reviewer is required.');
+        }
+        $query = $this->pdo->prepare(
+            "SELECT b.id, b.status, b.service_code, b.jurisdiction_code, b.created_at,
+                    current_review.outcome AS review_outcome
+             FROM booking_requests b
+             LEFT JOIN booking_safeguarding_reviews current_review
+               ON current_review.booking_id = b.id AND current_review.superseded_at IS NULL
+             WHERE b.status IN ('ACCEPTED', 'CONFIRMED', 'DISPUTED')
+               AND (current_review.id IS NULL OR current_review.outcome IN ('BLOCKED', 'ESCALATE'))
+             ORDER BY b.created_at ASC, b.id ASC LIMIT {$limit}"
+        );
+        $query->execute();
+        $items = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!$this->authorization->allows(
+                $reviewer->userId,
+                'safety.case.read',
+                ['booking_id' => (string) $row['id']],
+                $reviewer->authLevel
+            )) {
+                continue;
+            }
+            $items[] = [
+                'booking_id' => (string) $row['id'],
+                'status' => (string) $row['status'],
+                'service_code' => (string) $row['service_code'],
+                'jurisdiction_code' => (string) $row['jurisdiction_code'],
+                'review_outcome' => $row['review_outcome'] === null ? null : (string) $row['review_outcome'],
+                'created_at' => (string) $row['created_at'],
+            ];
+        }
+        return $items;
+    }
+
     public function review(
         string $reviewerSessionToken,
         string $bookingId,
