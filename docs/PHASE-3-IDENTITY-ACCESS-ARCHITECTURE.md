@@ -76,6 +76,7 @@ Registration policy:
 - Argon2id is a required runtime capability, using at least OWASP's baseline parameters: 19 MiB memory, two iterations and one lane.
 - Preflight blocks deployment when Argon2id is unavailable; do not silently downgrade to `PASSWORD_DEFAULT` or bcrypt.
 - cPanel EasyApache 4 lists the `argon2` PHP extension as an available option, but the selected host/account must enable it and the actual domain runtime must be tested.
+- Benchmark hash and verification latency on the selected shared host under realistic concurrency. The 19 MiB memory setting applies per hash operation; rate limiting and resource monitoring are mandatory. Do not lower the security cost silently to accommodate an undersized host.
 - Never implement custom password hashing, manual salts, reversible password encryption or fast hashes.
 - Password policy must allow long passphrases, reject known-compromised values where a privacy-safe method is approved, avoid arbitrary composition rules and avoid periodic resets absent compromise or risk.
 - Password policy and hash configuration are separate: validation rules must not be embedded in the hasher.
