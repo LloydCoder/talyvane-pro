@@ -4,6 +4,7 @@ declare(strict_types=1);
 use Talyvane\Core\Config\Environment;
 use Talyvane\Core\Config\Config;
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingNotificationOutboxDispatcher;
 use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\Authorization\AuthorizationService;
@@ -28,6 +29,12 @@ try{
   putenv('APP_BOOTSTRAP_ADMIN_PASSWORD');unset($_ENV['APP_BOOTSTRAP_ADMIN_PASSWORD']);
   fwrite(STDOUT,"Initial administrator created: ".$userId.PHP_EOL."Sign in and enrol TOTP MFA before using privileged capabilities.".PHP_EOL);exit(0);
  }
+ if($command==='booking:availability:expire'){
+  if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new AvailabilityReservationService($pdo,new AuthorizationService($pdo)))->expireDue(50);
+  fwrite(STDOUT,"Expired availability holds processed: ".$count.PHP_EOL);exit(0);
+ }
  if($command==='booking:offers:expire'){
   if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
@@ -49,5 +56,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:notifications:dispatch\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:notifications:dispatch\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}
