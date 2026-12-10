@@ -47,7 +47,7 @@ Expose only Phase 4-published, currently eligible companion profiles through a r
 ### 5.6 — Accessibility, performance and release verification
 - WCAG 2.2 AA: semantic landmarks, labels, keyboard filters, focus states, contrast, accessible pagination and status announcements.
 - Responsive image dimensions and lazy loading; no external tracking scripts.
-- Unit and MySQL integration tests for search, pagination, eligibility, escaping, canonical metadata, robots/sitemap and media revocation.
+- Unit and MySQL integration tests cover search (including case-insensitive matching and private-field exclusion), pagination, eligibility, category/country/region filters, safe projections, robots/sitemap, rate limiting and immediate media-rights revocation.
 - PHP 8.5/8.6 CI, Semgrep, Gitleaks and route/asset smoke tests.
 - Production feature flag remains false until legal, privacy, safeguarding and operational gates are approved.
 
@@ -56,7 +56,7 @@ Phase 4 merged in PR #7. Its merged head passed 80 tests with 0 failures on PHP 
 
 ## Implementation status
 
-The route/controller integration, query filters, safe public projection, profile detail, controlled rendition route, robots/sitemap endpoints, HMAC-derived database rate limiting, multilingual interface labels, responsive discovery stylesheet and SEO metadata are implemented on `phase-5/public-discovery`. Feature and indexing flags remain off by default. Final CI, review and synchronization with `main` are still required before this phase can be closed.
+All Phase 5 code workstreams and acceptance tests are implemented on `phase-5/public-discovery`. The latest verified snapshot passed 98 tests on PHP 8.5 and 8.6, preflight, database checks, route/asset smoke tests, Semgrep and Gitleaks. Feature and indexing flags remain off by default. PR review and merge remain the repository closeout steps.
 
 ## Exit criteria
 - Public listing and detail routes use only Phase 4 public-safe read models.
