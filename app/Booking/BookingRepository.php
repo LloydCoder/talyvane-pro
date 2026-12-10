@@ -185,6 +185,7 @@ final class BookingRepository
                 'context' => json_encode($eventContext, JSON_THROW_ON_ERROR),
                 'occurred' => $now,
             ]);
+            $this->enqueueStatusNotifications($booking, $bookingId, $sequence, $toState, $now);
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -192,6 +193,45 @@ final class BookingRepository
             }
             throw $exception;
         }
+    }
+
+    /** @param array<string, mixed> $booking */
+    private function enqueueStatusNotifications(array $booking, string $bookingId, int $sequence, string $state, string $now): void
+    {
+        $clientTemplate = $state === 'EXPIRED' ? 'booking.offer_expired' : 'booking.status_updated';
+        $insert = $this->pdo->prepare(
+            "INSERT INTO booking_notification_outbox
+             (booking_id, event_sequence, recipient_user_id, channel, template_key, payload_json,
+              status, attempts, available_at, created_at)
+             VALUES (:booking, :sequence, :recipient, 'EMAIL', :template, JSON_OBJECT(),
+                     'PENDING', 0, :available, :created)"
+        );
+        $insert->execute([
+            'booking' => $bookingId, 'sequence' => $sequence,
+            'recipient' => $booking['client_user_id'], 'template' => $clientTemplate,
+            'available' => $now, 'created' => $now,
+        ]);
+
+        if (!is_string($booking['companion_profile_id'] ?? null)) {
+            return;
+        }
+        $owner = $this->pdo->prepare('SELECT owner_user_id FROM companion_profiles WHERE id = :id LIMIT 1');
+        $owner->execute(['id' => $booking['companion_profile_id']]);
+        $companionUserId = $owner->fetchColumn();
+        if (!is_string($companionUserId) || $companionUserId === '') {
+            return;
+        }
+
+        $companionTemplate = match ($state) {
+            'OFFERED' => 'booking.offer_available',
+            'EXPIRED' => 'booking.offer_expired',
+            default => 'booking.status_updated',
+        };
+        $insert->execute([
+            'booking' => $bookingId, 'sequence' => $sequence,
+            'recipient' => $companionUserId, 'template' => $companionTemplate,
+            'available' => $now, 'created' => $now,
+        ]);
     }
 
     /** @param array<string, mixed> $booking */
