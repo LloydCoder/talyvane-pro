@@ -15,6 +15,7 @@ use Talyvane\Booking\BookingActivityConsentService;
 use Talyvane\Booking\BookingIntakeService;
 use Talyvane\Booking\PrivatePayloadCipher;
 use Talyvane\Booking\BookingNotificationOutboxDispatcher;
+use Talyvane\Booking\BookingPayloadRotationService;
 use Talyvane\Identity\MailTransport;
 use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingRepository;
