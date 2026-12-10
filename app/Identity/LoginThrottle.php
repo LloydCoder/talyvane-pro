@@ -6,7 +6,6 @@ namespace Talyvane\Identity;
 
 use PDO;
 use RuntimeException;
-use Throwable;
 
 final class LoginThrottle
 {
@@ -40,47 +39,30 @@ final class LoginThrottle
     public function recordFailure(string $email, string $ipAddress, ?int $now = null): void
     {
         $now ??= time();
-        $bucket = $this->bucket($email, $ipAddress);
-        $this->pdo->beginTransaction();
-
-        try {
-            $query = $this->pdo->prepare('SELECT attempts, window_started_at FROM auth_rate_limits WHERE bucket_hash = :bucket_hash FOR UPDATE');
-            $query->execute(['bucket_hash' => $bucket]);
-            $row = $query->fetch();
-            $windowStart = gmdate('Y-m-d H:i:s', $now);
-            $blockedUntil = null;
-
-            if (!is_array($row) || strtotime((string) $row['window_started_at'] . ' UTC') <= $now - $this->windowSeconds) {
-                $attempts = 1;
-                $statement = $this->pdo->prepare(
-                    'INSERT INTO auth_rate_limits (bucket_hash, attempts, window_started_at, blocked_until)
-                     VALUES (:bucket_hash, 1, :window_started_at, NULL)
-                     ON DUPLICATE KEY UPDATE attempts = 1, window_started_at = VALUES(window_started_at), blocked_until = NULL'
-                );
-                $statement->execute(['bucket_hash' => $bucket, 'window_started_at' => $windowStart]);
-            } else {
-                $attempts = (int) $row['attempts'] + 1;
-                if ($attempts >= $this->maximumAttempts) {
-                    $blockedUntil = gmdate('Y-m-d H:i:s', $now + $this->blockSeconds);
-                }
-                $statement = $this->pdo->prepare(
-                    'UPDATE auth_rate_limits SET attempts = :attempts, blocked_until = :blocked_until
-                     WHERE bucket_hash = :bucket_hash'
-                );
-                $statement->execute([
-                    'attempts' => $attempts,
-                    'blocked_until' => $blockedUntil,
-                    'bucket_hash' => $bucket,
-                ]);
-            }
-
-            $this->pdo->commit();
-        } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $exception;
-        }
+        $windowStart = gmdate('Y-m-d H:i:s', $now);
+        $cutoff = gmdate('Y-m-d H:i:s', $now - $this->windowSeconds);
+        $statement = $this->pdo->prepare(
+            'INSERT INTO auth_rate_limits (bucket_hash, attempts, window_started_at, blocked_until)
+             VALUES (:bucket_hash, 1, :window_started_at, NULL)
+             ON DUPLICATE KEY UPDATE
+                blocked_until = IF(
+                    IF(window_started_at < :cutoff_for_block, 1, attempts + 1) >= :maximum_for_block,
+                    :blocked_until,
+                    IF(window_started_at < :cutoff_for_reset, NULL, blocked_until)
+                ),
+                attempts = IF(window_started_at < :cutoff_for_attempts, 1, attempts + 1),
+                window_started_at = IF(window_started_at < :cutoff_for_window, VALUES(window_started_at), window_started_at)'
+        );
+        $statement->execute([
+            'bucket_hash' => $this->bucket($email, $ipAddress),
+            'window_started_at' => $windowStart,
+            'cutoff_for_block' => $cutoff,
+            'maximum_for_block' => $this->maximumAttempts,
+            'blocked_until' => gmdate('Y-m-d H:i:s', $now + $this->blockSeconds),
+            'cutoff_for_reset' => $cutoff,
+            'cutoff_for_attempts' => $cutoff,
+            'cutoff_for_window' => $cutoff,
+        ]);
     }
 
     public function clear(string $email, string $ipAddress): void
