@@ -131,10 +131,10 @@ final class BookingCompletionService
             }
             $updateHold = $this->pdo->prepare(
                 "UPDATE booking_availability_holds SET status = 'RELEASED'
-                 WHERE id = :id AND status = 'CONFIRMED'"
+                 WHERE booking_id = :booking AND status IN ('HELD', 'CONFIRMED')"
             );
-            $updateHold->execute(['id' => $holdId]);
-            if ($updateHold->rowCount() !== 1) {
+            $updateHold->execute(['booking' => $bookingId]);
+            if ($updateHold->rowCount() < 1) {
                 throw new DomainException('Confirmed availability reservation could not be released.');
             }
 
