@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingConciergeOperationsService;
 use Talyvane\Booking\BookingRepository;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\Authorization\AuthorizationService;
@@ -23,6 +24,7 @@ return [
         $authorization = new AuthorizationService($pdo);
         $repository = new BookingRepository($pdo, $authorization);
         $offers = new BookingOfferService($pdo, $authorization);
+        $operations = new BookingConciergeOperationsService($pdo, $authorization);
 
         $makeUser = static function (string $prefix, ?string $role = null) use ($pdo): string {
             $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
@@ -45,6 +47,7 @@ return [
         $clientId = $makeUser('offer-client');
         $companionId = $makeUser('offer-companion', 'companion');
         $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
+        $secondConciergeId = $makeUser('offer-concierge-two', 'concierge_operator');
         $profileId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
         $profile = $pdo->prepare(
             "INSERT INTO companion_profiles
@@ -55,10 +58,32 @@ return [
         );
         $profile->execute(['id' => $profileId, 'owner' => $companionId, 'slug' => 'offer-' . bin2hex(random_bytes(5))]);
 
+        $queueBookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', 'QUEUE_' . bin2hex(random_bytes(4)));
+        $repository->transition($queueBookingId, $clientId, 'CLIENT', 'SUBMITTED');
+        $queue = $operations->queue($conciergeId, 2);
+        $queueRow = array_values(array_filter($queue, static fn (array $row): bool => $row['booking_id'] === $queueBookingId))[0] ?? null;
+        if (!is_array($queueRow) || array_key_exists('client_user_id', $queueRow) || array_key_exists('private_payload_ciphertext', $queueRow)) {
+            throw new RuntimeException('Concierge queue must show assigned work metadata without client identifiers or private payload.');
+        }
+        $operations->assign($queueBookingId, $conciergeId, 2, $secondConciergeId);
+        $firstQueue = $operations->queue($conciergeId, 2);
+        $secondQueue = $operations->queue($secondConciergeId, 2);
+        if (in_array($queueBookingId, array_column($firstQueue, 'booking_id'), true)
+            || !in_array($queueBookingId, array_column($secondQueue, 'booking_id'), true)) {
+            throw new RuntimeException('Concierge assignment must transfer queue visibility to the assigned operator.');
+        }
+        $operations->triage($queueBookingId, $secondConciergeId, 2);
+        $operations->requestInformation($queueBookingId, $secondConciergeId, 2, 'CLARIFY_TIME');
+        $queueStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $queueStatus->execute(['id' => $queueBookingId]);
+        if ($queueStatus->fetchColumn() !== 'NEEDS_INFORMATION') {
+            throw new RuntimeException('Assigned concierge clarification must move the request into NEEDS_INFORMATION.');
+        }
+
         $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $pdo): array {
             $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
             $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
-            $repository->transition($bookingId, $conciergeId, 'CONCIERGE', 'TRIAGED');
+            $operations->triage($bookingId, $conciergeId, 2);
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
             $offerId = $offers->createOffer($bookingId, $conciergeId, 2, $profileId, $expires);
             $status = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
