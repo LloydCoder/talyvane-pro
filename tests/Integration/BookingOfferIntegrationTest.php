@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingRepository;
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\Authorization\AuthorizationService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'private offers are concierge-created companion-responded and expire atomically' => static function (): void {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+        $authorization = new AuthorizationService($pdo);
+        $repository = new BookingRepository($pdo, $authorization);
+        $offers = new BookingOfferService($pdo, $authorization);
+
+        $makeUser = static function (string $prefix, ?string $role = null) use ($pdo): string {
+            $id = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $email = $prefix . '-' . bin2hex(random_bytes(5)) . '@example.test';
+            $insert = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :hash, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $insert->execute(['id' => $id, 'email' => $email, 'normalized' => strtolower($email), 'hash' => str_repeat('x', 60)]);
+            if ($role !== null) {
+                $grant = $pdo->prepare(
+                    'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                     SELECT :user, id, :scope, NULL FROM roles WHERE role_slug = :role'
+                );
+                $grant->execute(['user' => $id, 'scope' => 'global', 'role' => $role]);
+            }
+            return $id;
+        };
+
+        $clientId = $makeUser('offer-client');
+        $companionId = $makeUser('offer-companion', 'companion');
+        $conciergeId = $makeUser('offer-concierge', 'concierge_operator');
+        $profileId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $profile = $pdo->prepare(
+            "INSERT INTO companion_profiles
+             (id, owner_user_id, slug, lifecycle_state, display_name, biography, country_code,
+              publication_consent_at, jurisdiction_status, created_at, updated_at, published_at)
+             VALUES (:id, :owner, :slug, 'PUBLISHED', 'Test Companion', '', 'NG',
+                     UTC_TIMESTAMP(), 'APPROVED', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        );
+        $profile->execute(['id' => $profileId, 'owner' => $companionId, 'slug' => 'offer-' . bin2hex(random_bytes(5))]);
+
+        $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $companionId, $pdo): string {
+            $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
+            $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
+            $repository->transition($bookingId, $conciergeId, 'CONCIERGE', 'TRIAGED');
+            $expires = gmdate('Y-m-d H:i:s', time() + 3600);
+            $offerId = $offers->createOffer($bookingId, $conciergeId, 2, $profileId, $expires);
+            $status = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+            $status->execute(['id' => $bookingId]);
+            if ($status->fetchColumn() !== 'OFFERED') {
+                throw new RuntimeException('Creating an offer must transition the request to OFFERED.');
+            }
+            return [$bookingId, $offerId];
+        };
+
+        [$acceptedBookingId, $acceptedOfferId] = $runOffer('OFFER_ACCEPT_' . bin2hex(random_bytes(4)));
+        $wrongActorRejected = false;
+        try {
+            $offers->respond($acceptedOfferId, $clientId, 'ACCEPT');
+        } catch (DomainException) {
+            $wrongActorRejected = true;
+        }
+        if (!$wrongActorRejected) {
+            throw new RuntimeException('A non-owner must not respond to a companion offer.');
+        }
+        $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
+        $accepted = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $accepted->execute(['id' => $acceptedBookingId]);
+        if ($accepted->fetchColumn() !== 'ACCEPTED') {
+            throw new RuntimeException('Companion acceptance must transition the booking to ACCEPTED.');
+        }
+
+        [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
+        $expire = $pdo->prepare('UPDATE booking_offers SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = :id');
+        $expire->execute(['id' => $expiredOfferId]);
+        if ($offers->expireDue(10) !== 1) {
+            throw new RuntimeException('The expiry worker must process the due offer exactly once.');
+        }
+        $expired = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $expired->execute(['id' => $expiredBookingId]);
+        if ($expired->fetchColumn() !== 'EXPIRED') {
+            throw new RuntimeException('Offer expiry must atomically expire the booking request.');
+        }
+        if ($offers->expireDue(10) !== 0) {
+            throw new RuntimeException('Offer expiry must be idempotent.');
+        }
+    },
+];
