@@ -36,7 +36,7 @@ final class ProfileModerationService
                 return false;
             }
 
-            $case = $this->pdo->prepare('SELECT id, status FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
+            $case = $this->pdo->prepare('SELECT id, profile_id, status FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
             $case->execute(['id' => $caseId]);
             $caseRow = $case->fetch();
             if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)) {
@@ -71,6 +71,15 @@ final class ProfileModerationService
                  WHERE id=:id"
             );
             $update->execute(['reviewer' => $reviewerUserId, 'id' => $caseId]);
+            $profileUpdate = $this->pdo->prepare(
+                "UPDATE companion_profiles SET lifecycle_state='IN_REVIEW'
+                 WHERE id=:profile AND lifecycle_state='SUBMITTED'"
+            );
+            $profileUpdate->execute(['profile' => $caseRow['profile_id']]);
+            if ($profileUpdate->rowCount() > 1) {
+                throw new RuntimeException('Invalid profile review state.');
+            }
+
             $event = $this->pdo->prepare(
                 "INSERT INTO profile_moderation_events
                     (case_id, actor_user_id, event_type, reason_code, created_at)
