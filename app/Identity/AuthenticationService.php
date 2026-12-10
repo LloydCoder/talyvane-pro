@@ -18,6 +18,7 @@ final class AuthenticationService
         private readonly SessionService $sessions,
         private readonly MfaService $mfa,
         private readonly LoginThrottle $throttle,
+        private readonly MfaAttemptThrottle $mfaThrottle,
         private readonly ?SecurityEventRecorder $events = null,
     ) {
     }
@@ -45,6 +46,10 @@ final class AuthenticationService
         $this->throttle->clear($email, $ipAddress);
         $this->events?->record('LOGIN_PASSWORD_ACCEPTED', $attempt->userId, $ipAddress, $userAgentFingerprint, ['method' => $attempt->requiresMfa ? 'MFA_REQUIRED' : 'PASSWORD']);
         if ($attempt->requiresMfa && $attempt->mfaEnrolled) {
+            if ($this->mfaThrottle->isBlocked($attempt->userId, $now)) {
+                $this->events?->record('MFA_ACCOUNT_THROTTLED', $attempt->userId, $ipAddress, $userAgentFingerprint);
+                return AuthenticationResult::denied();
+            }
             $challenge = TokenDigest::generate();
             $statement = $this->pdo->prepare(
                 'INSERT INTO auth_challenges (id, user_id, challenge_hash, attempts, expires_at, created_at)
@@ -101,11 +106,17 @@ final class AuthenticationService
             }
 
             $userId = (string) $row['user_id'];
+            if ($this->mfaThrottle->isBlocked($userId, $now)) {
+                $this->pdo->commit();
+                $this->events?->record('MFA_ACCOUNT_THROTTLED', $userId);
+                return AuthenticationResult::denied();
+            }
             $valid = preg_match('/\A[0-9]{6}\z/D', $code) === 1
                 ? $this->mfa->verifyTotp($userId, $code, $now)
                 : $this->mfa->consumeRecoveryCode($userId, $code, $now);
 
             if (!$valid) {
+                $this->mfaThrottle->recordFailure($userId, $now);
                 $failed = $this->pdo->prepare(
                     'UPDATE auth_challenges SET attempts = attempts + 1,
                      consumed_at = IF(attempts + 1 >= 5, :consumed_at, consumed_at)
@@ -133,6 +144,7 @@ final class AuthenticationService
                 return AuthenticationResult::denied();
             }
 
+            $this->mfaThrottle->clear($userId);
             $session = $this->sessions->createFromMfaChallenge($userId, (string) $row['id'], $now);
             $this->pdo->commit();
             $this->events?->record('MFA_CHALLENGE_SUCCEEDED', $userId, null, null, ['auth_level' => 2]);
