@@ -11,6 +11,7 @@ use Talyvane\Identity\Session\SessionService;
 
 final class ProfileConsentService
 {
+    public const CURRENT_CONSENT_VERSION = '2026-12-10';
     public function __construct(
         private readonly PDO $pdo,
         private readonly SessionService $sessions,
@@ -92,12 +93,12 @@ final class ProfileConsentService
                 return false;
             }
             $profile = $this->pdo->prepare(
-                'SELECT lifecycle_state, current_revision_id FROM companion_profiles
+                'SELECT lifecycle_state, current_revision_id, publication_consent_at, publication_consent_revoked_at FROM companion_profiles
                  WHERE id=:id AND owner_user_id=:owner FOR UPDATE'
             );
             $profile->execute(['id' => $profileId, 'owner' => $actor->userId]);
             $row = $profile->fetch();
-            if (!is_array($row)) {
+            if (!is_array($row) || $row['publication_consent_at'] === null || $row['publication_consent_revoked_at'] !== null) {
                 $this->pdo->rollBack();
                 return false;
             }
