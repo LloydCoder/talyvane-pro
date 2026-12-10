@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Admin\Dashboard\AdminDashboardService;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\BootstrapAdminService;
 use Talyvane\Identity\AccountLifecycleService;
@@ -20,6 +21,7 @@ use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\HmacWebhookVerifier;
 use Talyvane\Identity\Verification\VerificationService;
+use Talyvane\Identity\Verification\VerificationQueueService;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -196,6 +198,19 @@ return [
             );
             $adminRole->execute(['user_id' => $secondAdminId]);
 
+            // A separate third administrator supplies a low-assurance session without
+            // rotating either elevated administrator session used for dual approval.
+            $thirdAdminId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $adminIds[] = $thirdAdminId;
+            $thirdAdminEmail = 'phase3-low-aal-admin-' . bin2hex(random_bytes(5)) . '@example.test';
+            $adminInsert->execute([
+                'id' => $thirdAdminId,
+                'email' => $thirdAdminEmail,
+                'normalized' => strtolower($thirdAdminEmail),
+                'hash' => $hasher->hash('third administrator passphrase 2026'),
+            ]);
+            $adminRole->execute(['user_id' => $thirdAdminId]);
+
             $loginFlow = new AuthenticationService(
                 $pdo,
                 $accounts,
@@ -271,22 +286,45 @@ return [
 
             $adminActorSession = $adminOneAuthenticated->session;
             $secondAdminSession = $adminTwoAuthenticated->session;
-            $adminLowSession = $sessions->create($adminIds[0], now: $now + 45);
+            $adminLowSession = $sessions->create($adminIds[2], now: $now + 90);
             $roleAssignments = new RoleAssignmentService($pdo, $authorization, $sessions);
 
             try {
-                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+                $roleAssignments->assign($adminLowSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 91);
                 throw new RuntimeException('A low-assurance administrator session must not grant a privileged role.');
             } catch (RuntimeException $exception) {
-                if (!str_contains($exception->getMessage(), 'permission denied')) {
+                if (!str_contains($exception->getMessage(), 'permission denied')
+                        && !str_contains($exception->getMessage(), 'sufficient assurance')) {
                     throw $exception;
                 }
             }
 
-            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 90);
+            $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 92);
+
+            $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            $assignmentRequest = $verificationQueue->requestAssignment(
+                $adminActorSession->sessionToken,
+                $caseId,
+                $userId,
+                $now + 93
+            );
+            if ($assignmentRequest === null) {
+                throw new RuntimeException('A privileged administrator should be able to request reviewer assignment.');
+            }
+            if ($verificationQueue->approveAssignment($adminActorSession->sessionToken, $assignmentRequest, $now + 94)) {
+                throw new RuntimeException('The requesting administrator must not approve their own reviewer assignment.');
+            }
+            if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 95)) {
+                throw new RuntimeException('A distinct privileged administrator should approve the reviewer assignment.');
+            }
+            $assignedReviewer = $pdo->prepare('SELECT assigned_reviewer_id FROM verification_cases WHERE id=:id');
+            $assignedReviewer->execute(['id' => $caseId]);
+            if ($assignedReviewer->fetchColumn() !== $userId) {
+                throw new RuntimeException('The dual-approved reviewer must be bound to the verification case.');
+            }
 
             try {
-                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 90);
+                $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'super_admin', 'global', null, null, $now + 96);
                 throw new RuntimeException('A high-impact role must require independent second approval.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'second approver')) {
@@ -337,18 +375,32 @@ return [
             if ($authenticatedSession === null || $authenticatedSession->authLevel !== 2) {
                 throw new RuntimeException('Successful MFA must issue an AAL2-style application session.');
             }
-            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, $now + 95);
-            if (
-                $sessions->authenticate($completed->session->sessionToken, $now + 95) !== null
-                || $sessions->authenticate($rotatedSession->sessionToken, $now + 95) === null
-            ) {
-                throw new RuntimeException('Session rotation must revoke the old token and issue a fresh one.');
+            $rotatedSession = $sessions->rotate($completed->session->sessionToken, $userId, now: $now + 95);
+            $oldAfterRotation = $sessions->authenticate($completed->session->sessionToken, $now + 96);
+            if ($oldAfterRotation !== null) {
+                throw new RuntimeException('Session rotation must revoke the old token.');
+            }
+            $newAfterRotation = $sessions->authenticate($rotatedSession->sessionToken, $now + 96);
+            if ($newAfterRotation === null) {
+                throw new RuntimeException('Session rotation must issue a live replacement token.');
+            }
+            $reviewQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
+            if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
+                throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
 
             $clientLowSession = $sessions->create($userId, now: $now + 96);
             $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
             if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
                 throw new RuntimeException('Low-assurance session fixture did not authenticate at auth level 1.');
+            }
+            $lowQueue = $verificationQueue->queue($clientLowSession->sessionToken, now: $now + 97);
+            if ($lowQueue !== null && $lowQueue['items'] !== []) {
+                throw new RuntimeException('A low-assurance session must not read a verification review queue.');
+            }
+            $otherCase = $verification->createCase($otherUserId, 'IDENTITY', 'test-provider');
+            if ($verification->recordManualDecision($otherCase, $rotatedSession->sessionToken, 'FAILED', 'CROSS_CASE_ATTEMPT', null, $now + 97)) {
+                throw new RuntimeException('A case-scoped reviewer must not decide another account verification case.');
             }
             if ($authorization->allows($userId, 'verification.review', ['case_id' => $caseId], 1)) {
                 throw new RuntimeException('MFA-required verification permission was granted to auth level 1.');
@@ -359,6 +411,10 @@ return [
             }
             if (!$verification->recordManualDecision($caseId, $rotatedSession->sessionToken, 'PASSED', 'MANUAL_REVIEW_OK', $expires, $now + 98)) {
                 throw new RuntimeException('An MFA-authenticated verification reviewer should be able to complete a case.');
+            }
+            $closedQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 99);
+            if ($closedQueue === null || $closedQueue['items'] !== []) {
+                throw new RuntimeException('A completed verification case must leave the active reviewer queue.');
             }
             if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
                 throw new RuntimeException('A low-assurance session must not remove an MFA factor.');
@@ -434,7 +490,31 @@ return [
             )) {
                 throw new RuntimeException('Provider webhook replay must be rejected.');
             }
+
+            $adminDashboard = new AdminDashboardService($pdo, $sessions, $authorization);
+            $overview = $adminDashboard->overview($adminActorSession->sessionToken, $now + 200);
+            if (!is_array($overview)
+                || !isset($overview['account_statuses'], $overview['verification_statuses'])
+                || !array_key_exists('security_events_24h', $overview)
+                || !array_key_exists('active_sessions', $overview)) {
+                throw new RuntimeException('A global MFA-authenticated administrator should receive aggregate dashboard metrics.');
+            }
+            if ($adminDashboard->overview($adminLowSession->sessionToken, $now + 200) !== null) {
+                throw new RuntimeException('A low-assurance administrator must not access the admin dashboard.');
+            }
+            $ordinaryClientSession = $sessions->create($userId, now: $now + 200);
+            if ($adminDashboard->overview($ordinaryClientSession->sessionToken, $now + 200) !== null) {
+                throw new RuntimeException('An ordinary client must not access the admin dashboard.');
+            }
         } finally {
+            putenv('APP_KEY');
+            $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
+            // Reverse dependent migrations before deleting users referenced by their foreign keys.
+            $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
+            $verificationOperationsMigration->down($pdo);
+            $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
+            $profileMigration->down($pdo);
+
             if (is_string($otherUserId)) {
                 $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
                 $deleteOther->execute(['id' => $otherUserId]);
@@ -449,12 +529,16 @@ return [
                     $deleteAdmins->execute(['id' => $adminId]);
                 }
             }
-            putenv('APP_KEY');
-            $migrationPath = dirname(__DIR__, 2) . '/database/migrations/20261210110000_create_identity_access_schema.php';
-            $migration = require $migrationPath;
-            $migration->down($pdo);
+            $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
+            $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
-            $removeLedger->execute(['migration' => '20261210110000_create_identity_access_schema']);
+            foreach ([
+                '20261210140000_verification_operations',
+                '20261210130000_create_companion_profile_domain',
+                '20261210110000_create_identity_access_schema',
+            ] as $migrationName) {
+                $removeLedger->execute(['migration' => $migrationName]);
+            }
         }
     },
 ];

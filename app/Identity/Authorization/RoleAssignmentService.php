@@ -52,8 +52,11 @@ final class RoleAssignmentService
             // Authenticate and authorize inside the same transaction as the grant.
             // SessionService's activity update locks the live session row until commit.
             $actor = $this->sessions->authenticate($actorSessionToken, $now);
-            if ($actor === null || $actor->userId === $targetUserId) {
-                throw new RuntimeException('Role assignment requires a separate acting administrator with a live session.');
+            if ($actor === null) {
+                throw new RuntimeException('Role assignment requires an authenticated administrator session with sufficient assurance.');
+            }
+            if ($actor->userId === $targetUserId) {
+                throw new RuntimeException('An administrator cannot grant a role to their own account.');
             }
             $actorId = $actor->userId;
             if (!$this->authorization->allows($actorId, 'user.roles.manage', ['owner_id' => $targetUserId], $actor->authLevel)) {

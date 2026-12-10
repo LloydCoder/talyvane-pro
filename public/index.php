@@ -10,6 +10,26 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Core\Security\SecurityHeaders;
+use Talyvane\Admin\Dashboard\AdminDashboardService;
+use Talyvane\Admin\Http\AdminHttpController;
+use Talyvane\Admin\Http\ProfileAdminHttpController;
+use Talyvane\Admin\Http\VerificationAdminHttpController;
+use Talyvane\Companion\Http\CompanionProfileHttpController;
+use Talyvane\Companion\Media\MediaIntakeService;
+use Talyvane\Companion\Media\MediaPreviewService;
+use Talyvane\Companion\Media\MediaRightsService;
+use Talyvane\Companion\Media\MediaReviewService;
+use Talyvane\Companion\Media\MediaRenditionService;
+use Talyvane\Companion\Profile\CompanionProfileService;
+use Talyvane\Companion\Profile\ProfileBadgeService;
+use Talyvane\Companion\Profile\ProfileAgencyAffiliationService;
+use Talyvane\Companion\Profile\ProfileCategoryService;
+use Talyvane\Companion\Profile\ProfileComplianceService;
+use Talyvane\Companion\Profile\ProfileConsentService;
+use Talyvane\Companion\Profile\ProfileMediaService;
+use Talyvane\Companion\Profile\ProfileModerationService;
+use Talyvane\Companion\Profile\ProfilePublicationService;
+use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\IdentityLinkNotifier;
@@ -20,6 +40,8 @@ use Talyvane\Identity\NativePhpMailTransport;
 use Talyvane\Identity\SecurityEventRecorder;
 use Talyvane\Identity\Http\IdentityHttpController;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\Verification\VerificationQueueService;
+use Talyvane\Identity\Verification\VerificationService;
 use Talyvane\Presentation\ViewRenderer;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
@@ -86,6 +108,61 @@ try {
             new LoginThrottle($pdo, hash('sha256', $applicationKey . '|public-actions'), 5, 3600, 900),
             $applicationUrl
         ))->register($router);
+
+        $authorization = new AuthorizationService($pdo);
+        $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
+        $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
+            ? $configuredMediaPath
+            : dirname(__DIR__) . DIRECTORY_SEPARATOR . $configuredMediaPath;
+
+        if (Config::bool('COMPANION_PORTAL_ENABLED', false)) {
+            $profileService = new CompanionProfileService($pdo, $sessions, $authorization);
+            $consentService = new ProfileConsentService($pdo, $sessions, $authorization);
+            $categoryService = new ProfileCategoryService($pdo, $sessions, $authorization);
+            $mediaIntake = new MediaIntakeService($pdo, $sessions, $authorization, $privateMediaRoot, __DIR__);
+            $mediaRights = new MediaRightsService($pdo, $sessions, $authorization);
+            $profileMedia = new ProfileMediaService($pdo, $sessions, $authorization);
+            (new CompanionProfileHttpController(
+                $profileService,
+                $consentService,
+                $categoryService,
+                $mediaIntake,
+                $mediaRights,
+                $profileMedia,
+                new ProfileAgencyAffiliationService($pdo, $sessions, $authorization),
+                $sessions,
+                $applicationUrl
+            ))->register($router);
+        }
+
+        if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
+            $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
+            (new AdminHttpController($dashboard, $applicationUrl))->register($router);
+
+            $moderation = new ProfileModerationService($pdo, $sessions, $authorization);
+            $publication = new ProfilePublicationService($pdo, $sessions, $authorization);
+            $compliance = new ProfileComplianceService($pdo, $sessions, $authorization);
+            $badges = new ProfileBadgeService($pdo, $sessions, $authorization);
+            $categories = new ProfileCategoryService($pdo, $sessions, $authorization);
+            $mediaReview = new MediaReviewService($pdo, $sessions, $authorization);
+            $renditions = new MediaRenditionService($pdo, $sessions, $authorization, $privateMediaRoot);
+            $verificationService = new VerificationService($pdo, $authorization, $sessions);
+            $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            (new VerificationAdminHttpController($sessions, $verificationQueue, $verificationService, $applicationUrl))->register($router);
+
+            (new ProfileAdminHttpController(
+                $sessions,
+                $moderation,
+                $publication,
+                $compliance,
+                $badges,
+                $categories,
+                $mediaReview,
+                $renditions,
+                $applicationUrl,
+                new MediaPreviewService($pdo, $sessions, $authorization, $privateMediaRoot)
+            ))->register($router);
+        }
     }
 
     $response = $router->dispatch($request);

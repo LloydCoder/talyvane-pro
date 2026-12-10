@@ -6,8 +6,10 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 - Phase 0 — engineering discovery and requirements baseline closed.
 - Phase 1 — engineering foundation merged to `main` in PR #2.
-- Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3; 34 tests passed on PHP 8.5 and 8.6, MySQL 8.4 integration and security scans passed.
-- Phase 3 — implementation candidate in PR #5. Includes Argon2id, account lifecycle, verified-session assurance, TOTP MFA, persistent account-wide MFA failure throttling, scoped RBAC, age-verification services and gated identity endpoints. The original candidate passed PHP 8.5/8.6, MySQL 8.4, Semgrep and Gitleaks; a forensic MFA-throttle fix and regression test are now undergoing fresh CI. PR #5 remains open. Public identity endpoints remain disabled by default; WebAuthn/passkeys, provider onboarding and host/legal launch gates remain open.
+- Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3.
+- Phase 3 — identity, authentication, MFA, session assurance, scoped RBAC and verification services merged to `main` in PR #5.
+- Phase 4 — profile lifecycle, publication consent, media rights, moderation, categories, badges, agency affiliations, verification operations and private admin/companion workspaces implemented in PR #7. Completion is gated on final PHP 8.5/8.6 CI, security checks, review resolution and merge. The public discovery routes are Phase 5.
+- Phase 5 — public discovery, search, filters, SEO, multilingual profile presentation and controlled public media delivery; begins after Phase 4 merge.
 
 This is an independent implementation. No historical V-Prive source or assets have been imported.
 
@@ -50,6 +52,16 @@ This is an independent implementation. No historical V-Prive source or assets ha
 - [Implementation plan](docs/PHASE-3-IMPLEMENTATION-PLAN.md)
 - [Architecture decisions](docs/PHASE-3-DECISIONS.md)
 - [Implementation log](docs/PHASE-3-IMPLEMENTATION-LOG.md)
+
+## Phase 4 documentation
+
+- [Administration and operations plan](docs/PHASE-4-ADMIN-OPERATIONS-PLAN.md)
+- [Admin operations charter](docs/PHASE-4-ADMIN-OPERATIONS-CHARTER.md)
+- [Implementation plan](docs/PHASE-4-IMPLEMENTATION-PLAN.md)
+- [Implementation log](docs/PHASE-4-IMPLEMENTATION-LOG.md)
+- [Security research log](docs/PHASE-4-RESEARCH-LOG.md)
+- [Profile data dictionary and authorization matrix](docs/PHASE-4-DATA-DICTIONARY.md)
+- [Companion profile and media workflow plan](docs/PHASE-4-COMPANION-PROFILE-PLAN.md)
 
 ## Ownership and third-party materials
 

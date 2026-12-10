@@ -1,0 +1,250 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\Companion\Media\MediaRightsService;
+use Talyvane\Companion\Profile\CompanionProfileService;
+use Talyvane\Companion\Profile\ProfileConsentService;
+use Talyvane\Companion\Profile\ProfileMediaService;
+use Talyvane\Core\Database\Migration;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'companion profiles enforce owner isolation and immutable submission revisions' => static function (): void {
+        $pdo = new PDO(
+            sprintf(
+                'mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
+                (string) getenv('DB_HOST'),
+                (int) (getenv('DB_PORT') ?: 3306),
+                (string) getenv('DB_NAME')
+            ),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+
+        $identityMigration = require dirname(__DIR__, 2) . '/database/migrations/20261210110000_create_identity_access_schema.php';
+        $profileMigration = require dirname(__DIR__, 2) . '/database/migrations/20261210130000_create_companion_profile_domain.php';
+        if (!$identityMigration instanceof Migration || !$profileMigration instanceof Migration) {
+            throw new RuntimeException('Expected both identity and profile migrations to implement Migration.');
+        }
+
+        $identityMigration->up($pdo);
+        $profileMigration->up($pdo);
+
+        $userIds = [];
+        $stage = 'migration setup';
+        try {
+            $insertUser = $pdo->prepare(
+                "INSERT INTO users
+                    (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :password, 'ACTIVE', UTC_TIMESTAMP(), UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            );
+            $role = $pdo->prepare("SELECT id FROM roles WHERE role_slug='companion'");
+            $role->execute();
+            $roleId = $role->fetchColumn();
+            if (!is_string($roleId) && !is_int($roleId)) {
+                throw new RuntimeException('Companion role was not seeded by the identity migration.');
+            }
+
+            for ($index = 1; $index <= 2; ++$index) {
+                $id = sprintf('00000000-0000-4000-8000-%012d', $index);
+                $email = 'profile-owner-' . $index . '@example.test';
+                $insertUser->execute([
+                    'id' => $id,
+                    'email' => $email,
+                    'normalized' => $email,
+                    'password' => password_hash('test-only-password', PASSWORD_DEFAULT),
+                ]);
+                $grant = $pdo->prepare(
+                    "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                     VALUES (:user, :role, 'global', NULL)"
+                );
+                $grant->execute(['user' => $id, 'role' => $roleId]);
+                $userIds[] = $id;
+            }
+
+            $sessions = new SessionService($pdo);
+            $authorization = new AuthorizationService($pdo);
+            $ownerSession = $sessions->create($userIds[0]);
+            $otherSession = $sessions->create($userIds[1]);
+            $profiles = new CompanionProfileService($pdo, $sessions, $authorization);
+            $stage = 'reject unsafe profile content';
+            try {
+                $profiles->createDraft($ownerSession->sessionToken, [
+                    'display_name' => 'Test Companion',
+                    'headline' => 'Private profile',
+                    'biography' => 'Contact me at private@example.test',
+                    'region_label' => 'Central District',
+                    'country_code' => 'NG',
+                ]);
+                throw new RuntimeException('Direct contact details must be rejected before profile persistence.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'direct contact details')) {
+                    throw $exception;
+                }
+            }
+            $stage = 'create owner draft';
+            $profileId = $profiles->createDraft($ownerSession->sessionToken, [
+                'display_name' => 'Test Companion',
+                'headline' => 'A private profile draft',
+                'biography' => 'A safe test biography with no personal contact details.',
+                'region_label' => 'Central District',
+                'country_code' => 'NG',
+            ]);
+
+            $stage = 'enforce cross-account isolation';
+            if ($profiles->ownedProfile($otherSession->sessionToken, $profileId) !== null) {
+                throw new RuntimeException('A different companion account must not read another profile.');
+            }
+            if ($profiles->saveDraft($otherSession->sessionToken, $profileId, [
+                'display_name' => 'Attacker',
+                'headline' => 'Attempted takeover',
+                'biography' => 'This must never be written.',
+                'region_label' => 'Unknown',
+                'country_code' => 'NG',
+            ])) {
+                throw new RuntimeException('A different companion account must not edit another profile.');
+            }
+            if ($profiles->submit($otherSession->sessionToken, $profileId) !== null) {
+                throw new RuntimeException('A different companion account must not submit another profile.');
+            }
+
+            $stage = 'save owner draft';
+            if (!$profiles->saveDraft($ownerSession->sessionToken, $profileId, [
+                'display_name' => 'Test Companion Updated',
+                'headline' => 'Updated profile headline',
+                'biography' => 'Updated safe biography.',
+                'region_label' => 'Central District',
+                'country_code' => 'NG',
+            ])) {
+                throw new RuntimeException('The owner should be able to update their own draft.');
+            }
+
+            $stage = 'submit immutable revision';
+            $revisionId = $profiles->submit($ownerSession->sessionToken, $profileId);
+            if (!is_string($revisionId)) {
+                throw new RuntimeException('The owner should be able to submit their own profile.');
+            }
+
+            $revision = $pdo->prepare(
+                'SELECT snapshot_json, content_hash, revision_number FROM companion_profile_revisions WHERE id=:id'
+            );
+            $revision->execute(['id' => $revisionId]);
+            $revisionRow = $revision->fetch();
+            if (!is_array($revisionRow)
+                || (int) $revisionRow['revision_number'] !== 1
+                || !hash_equals((string) $revisionRow['content_hash'], hash('sha256', (string) $revisionRow['snapshot_json']))) {
+                throw new RuntimeException('Submitted revision must be immutable and hash-bound.');
+            }
+
+            $state = $pdo->prepare('SELECT lifecycle_state, current_revision_id FROM companion_profiles WHERE id=:id');
+            $state->execute(['id' => $profileId]);
+            $profileState = $state->fetch();
+            if (!is_array($profileState) || $profileState['lifecycle_state'] !== 'SUBMITTED'
+                || $profileState['current_revision_id'] !== $revisionId) {
+                throw new RuntimeException('Submission must atomically advance profile state and current revision.');
+            }
+
+            $case = $pdo->prepare('SELECT COUNT(*) FROM profile_moderation_cases WHERE profile_id=:profile AND revision_id=:revision');
+            $case->execute(['profile' => $profileId, 'revision' => $revisionId]);
+            if ((int) $case->fetchColumn() !== 1) {
+                throw new RuntimeException('Every submitted revision must create a moderation case.');
+            }
+
+            $stage = 'publication consent';
+            $consent = new ProfileConsentService($pdo, $sessions, $authorization);
+            if ($consent->grant($ownerSession->sessionToken, $profileId, 'unknown-consent-version')) {
+                throw new RuntimeException('Unknown publication-consent document versions must be rejected.');
+            }
+            $stage = 'regrant consent and revoke media rights';
+            if (!$consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('The current publication-consent version should be recorded.');
+            }
+            if (!$consent->revoke($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)
+                || $consent->revoke($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('Publication consent must be revocable once and repeated revocation must be rejected.');
+            }
+
+            $stage = 'create media asset fixture';
+            $assetId = '00000000-0000-4000-9000-000000000001';
+            $asset = $pdo->prepare(
+                "INSERT INTO media_assets
+                    (id, uploader_user_id, storage_key, content_sha256, detected_mime, byte_size,
+                     width, height, scan_status, moderation_status, retention_status, created_at)
+                 VALUES (:id, :owner, :key, :hash, 'image/jpeg', 100, 500, 500, 'PENDING', 'PENDING', 'ACTIVE', UTC_TIMESTAMP())"
+            );
+            $asset->execute([
+                'id' => $assetId,
+                'owner' => $userIds[0],
+                'key' => 'test-assets/' . $assetId . '.jpg',
+                'hash' => str_repeat('a', 64),
+            ]);
+            $stage = 'grant media rights';
+            $rights = new MediaRightsService($pdo, $sessions, $authorization);
+            $grantId = $rights->grant(
+                $ownerSession->sessionToken,
+                $assetId,
+                $userIds[0],
+                'PROFILE_PUBLICATION',
+                ['PUBLIC_PROFILE']
+            );
+            $stage = 'attach licensed media';
+            $media = new ProfileMediaService($pdo, $sessions, $authorization);
+            $associationId = $media->attach(
+                $ownerSession->sessionToken,
+                $profileId,
+                $assetId,
+                $grantId,
+                'A neutral editorial portrait',
+                0,
+                true
+            );
+            if ($associationId === '') {
+                throw new RuntimeException('The owner should be able to associate their explicitly licensed asset.');
+            }
+            $events = $pdo->prepare('SELECT COUNT(*) FROM media_rights_events WHERE grant_id=:grant');
+            $events->execute(['grant' => $grantId]);
+            if ((int) $events->fetchColumn() !== 1) {
+                throw new RuntimeException('Granting media rights must append an audit event.');
+            }
+            if (!$consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION)) {
+                throw new RuntimeException('The owner should be able to re-grant the current consent version.');
+            }
+            $publishState = $pdo->prepare(
+                "UPDATE companion_profiles SET lifecycle_state='PUBLISHED' WHERE id=:profile"
+            );
+            $publishState->execute(['profile' => $profileId]);
+            if (!$rights->revoke($ownerSession->sessionToken, $grantId, 'OWNER_WITHDREW_PERMISSION')) {
+                throw new RuntimeException('The media-rights subject should be able to revoke their own grant.');
+            }
+            $events->execute(['grant' => $grantId]);
+            if ((int) $events->fetchColumn() !== 2) {
+                throw new RuntimeException('Revoking media rights must append an audit event.');
+            }
+            $suspended = $pdo->prepare('SELECT lifecycle_state FROM companion_profiles WHERE id=:profile');
+            $suspended->execute(['profile' => $profileId]);
+            if ($suspended->fetchColumn() !== 'SUSPENDED') {
+                throw new RuntimeException('Revoking media rights must immediately suspend a linked published profile.');
+            }
+            $unpublish = $pdo->prepare(
+                "SELECT COUNT(*) FROM companion_profile_publications
+                 WHERE profile_id=:profile AND action='UNPUBLISH' AND reason_code='MEDIA_RIGHTS_REVOKED'"
+            );
+            $unpublish->execute(['profile' => $profileId]);
+            if ((int) $unpublish->fetchColumn() !== 1) {
+                throw new RuntimeException('Media-rights revocation must append a publication unpublish event.');
+            }
+        } catch (Throwable $exception) {
+            throw new RuntimeException('Profile integration stage [' . $stage . ']: ' . $exception->getMessage(), 0, $exception);
+        } finally {
+            $profileMigration->down($pdo);
+            $identityMigration->down($pdo);
+        }
+    },
+];
