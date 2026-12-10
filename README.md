@@ -4,12 +4,14 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 
 ## Project status
 
+- Phase 6 — private booking requests and concierge operations started on `phase-6/booking-concierge` (Issue #9).
+
 - Phase 0 — engineering discovery and requirements baseline closed.
 - Phase 1 — engineering foundation merged to `main` in PR #2.
 - Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3.
 - Phase 3 — identity, authentication, MFA, session assurance, scoped RBAC and verification services merged to `main` in PR #5.
 - Phase 4 — companion profile lifecycle, publication consent, media rights, moderation, categories, badges, agency affiliations, verification operations and private admin/companion workspaces merged to `main` in PR #7. PHP 8.5/8.6 CI passed with 80 tests and 0 failures on each version; application preflight, DB connectivity, route/asset smoke tests, Semgrep and Gitleaks passed.
-- Phase 5 — public discovery, search, filters, SEO, multilingual profile presentation and controlled public media delivery are implemented on `phase-5/public-discovery`; final CI, review and merge gates remain.
+- Phase 5 — public discovery, search, filters, SEO, multilingual profile presentation and controlled public media delivery merged to `main` in PR #8. PHP 8.5/8.6 CI passed with 98 tests and 0 failures; preflight, DB, route/asset smoke, Semgrep and Gitleaks passed.
 
 This is an independent implementation. No historical V-Prive source or assets have been imported.
 
