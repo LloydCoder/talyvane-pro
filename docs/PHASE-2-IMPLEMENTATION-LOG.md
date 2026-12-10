@@ -22,7 +22,15 @@ Phase 2 code is implemented on `phase-2/design-system-and-public-site` and track
 
 ## Verification
 
-The earlier Phase 2.1 slice passed PHP 8.5 and PHP 8.6, MySQL 8.4 integration, preflight, DB connectivity, HTTP smoke tests, Semgrep and Gitleaks. The final theme/accessibility refinements add further tests; their new CI results must be recorded before PR merge.
+Final verification on commit 44986e887d793f6964294c4af51aa51d32d33c3d:
+- PHP 8.5: 34 tests passed, 0 failed; lint, MySQL 8.4 migration integration, preflight, DB connectivity and HTTP smoke tests passed.
+- PHP 8.6: 34 tests passed, 0 failed; the same integration, preflight, connectivity and HTTP smoke checks passed.
+- Semgrep PHP security analysis: 0 findings across 21 PHP files and 23 rules.
+- Gitleaks: 200 commits scanned; no leaks found.
+- CI run: https://github.com/LloydCoder/talyvane-pro/actions/runs/48515017461
+- Security run: https://github.com/LloydCoder/talyvane-pro/actions/runs/48515017695
+
+All automated Phase 2 acceptance checks passed. Manual accessibility, real-device, Lighthouse, host, legal, provider and IP-clearance gates remain outstanding.
 
 ## Explicit limitations
 
