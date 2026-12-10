@@ -31,6 +31,7 @@ final class AvailabilityReservationService
         string $startsAtUtc,
         string $endsAtUtc,
         string $expiresAtUtc,
+        int $authLevel = 1,
     ): string {
         $start = self::utc($startsAtUtc);
         $end = self::utc($endsAtUtc);
@@ -43,7 +44,7 @@ final class AvailabilityReservationService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, companion_profile_id, status
+                'SELECT id, client_user_id, companion_profile_id, assigned_concierge_user_id, status
                  FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
@@ -56,9 +57,10 @@ final class AvailabilityReservationService
                 $conciergeUserId,
                 'booking.manage',
                 ['owner_id' => (string) $booking['client_user_id']],
-                2
-            )) {
-                throw new DomainException('Concierge is not authorized to reserve this booking.');
+                $authLevel
+            ) || !is_string($booking['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])) {
+                throw new DomainException('Only the assigned MFA-authenticated concierge may reserve this booking.');
             }
 
             $windowQuery = $this->pdo->prepare(
@@ -115,6 +117,24 @@ final class AvailabilityReservationService
                 'start' => $start->format('Y-m-d H:i:s'), 'end' => $end->format('Y-m-d H:i:s'),
                 'expires' => $expiry->format('Y-m-d H:i:s'), 'created' => $nowSql,
             ]);
+            $sequence = $this->pdo->prepare(
+                'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
+            );
+            $sequence->execute(['booking' => $bookingId]);
+            $event = $this->pdo->prepare(
+                'INSERT INTO booking_events
+                 (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
+                  reason_code, context_json, occurred_at)
+                 VALUES (:booking, :sequence, \'ACCEPTED\', \'ACCEPTED\', :actor, \'CONCIERGE\',
+                         \'AVAILABILITY_HELD\', :context, :occurred)'
+            );
+            $event->execute([
+                'booking' => $bookingId,
+                'sequence' => (int) $sequence->fetchColumn(),
+                'actor' => $conciergeUserId,
+                'context' => json_encode(['availability_hold_id' => $holdId], JSON_THROW_ON_ERROR),
+                'occurred' => $nowSql,
+            ]);
             $this->pdo->commit();
             return $holdId;
         } catch (Throwable $exception) {
@@ -125,17 +145,17 @@ final class AvailabilityReservationService
         }
     }
 
-    public function release(string $holdId, string $conciergeUserId): void
+    public function release(string $holdId, string $conciergeUserId, int $authLevel = 1): void
     {
-        $this->setStatus($holdId, $conciergeUserId, 'RELEASED');
+        $this->setStatus($holdId, $conciergeUserId, 'RELEASED', $authLevel);
     }
 
-    private function setStatus(string $holdId, string $conciergeUserId, string $status): void
+    private function setStatus(string $holdId, string $conciergeUserId, string $status, int $authLevel): void
     {
         $this->pdo->beginTransaction();
         try {
             $query = $this->pdo->prepare(
-                'SELECT h.id, h.status, h.expires_at, b.client_user_id
+                'SELECT h.id, h.booking_id, h.status, h.expires_at, b.client_user_id, b.assigned_concierge_user_id
                  FROM booking_availability_holds h
                  INNER JOIN booking_requests b ON b.id = h.booking_id
                  WHERE h.id = :id FOR UPDATE'
@@ -149,9 +169,10 @@ final class AvailabilityReservationService
                 $conciergeUserId,
                 'booking.manage',
                 ['owner_id' => (string) $hold['client_user_id']],
-                2
-            )) {
-                throw new DomainException('Concierge is not authorized to change this hold.');
+                $authLevel
+            ) || !is_string($hold['assigned_concierge_user_id'])
+                || !hash_equals($conciergeUserId, $hold['assigned_concierge_user_id'])) {
+                throw new DomainException('Only the assigned MFA-authenticated concierge may change this hold.');
             }
             if ($status === 'CONFIRMED'
                 && new DateTimeImmutable((string) $hold['expires_at'], new DateTimeZone('UTC'))
@@ -161,6 +182,58 @@ final class AvailabilityReservationService
             $update = $this->pdo->prepare('UPDATE booking_availability_holds SET status = :status WHERE id = :id');
             $update->execute(['status' => $status, 'id' => $holdId]);
             $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public function expireDue(int $limit = 50): int
+    {
+        if ($limit < 1 || $limit > 100) {
+            throw new DomainException('Availability expiry batch must be between 1 and 100.');
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->query(
+                "SELECT id, booking_id FROM booking_availability_holds
+                 WHERE status = 'HELD'
+                   AND (expires_at <= UTC_TIMESTAMP() OR ends_at_utc <= UTC_TIMESTAMP())
+                 ORDER BY expires_at, id LIMIT " . $limit . " FOR UPDATE SKIP LOCKED"
+            );
+            $holds = $query->fetchAll(PDO::FETCH_ASSOC);
+            $count = 0;
+            foreach ($holds as $hold) {
+                $update = $this->pdo->prepare(
+                    "UPDATE booking_availability_holds SET status = 'EXPIRED'
+                     WHERE id = :id AND status = 'HELD'"
+                );
+                $update->execute(['id' => $hold['id']]);
+                if ($update->rowCount() !== 1) {
+                    continue;
+                }
+                $sequence = $this->pdo->prepare(
+                    'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
+                );
+                $sequence->execute(['booking' => $hold['booking_id']]);
+                $event = $this->pdo->prepare(
+                    'INSERT INTO booking_events
+                     (booking_id, sequence_number, from_state, to_state, actor_role, reason_code, context_json, occurred_at)
+                     SELECT :booking, :sequence, status, status, \'SYSTEM\', \'AVAILABILITY_HOLD_EXPIRED\',
+                            :context, UTC_TIMESTAMP()
+                     FROM booking_requests WHERE id = :booking'
+                );
+                $event->execute([
+                    'booking' => $hold['booking_id'],
+                    'sequence' => (int) $sequence->fetchColumn(),
+                    'context' => json_encode(['availability_hold_id' => $hold['id']], JSON_THROW_ON_ERROR),
+                ]);
+                ++$count;
+            }
+            $this->pdo->commit();
+            return $count;
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
