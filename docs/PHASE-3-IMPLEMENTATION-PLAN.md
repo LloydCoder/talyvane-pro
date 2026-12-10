@@ -39,6 +39,7 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Session rotation, logout, per-account revocation, 30-minute idle timeout and 8-hour absolute timeout.
 - [x] TOTP MFA (RFC 6238), encrypted secrets, replay prevention, 5-attempt/15-minute enrollment expiry, 10 single-use recovery codes.
 - [x] MFA challenges expire after five minutes and allow at most five attempts.
+- [x] Account-wide MFA failure budget persists across separately issued challenges: five failed responses in a 15-minute rolling window trigger a 15-minute block; successful MFA clears the budget.
 - [x] Elevated sessions are issued only from a recent, single-use, database-recorded successful MFA challenge; session rotation cannot raise assurance.
 - [x] Privileged roles require MFA; MFA elevation rotates the session and issues auth level 2.
 - [x] Required-MFA users cannot remove their last active factor; factor removal revokes sessions.
