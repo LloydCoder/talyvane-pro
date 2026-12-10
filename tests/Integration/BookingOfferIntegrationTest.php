@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Talyvane\Booking\BookingOfferService;
 use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingConfirmationService;
+use Talyvane\Booking\BookingCompletionService;
 use Talyvane\Booking\BookingConfirmationEligibilityPolicy;
 use Talyvane\Booking\BookingPortalQueryService;
 use Talyvane\Booking\BookingActivityConsentPolicy;
@@ -37,6 +38,7 @@ return [
         $offers = new BookingOfferService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $operations = new BookingConciergeOperationsService($pdo, $authorization, approvedJurisdictions: ['NG']);
         $availability = new AvailabilityReservationService($pdo, $authorization);
+        $completion = new BookingCompletionService($pdo, $authorization);
         $activityConsent = new BookingActivityConsentService($pdo, new BookingActivityConsentPolicy(['COMPANIONSHIP']), ['NG']);
         $sessions = new SessionService($pdo);
         $cipher = new PrivatePayloadCipher(['v1' => random_bytes(32)], 'v1', random_bytes(32));
@@ -412,6 +414,55 @@ return [
         }
         if (!$blockedConsentRejected) {
             throw new RuntimeException('Activity consent must be blocked by a non-cleared safeguarding decision.');
+        }
+        $pdo->prepare(
+            "UPDATE booking_safeguarding_reviews SET superseded_at = UTC_TIMESTAMP()
+             WHERE booking_id = :booking AND superseded_at IS NULL"
+        )->execute(['booking' => $acceptedBookingId]);
+        $pdo->prepare(
+            "INSERT INTO booking_safeguarding_reviews
+             (id, booking_id, reviewer_user_id, outcome, reason_code, reviewed_at)
+             VALUES (:id, :booking, :reviewer, 'CLEARED', 'TEST_RESTORED_CLEARANCE', UTC_TIMESTAMP())"
+        )->execute([
+            'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+            'booking' => $acceptedBookingId,
+            'reviewer' => $safetyReviewerId,
+        ]);
+        $completionWindowId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_windows
+             (id, companion_profile_id, starts_at_utc, ends_at_utc, status, created_at, updated_at)
+             VALUES (:id, :profile, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'OPEN', UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+        )->execute(['id' => $completionWindowId, 'profile' => $profileId]);
+        $completionHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_holds
+             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
+             VALUES (:id, :booking, :window, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), 'CONFIRMED',
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY), UTC_TIMESTAMP())"
+        )->execute(['id' => $completionHoldId, 'booking' => $acceptedBookingId, 'window' => $completionWindowId]);
+        $wrongCompleterRejected = false;
+        try {
+            $completion->complete($acceptedBookingId, $secondConciergeId, 2, 'SERVICE_COMPLETED');
+        } catch (DomainException $exception) {
+            $wrongCompleterRejected = str_contains($exception->getMessage(), 'assigned');
+        }
+        if (!$wrongCompleterRejected) {
+            throw new RuntimeException('Only the assigned concierge may complete a booking.');
+        }
+        $completionReviewId = $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED');
+        if (!hash_equals($completionReviewId, $completion->complete($acceptedBookingId, $conciergeId, 2, 'SERVICE_COMPLETED'))) {
+            throw new RuntimeException('Completion retries must return the original review without duplicate events.');
+        }
+        $completedStatus = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
+        $completedStatus->execute(['id' => $acceptedBookingId]);
+        $completedHold = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
+        $completedHold->execute(['id' => $completionHoldId]);
+        if ($completedStatus->fetchColumn() !== 'COMPLETED'
+            || $completedHold->fetchColumn() !== 'RELEASED') {
+            throw new RuntimeException('Completion must atomically close the booking and release confirmed availability.');
         }
 
         [$expiredBookingId, $expiredOfferId] = $runOffer('OFFER_EXPIRE_' . bin2hex(random_bytes(4)));
