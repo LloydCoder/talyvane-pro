@@ -11,6 +11,7 @@ use Talyvane\Core\Security\CsrfToken;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\AuthenticationService;
 use Talyvane\Identity\Mfa\MfaService;
+use Talyvane\Identity\LoginThrottle;
 use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
 
@@ -23,6 +24,7 @@ final class IdentityHttpController
         private readonly AuthenticationService $authentication,
         private readonly SessionService $sessions,
         private readonly MfaService $mfa,
+        private readonly LoginThrottle $actionThrottle,
         private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
@@ -59,6 +61,9 @@ final class IdentityHttpController
         if (!$this->validAnonymousCsrf()) {
             return $this->json(['status' => 'REQUEST_REJECTED'], 403);
         }
+        if (!$this->allowAnonymousAction('registration')) {
+            return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
+        }
 
         $email = $this->postString('email');
         $password = $this->postString('password');
@@ -82,6 +87,9 @@ final class IdentityHttpController
         if (!$this->validAnonymousCsrf()) {
             return $this->json(['status' => 'REQUEST_REJECTED'], 403);
         }
+        if (!$this->allowAnonymousAction('email-verification')) {
+            return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
+        }
 
         $email = $this->postString('email');
         if ($email !== null) {
@@ -99,6 +107,9 @@ final class IdentityHttpController
     {
         if (!$this->validAnonymousCsrf()) {
             return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        if (!$this->allowAnonymousAction('password-reset')) {
+            return $this->json(['status' => 'REQUEST_ACCEPTED'], 202);
         }
 
         $email = $this->postString('email');
@@ -350,6 +361,18 @@ final class IdentityHttpController
             'Cache-Control' => 'no-store',
             'Set-Cookie' => $this->anonymousCsrfCookie($csrf),
         ]);
+    }
+
+    private function allowAnonymousAction(string $action): bool
+    {
+        $ipAddress = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $bucket = $action . '@identity.talyvane';
+        if ($this->actionThrottle->isBlocked($bucket, $ipAddress)) {
+            return false;
+        }
+
+        $this->actionThrottle->recordFailure($bucket, $ipAddress);
+        return true;
     }
 
     private function anonymousCsrfCookieName(): string
