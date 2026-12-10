@@ -291,6 +291,34 @@ return [
                     throw $exception;
                 }
             }
+            // MFA failure budgets persist across newly issued challenges for the same account.
+            for ($failureIndex = 0; $failureIndex < 5; ++$failureIndex) {
+                $freshChallenge = $loginFlow->login(
+                    $bootstrapEmail,
+                    'initial administrator passphrase 2026',
+                    '203.0.113.20',
+                    null,
+                    $now + 100 + $failureIndex
+                );
+                if ($freshChallenge->status !== 'MFA_REQUIRED' || $freshChallenge->challengeToken === null) {
+                    throw new RuntimeException('A fresh MFA challenge should be issued before the account-wide failure budget is exhausted.');
+                }
+                $rejected = $loginFlow->completeMfa($freshChallenge->challengeToken, 'not-a-valid-code', $now + 110 + $failureIndex);
+                if ($rejected->status !== 'DENIED') {
+                    throw new RuntimeException('An invalid MFA response must be denied.');
+                }
+            }
+            $blockedLogin = $loginFlow->login(
+                $bootstrapEmail,
+                'initial administrator passphrase 2026',
+                '203.0.113.20',
+                null,
+                $now + 120
+            );
+            if ($blockedLogin->status !== 'DENIED' || $blockedLogin->challengeToken !== null) {
+                throw new RuntimeException('Repeated MFA failures across separate challenges must block further MFA challenge issuance.');
+            }
+
             $login = $loginFlow->login($email, 'new secure passphrase 2026', '203.0.113.10', null, $now + 60);
             if ($login->status !== 'MFA_REQUIRED' || $login->challengeToken === null) {
                 throw new RuntimeException('An enrolled MFA factor must require a separate login challenge.');
