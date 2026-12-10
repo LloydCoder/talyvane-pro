@@ -93,5 +93,24 @@ return [
         if ((int) $permission !== 1) {
             throw new RuntimeException('Concierge booking management must be explicitly granted and MFA-gated.');
         }
+
+        $repository = new BookingRepository($pdo, new AuthorizationService($pdo));
+        foreach (['CONFIRMED', 'COMPLETED'] as $protectedState) {
+            try {
+                $repository->transition(
+                    '00000000-0000-4000-8000-000000000000',
+                    '00000000-0000-4000-8000-000000000001',
+                    'CONCIERGE',
+                    $protectedState,
+                    ['client_age_verified' => true, 'companion_age_verified' => true]
+                );
+            } catch (DomainException $exception) {
+                if (!str_contains($exception->getMessage(), 'dedicated verified workflow coordinators')) {
+                    throw $exception;
+                }
+                continue;
+            }
+            throw new RuntimeException('Direct repository transitions must not bypass verified confirmation/completion coordinators.');
+        }
     },
 ];
