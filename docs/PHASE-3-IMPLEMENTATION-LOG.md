@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 3 implementation is being completed on branch phase-3/identity-access-complete. The kickoff architecture and initial credential/CSRF primitives merged in PR #4. The full implementation is being delivered as a separate reviewed change set.
+Phase 3 implementation candidate is on branch `phase-3/identity-access-complete` and tracked in PR #5. The kickoff architecture and initial credential/CSRF primitives merged in PR #4.
 
 ## Implemented code
 
@@ -26,7 +26,7 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 - TOTP uses RFC 6238; secrets are encrypted with AES-256-GCM using a domain-separated HKDF key and authenticated associated data bound to the user and factor IDs; ciphertext is versioned.
 - Enrollment expires after 15 minutes and locks after five invalid confirmation attempts.
 - TOTP steps cannot be replayed. Ten recovery codes are generated once, stored as hashes and consumed once.
-- MFA challenge lifetime is five minutes, with five attempts. A successful challenge creates a short-lived, one-use database proof; only that proof can issue an auth-level-2 session. Session rotation preserves the existing assurance level and cannot elevate it. Required-MFA roles cannot remove their final active factor.
+- MFA challenge lifetime is five minutes, with five attempts. A separate account-wide database throttle persists invalid MFA responses across newly issued challenges: five failures in a 15-minute window block further challenges for 15 minutes; successful MFA clears the budget. A successful challenge creates a short-lived, one-use database proof; only that proof can issue an auth-level-2 session. Session rotation preserves the existing assurance level and cannot elevate it. Required-MFA roles cannot remove their final active factor.
 - Successful MFA rotates the session and upgrades the application auth level to 2.
 
 ### Authorization and verification
@@ -51,10 +51,11 @@ Phase 3 implementation is being completed on branch phase-3/identity-access-comp
 
 - Acceptance tests were committed before implementation; the initial red run failed because the Phase 3 classes did not exist.
 - Unit tests cover lifecycle transitions, deny-by-default and scoped authorization, TOTP RFC vectors/replay, session policy/cookies, verification fail-closed behavior, webhook signatures and email-link safety.
-- MySQL integration tests cover account registration, token digest storage, email verification, password reset, session revocation, MFA challenge/replay/recovery, login throttling, dual-control role assignment, age verification, webhook replay, account suspension and migration rollback/reapply.
-- Latest verified GitHub Actions run: PHP 8.5.13 and PHP 8.6.0 both passed 68 tests with 0 failures against MySQL 8.4; lint, application preflight, database connectivity and public route/asset smoke tests passed. The smoke suite also confirms `/account/csrf` returns 404 while identity endpoints are disabled by default.
-- Latest security run: Semgrep PHP security analysis passed and Gitleaks full-history secret scanning passed.
-- These results validate the tested GitHub commit, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
+- MySQL integration tests cover account registration, token digest storage, email verification, password reset, session revocation, MFA challenge/replay/recovery and cross-challenge account-wide MFA throttling, login throttling, dual-control role assignment, age verification, webhook replay, account suspension and migration rollback/reapply.
+- The original candidate passed PHP 8.5.13 and PHP 8.6.0 with 68 tests per runtime, MySQL 8.4, lint, preflight, DB connectivity, route/asset smoke tests, Semgrep and Gitleaks.
+- A subsequent forensic review identified and fixed a cross-challenge MFA brute-force weakness. A regression test exercises five separate challenges; the HTTP runtime is wired to the same persistent throttle service.
+- The revised head is undergoing a fresh full PHP 8.5/8.6, MySQL 8.4, Semgrep and Gitleaks run. Do not treat the original candidate's green result as verification of the revised head.
+- These results validate GitHub CI only, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
 
 ## Explicitly deferred / external gates
 
