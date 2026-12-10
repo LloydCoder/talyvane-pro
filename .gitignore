@@ -29,3 +29,6 @@
 Thumbs.db
 .idea/
 .vscode/
+
+# Private runtime media must never be committed
+/var/private-media/
