@@ -203,10 +203,11 @@ final class PublicDiscoveryQueryService
         ];
 
         if ($filters->query !== '') {
-            $search = '%' . addcslashes($filters->query, '\\%_') . '%';
-            $conditions[] = "(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.display_name')) LIKE :search_name
-                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.headline')) LIKE :search_headline
-                OR JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.biography')) LIKE :search_biography)";
+            $normalizedSearch = function_exists('mb_strtolower') ? mb_strtolower($filters->query, 'UTF-8') : strtolower($filters->query);
+            $search = '%' . addcslashes($normalizedSearch, '\\%_') . '%';
+            $conditions[] = "(LOWER(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.display_name'))) LIKE :search_name
+                OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.headline'))) LIKE :search_headline
+                OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(r.snapshot_json, '$.biography'))) LIKE :search_biography)";
             $parameters['search_name'] = $search;
             $parameters['search_headline'] = $search;
             $parameters['search_biography'] = $search;
