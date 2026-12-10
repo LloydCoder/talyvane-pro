@@ -7,6 +7,7 @@ namespace Talyvane\Identity;
 use PDO;
 use Throwable;
 use Talyvane\Identity\Security\TokenDigest;
+use Talyvane\Identity\Security\PasswordPolicy;
 use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Session\SessionService;
 
@@ -286,11 +287,7 @@ final class AccountService
 
     private static function validatePassword(string $password): void
     {
-        $characters = preg_match_all('/./us', $password);
-        $characterCount = $characters === false ? strlen($password) : $characters;
-        if ($characterCount < 15 || strlen($password) > 1024) {
-            throw new \InvalidArgumentException('Password must contain at least 15 characters and no more than 1024 bytes.');
-        }
+        PasswordPolicy::assertValid($password, 15);
     }
 
     private static function uuid(): string
