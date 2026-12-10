@@ -454,6 +454,16 @@ return [
             }
 
             $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
+            $reviewerRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='verification_reviewer'");
+            $reviewerRole->execute();
+            $reviewerRoleId = $reviewerRole->fetchColumn();
+            if (!is_string($reviewerRoleId) && !is_int($reviewerRoleId)) {
+                throw new RuntimeException('Verification reviewer role must exist for webhook assignment cleanup coverage.');
+            }
+            $pdo->prepare('UPDATE verification_cases SET assigned_reviewer_id=:reviewer WHERE id=:case')
+                ->execute(['reviewer' => $userId, 'case' => $providerCase]);
+            $pdo->prepare("INSERT INTO user_roles (user_id, role_id, scope_type, scope_id) VALUES (:user, :role, 'case', :case)")
+                ->execute(['user' => $userId, 'role' => $reviewerRoleId, 'case' => $providerCase]);
             $eventId = 'evt_' . bin2hex(random_bytes(8));
             $timestamp = time();
             $secret = str_repeat('x', 32);
@@ -479,6 +489,11 @@ return [
                 $timestamp
             )) {
                 throw new RuntimeException('A verified, unexpired provider result was not applied.');
+            }
+            $reviewerGrant = $pdo->prepare("SELECT COUNT(*) FROM user_roles WHERE user_id=:user AND role_id=:role AND scope_type='case' AND scope_id=:case");
+            $reviewerGrant->execute(['user' => $userId, 'role' => $reviewerRoleId, 'case' => $providerCase]);
+            if ((int) $reviewerGrant->fetchColumn() !== 0) {
+                throw new RuntimeException('A provider-finalized verification case must revoke its scoped reviewer role.');
             }
             if ($verification->applyProviderWebhook(
                 $providerCase,

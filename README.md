@@ -9,7 +9,7 @@ A premium, modular PHP companionship and lifestyle platform featuring an elegant
 - Phase 2 — Maison Privé design system and public frontend foundation merged to `main` in PR #3.
 - Phase 3 — identity, authentication, MFA, session assurance, scoped RBAC and verification services merged to `main` in PR #5.
 - Phase 4 — companion profile lifecycle, publication consent, media rights, moderation, categories, badges, agency affiliations, verification operations and private admin/companion workspaces merged to `main` in PR #7. PHP 8.5/8.6 CI passed with 80 tests and 0 failures on each version; application preflight, DB connectivity, route/asset smoke tests, Semgrep and Gitleaks passed.
-- Phase 5 — public discovery, search, filters, SEO, multilingual profile presentation and controlled public media delivery is now underway on `phase-5/public-discovery` (Issue #8).
+- Phase 5 — public discovery, search, filters, SEO, multilingual profile presentation and controlled public media delivery are implemented on `phase-5/public-discovery`; final CI, review and merge gates remain.
 
 This is an independent implementation. No historical V-Prive source or assets have been imported.
 
