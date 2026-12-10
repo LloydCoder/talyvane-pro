@@ -55,7 +55,13 @@ jobs:
       - name: Lint PHP files
         run: make lint
       - name: Run unit and database integration tests
-        run: make test
+        shell: bash
+        run: |
+          set +e
+          php tests/run.php
+          status=$?
+          echo "TEST_RUNNER_EXIT_CODE=$status"
+          exit "$status"
       - name: Run application preflight
         run: make preflight
       - name: Verify database connectivity
