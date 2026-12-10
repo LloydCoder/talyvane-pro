@@ -169,6 +169,7 @@ final class BookingIntakeService
                 'SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM booking_events WHERE booking_id = :booking'
             );
             $sequenceQuery->execute(['booking' => $bookingId]);
+            $sequence = (int) $sequenceQuery->fetchColumn();
             $event = $this->pdo->prepare(
                 'INSERT INTO booking_events
                  (booking_id, sequence_number, from_state, to_state, actor_user_id, actor_role,
@@ -178,7 +179,7 @@ final class BookingIntakeService
             );
             $fieldNames = array_keys(json_decode($incoming, true, 8, JSON_THROW_ON_ERROR));
             $event->execute([
-                'booking' => $bookingId, 'sequence' => (int) $sequenceQuery->fetchColumn(),
+                'booking' => $bookingId, 'sequence' => $sequence,
                 'actor' => $identity->userId,
                 'context' => json_encode(['field_names' => $fieldNames], JSON_THROW_ON_ERROR),
                 'occurred' => $now,
@@ -194,7 +195,7 @@ final class BookingIntakeService
                              'PENDING', 0, :available, :created)"
                 );
                 $notify->execute([
-                    'booking' => $bookingId, 'sequence' => (int) $sequenceQuery->fetchColumn(),
+                    'booking' => $bookingId, 'sequence' => $sequence,
                     'recipient' => $booking['assigned_concierge_user_id'], 'available' => $now, 'created' => $now,
                 ]);
             }
