@@ -157,6 +157,16 @@ return new class implements Migration {
             $serviceInsert->execute(['code' => $code, 'name' => $name, 'created' => $createdAt]);
         }
 
+        $pdo->exec("CREATE TABLE market_service_policy_sequences (
+            jurisdiction_id CHAR(36) NOT NULL,
+            service_code VARCHAR(48) NOT NULL,
+            last_version INT UNSIGNED NOT NULL DEFAULT 0,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (jurisdiction_id, service_code),
+            CONSTRAINT fk_market_policy_sequence_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
+            CONSTRAINT fk_market_policy_sequence_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
         $pdo->exec("CREATE TABLE market_service_policy_versions (
             id CHAR(36) NOT NULL PRIMARY KEY,
             jurisdiction_id CHAR(36) NOT NULL,
@@ -329,6 +339,7 @@ return new class implements Migration {
         foreach ([
             'market_service_policy_events',
             'market_service_policy_current',
+            'market_service_policy_sequences',
             'market_service_policy_workflow',
             'market_service_policy_versions',
             'market_service_catalog',
