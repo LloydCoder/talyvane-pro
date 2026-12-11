@@ -138,13 +138,32 @@ final class WebAuthnService
         }
         if (!$credential instanceof PublicKeyCredential
             || !$credential->response instanceof AuthenticatorAttestationResponse
-            || $credential->type !== PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY) {
+            || $credential->type !== PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY
+            || $credential->rawId === '' || strlen($credential->rawId) > 1024) {
             return false;
         }
 
         $challenge = $credential->response->clientDataJSON->challenge;
         $this->pdo->beginTransaction();
         try {
+            $sessionQuery = $this->pdo->prepare(
+                "SELECT s.id FROM auth_sessions s
+                 INNER JOIN users u ON u.id = s.user_id
+                 WHERE s.id = :session_id AND s.user_id = :user_id AND s.auth_level >= 2
+                   AND s.revoked_at IS NULL AND s.expires_at > :now
+                   AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                 FOR UPDATE"
+            );
+            $sessionQuery->execute([
+                'session_id' => $sessionId,
+                'user_id' => $userId,
+                'now' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            if (!is_string($sessionQuery->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
             $query = $this->pdo->prepare(
                 "SELECT id, options_json FROM webauthn_challenges
                  WHERE challenge_hash = :challenge_hash AND user_id = :user_id
@@ -180,8 +199,7 @@ final class WebAuthnService
             );
             if (!hash_equals($credential->rawId, $record->publicKeyCredentialId)
                 || !hash_equals($userId, $record->userHandle)) {
-                $this->pdo->rollBack();
-                return false;
+                throw new RuntimeException('The passkey response is not bound to the expected account.');
             }
 
             $credentialHash = hash('sha256', $record->publicKeyCredentialId);
@@ -190,8 +208,7 @@ final class WebAuthnService
             );
             $duplicate->execute(['credential_hash' => $credentialHash]);
             if (is_string($duplicate->fetchColumn())) {
-                $this->pdo->rollBack();
-                return false;
+                throw new RuntimeException('This passkey is already registered.');
             }
 
             $insert = $this->pdo->prepare(
@@ -230,6 +247,7 @@ final class WebAuthnService
                 $this->pdo->rollBack();
             }
             if ((string) $exception->getCode() === '23000') {
+                $this->consumeRegistrationChallenge($userId, $sessionId, hash('sha256', $challenge), $now);
                 return false;
             }
             throw $exception;
@@ -237,6 +255,7 @@ final class WebAuthnService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            $this->consumeRegistrationChallenge($userId, $sessionId, hash('sha256', $challenge), $now);
             return false;
         }
     }
@@ -313,7 +332,8 @@ final class WebAuthnService
         }
         if (!$credential instanceof PublicKeyCredential
             || !$credential->response instanceof AuthenticatorAssertionResponse
-            || $credential->type !== PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY) {
+            || $credential->type !== PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY
+            || $credential->rawId === '' || strlen($credential->rawId) > 1024) {
             return null;
         }
 
@@ -409,8 +429,8 @@ final class WebAuthnService
 
             $currentCounter = $credential->response->authenticatorData->signCount;
             $counterAnomaly = $previousCounter > 0 && $currentCounter > 0 && $currentCounter <= $previousCounter;
-            if ($counterAnomaly) {
-                $record->counter = max($previousCounter, $currentCounter);
+            if ($currentCounter < $previousCounter) {
+                $record->counter = $previousCounter;
             }
 
             $updateCredential = $this->pdo->prepare(
@@ -520,6 +540,24 @@ final class WebAuthnService
         ]);
         $decoded = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
         return is_array($decoded) ? $decoded : [];
+    }
+
+    private function consumeRegistrationChallenge(
+        string $userId,
+        string $sessionId,
+        string $challengeHash,
+        int $now
+    ): void {
+        $this->pdo->prepare(
+            "UPDATE webauthn_challenges SET consumed_at = :date
+             WHERE challenge_hash = :hash AND user_id = :user_id AND session_id = :session_id
+               AND purpose = 'REGISTRATION' AND consumed_at IS NULL"
+        )->execute([
+            'date' => gmdate('Y-m-d H:i:s', $now),
+            'hash' => $challengeHash,
+            'user_id' => $userId,
+            'session_id' => $sessionId,
+        ]);
     }
 
     private function recordFailedAuthentication(
