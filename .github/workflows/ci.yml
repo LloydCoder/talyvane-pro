@@ -59,6 +59,7 @@ jobs:
         run: |
           composer validate --strict --no-check-publish
           composer install --no-interaction --prefer-dist --no-progress --no-scripts
+          composer check-platform-reqs
           composer audit --locked --no-interaction
       - name: Verify Argon2id capability
         run: |
