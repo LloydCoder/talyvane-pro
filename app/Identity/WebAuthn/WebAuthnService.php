@@ -605,7 +605,9 @@ final class WebAuthnService
 
             $date = gmdate('Y-m-d H:i:s', $now);
             $revoke = $this->pdo->prepare(
-                'UPDATE webauthn_credentials SET revoked_at = :revoked_at, credential_record_json = :empty_record
+                'UPDATE webauthn_credentials SET revoked_at = :revoked_at, credential_record_json = :empty_record,
+                 sign_count = 0, backup_eligible = NULL, backup_status = NULL,
+                 uv_initialized = NULL, counter_anomaly_at = NULL, display_name = NULL
                  WHERE id = :id AND user_id = :user_id AND revoked_at IS NULL'
             );
             $revoke->execute([
