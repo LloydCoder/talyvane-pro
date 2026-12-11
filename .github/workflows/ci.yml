@@ -3,6 +3,8 @@ name: PHP CI
 on:
   push:
     branches: [main, 'phase-**']
+    paths-ignore:
+      - composer.json
   pull_request:
     branches: [main, 'phase-**']
 
