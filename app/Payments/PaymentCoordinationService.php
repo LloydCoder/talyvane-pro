@@ -691,7 +691,7 @@ final class PaymentCoordinationService
         return $identity;
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string|null> */
     private function booking(string $bookingId): array
     {
         $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status, assigned_concierge_user_id FROM booking_requests WHERE id = :id LIMIT 1 FOR UPDATE');
