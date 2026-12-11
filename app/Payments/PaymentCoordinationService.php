@@ -479,7 +479,7 @@ final class PaymentCoordinationService
     /** @return array<string, string> */
     private function booking(string $bookingId): array
     {
-        $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status FROM booking_requests WHERE id = :id LIMIT 1');
+        $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status FROM booking_requests WHERE id = :id LIMIT 1 FOR UPDATE');
         $query->execute(['id' => $bookingId]);
         $booking = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($booking)) {
