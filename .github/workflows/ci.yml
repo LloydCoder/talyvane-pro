@@ -55,6 +55,11 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, fileinfo, mbstring, gd
           coverage: none
+      - name: Validate and install locked Composer dependencies
+        run: |
+          composer validate --strict --no-check-publish
+          composer install --locked --no-interaction --prefer-dist --no-progress --no-scripts
+          composer audit --locked --no-interaction
       - name: Verify Argon2id capability
         run: |
           php -r 'if (!defined("PASSWORD_ARGON2ID") || !in_array("argon2id", password_algos(), true)) { fwrite(STDERR, "Argon2id support is required.\\n"); exit(1); }'
