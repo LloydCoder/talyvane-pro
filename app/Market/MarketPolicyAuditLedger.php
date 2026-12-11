@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Talyvane\Market;
 
 use DomainException;
-use JsonException;
 use PDO;
 use Throwable;
 
@@ -135,7 +134,7 @@ final class MarketPolicyAuditLedger
             $toState,
             $actorUserId,
             $reason,
-            $metadataJson,
+            $metadata,
             $occurredAt,
             $previousHash
         );
@@ -210,6 +209,16 @@ final class MarketPolicyAuditLedger
                 || ($row['previous_event_hash'] === null ? null : (string) $row['previous_event_hash']) !== $previousHash) {
                 return false;
             }
+            try {
+                $metadata = $row['metadata_json'] === null
+                    ? null
+                    : json_decode((string) $row['metadata_json'], true, 32, JSON_THROW_ON_ERROR);
+                if ($metadata !== null && !is_array($metadata)) {
+                    return false;
+                }
+            } catch (Throwable) {
+                return false;
+            }
             $event = self::eventData(
                 (string) $row['id'],
                 (string) $row['jurisdiction_id'],
@@ -221,7 +230,7 @@ final class MarketPolicyAuditLedger
                 (string) $row['to_state'],
                 (string) $row['actor_user_id'],
                 $row['reason'] === null ? '' : (string) $row['reason'],
-                $row['metadata_json'] === null ? null : (string) $row['metadata_json'],
+                $metadata,
                 (string) $row['occurred_at'],
                 $previousHash
             );
@@ -279,7 +288,7 @@ final class MarketPolicyAuditLedger
         string $toState,
         string $actorUserId,
         string $reason,
-        ?string $metadataJson,
+        ?array $metadata,
         string $occurredAt,
         ?string $previousHash
     ): array {
@@ -294,7 +303,7 @@ final class MarketPolicyAuditLedger
             'to_state' => $toState,
             'actor_user_id' => $actorUserId,
             'reason' => $reason,
-            'metadata_json' => $metadataJson,
+            'metadata_json' => $metadata,
             'occurred_at' => $occurredAt,
             'previous_event_hash' => $previousHash,
         ];
