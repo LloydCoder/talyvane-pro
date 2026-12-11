@@ -65,6 +65,8 @@ use Talyvane\Identity\Http\IdentityHttpController;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\VerificationQueueService;
 use Talyvane\Identity\Verification\VerificationService;
+use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
+use Talyvane\Identity\WebAuthn\WebAuthnService;
 use Talyvane\Presentation\ViewRenderer;
 use Talyvane\Payments\PaymentCoordinationService;
 use Talyvane\Payments\PublicPaymentMethodLogoQuery;
