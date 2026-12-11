@@ -372,7 +372,13 @@ final class WebAuthnService
             $authChallenge = $authQuery->fetch(PDO::FETCH_ASSOC);
             if (!is_array($authChallenge)
                 || !hash_equals((string) $authChallenge['user_id'], (string) $webauthnChallenge['user_id'])) {
-                $this->pdo->rollBack();
+                $date = gmdate('Y-m-d H:i:s', $now);
+                $this->pdo->prepare(
+                    'UPDATE webauthn_challenges SET consumed_at = :date
+                     WHERE id = :id AND consumed_at IS NULL'
+                )->execute(['date' => $date, 'id' => $webauthnChallenge['id']]);
+                $this->recordEvent((string) $webauthnChallenge['user_id'], 'WEBAUTHN_MFA_CHALLENGE_MISMATCH', $now);
+                $this->pdo->commit();
                 return null;
             }
 
