@@ -205,32 +205,59 @@ final class WebAuthnService
             }
 
             $credentialHash = hash('sha256', $record->publicKeyCredentialId);
+            $recordJson = $this->serializer->serialize($record, 'json');
+            $createdAt = gmdate('Y-m-d H:i:s', $now);
             $duplicate = $this->pdo->prepare(
-                'SELECT id FROM webauthn_credentials WHERE credential_id_hash = :credential_hash LIMIT 1 FOR UPDATE'
+                'SELECT id, user_id, revoked_at FROM webauthn_credentials
+                 WHERE credential_id_hash = :credential_hash LIMIT 1 FOR UPDATE'
             );
             $duplicate->execute(['credential_hash' => $credentialHash]);
-            if (is_string($duplicate->fetchColumn())) {
-                throw new RuntimeException('This passkey is already registered.');
+            $existing = $duplicate->fetch(PDO::FETCH_ASSOC);
+            if (is_array($existing)) {
+                if (!hash_equals((string) $existing['user_id'], $userId) || $existing['revoked_at'] === null) {
+                    throw new RuntimeException('This passkey is already registered to an account.');
+                }
+                $reactivate = $this->pdo->prepare(
+                    'UPDATE webauthn_credentials
+                     SET credential_record_json = :record, sign_count = :counter,
+                         backup_eligible = :backup_eligible, backup_status = :backup_status,
+                         uv_initialized = :uv_initialized, counter_anomaly_at = NULL,
+                         display_name = NULL, created_at = :created_at, last_used_at = NULL, revoked_at = NULL
+                     WHERE id = :id AND user_id = :user_id AND revoked_at IS NOT NULL'
+                );
+                $reactivate->execute([
+                    'record' => $recordJson,
+                    'counter' => $record->counter,
+                    'backup_eligible' => $record->backupEligible === null ? null : (int) $record->backupEligible,
+                    'backup_status' => $record->backupStatus === null ? null : (int) $record->backupStatus,
+                    'uv_initialized' => $record->uvInitialized === null ? null : (int) $record->uvInitialized,
+                    'created_at' => $createdAt,
+                    'id' => $existing['id'],
+                    'user_id' => $userId,
+                ]);
+                if ($reactivate->rowCount() !== 1) {
+                    throw new RuntimeException('The revoked passkey could not be reactivated.');
+                }
+            } else {
+                $insert = $this->pdo->prepare(
+                    'INSERT INTO webauthn_credentials
+                     (id, user_id, credential_id_hash, credential_record_json, sign_count,
+                      backup_eligible, backup_status, uv_initialized, created_at)
+                     VALUES (:id, :user_id, :credential_hash, :record, :counter,
+                             :backup_eligible, :backup_status, :uv_initialized, :created_at)'
+                );
+                $insert->execute([
+                    'id' => self::uuid(),
+                    'user_id' => $userId,
+                    'credential_hash' => $credentialHash,
+                    'record' => $recordJson,
+                    'counter' => $record->counter,
+                    'backup_eligible' => $record->backupEligible === null ? null : (int) $record->backupEligible,
+                    'backup_status' => $record->backupStatus === null ? null : (int) $record->backupStatus,
+                    'uv_initialized' => $record->uvInitialized === null ? null : (int) $record->uvInitialized,
+                    'created_at' => $createdAt,
+                ]);
             }
-
-            $insert = $this->pdo->prepare(
-                'INSERT INTO webauthn_credentials
-                 (id, user_id, credential_id_hash, credential_record_json, sign_count,
-                  backup_eligible, backup_status, uv_initialized, created_at)
-                 VALUES (:id, :user_id, :credential_hash, :record, :counter,
-                         :backup_eligible, :backup_status, :uv_initialized, :created_at)'
-            );
-            $insert->execute([
-                'id' => self::uuid(),
-                'user_id' => $userId,
-                'credential_hash' => $credentialHash,
-                'record' => $this->serializer->serialize($record, 'json'),
-                'counter' => $record->counter,
-                'backup_eligible' => $record->backupEligible === null ? null : (int) $record->backupEligible,
-                'backup_status' => $record->backupStatus === null ? null : (int) $record->backupStatus,
-                'uv_initialized' => $record->uvInitialized === null ? null : (int) $record->uvInitialized,
-                'created_at' => gmdate('Y-m-d H:i:s', $now),
-            ]);
 
             $consume = $this->pdo->prepare(
                 'UPDATE webauthn_challenges SET consumed_at = :consumed_at
