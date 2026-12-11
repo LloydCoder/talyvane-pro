@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Jurisdiction;
+namespace Talyvane\Jurisdiction;
 
 use DateTimeImmutable;
 use DateTimeZone;
@@ -75,12 +75,12 @@ final class JurisdictionPolicyService
 
     public static function validJurisdictionCode(string $code): bool
     {
-        return preg_match('/\\A(?:[A-Z]{2}|[A-Z]{2}-[A-Z0-9]{1,8})\\z/D', $code) === 1;
+        return preg_match('/\A(?:[A-Z]{2}|[A-Z]{2}-[A-Z0-9]{1,8})\z/D', $code) === 1;
     }
 
     public static function validServiceCode(string $code): bool
     {
-        return preg_match('/\\A[A-Z][A-Z0-9_]{1,47}\\z/D', $code) === 1;
+        return preg_match('/\A[A-Z][A-Z0-9_]{1,47}\z/D', $code) === 1;
     }
 
     /** @return array{allowed: false, reason: string, policy_id: null, policy_version: null} */
