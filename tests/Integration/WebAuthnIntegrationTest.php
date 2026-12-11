@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+use ParagonIE\ConstantTime\Base64UrlSafe;
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\Security\TokenDigest;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
+use Talyvane\Identity\WebAuthn\WebAuthnService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'creates session-bound passkey registration options and fails closed without an enrolled credential' => static function (): void {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+
+        $uuid = static function (): string {
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+            $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+            $hex = bin2hex($bytes);
+            return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+        };
+
+        $userId = $uuid();
+        $now = time();
+        $date = gmdate('Y-m-d H:i:s', $now);
+        $email = 'webauthn-' . bin2hex(random_bytes(5)) . '@example.test';
+
+        try {
+            $insertUser = $pdo->prepare(
+                "INSERT INTO users (id, email, email_normalized, password_hash, status, email_verified_at, created_at, updated_at)
+                 VALUES (:id, :email, :normalized, :password, 'ACTIVE', :verified, :created, :updated)"
+            );
+            $insertUser->execute([
+                'id' => $userId,
+                'email' => $email,
+                'normalized' => strtolower($email),
+                'password' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
+                'verified' => $date,
+                'created' => $date,
+                'updated' => $date,
+            ]);
+
+            $authChallengeId = $uuid();
+            $authToken = TokenDigest::generate();
+            $insertChallenge = $pdo->prepare(
+                'INSERT INTO auth_challenges (id, user_id, challenge_hash, attempts, expires_at, consumed_at, verified_at, created_at)
+                 VALUES (:id, :user_id, :hash, 0, :expires, :consumed, :verified, :created)'
+            );
+            $insertChallenge->execute([
+                'id' => $authChallengeId,
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash($authToken),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => $date,
+                'verified' => $date,
+                'created' => $date,
+            ]);
+
+            $sessions = new SessionService($pdo);
+            $grant = $sessions->createFromMfaChallenge($userId, $authChallengeId, $now);
+            $service = new WebAuthnService(
+                $pdo,
+                WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test', 'Maison Privé'),
+                $sessions,
+                new MfaAttemptThrottle($pdo)
+            );
+
+            $options = $service->beginRegistration($userId, $grant->sessionId, $now);
+            if (($options['rp']['id'] ?? null) !== 'example.test'
+                || ($options['attestation'] ?? null) !== 'none'
+                || ($options['authenticatorSelection']['userVerification'] ?? null) !== 'required'
+                || ($options['authenticatorSelection']['residentKey'] ?? null) !== 'required'
+                || !is_string($options['challenge'] ?? null)) {
+                throw new RuntimeException('Passkey creation options must require UV, discoverable credentials and none attestation.');
+            }
+
+            $challengeBytes = Base64UrlSafe::decodeNoPadding($options['challenge']);
+            $storedChallenge = $pdo->prepare(
+                "SELECT session_id, purpose, challenge_hash, expires_at FROM webauthn_challenges
+                 WHERE challenge_hash = :hash"
+            );
+            $storedChallenge->execute(['hash' => hash('sha256', $challengeBytes)]);
+            $stored = $storedChallenge->fetch();
+            if (!is_array($stored)
+                || $stored['session_id'] !== $grant->sessionId
+                || $stored['purpose'] !== 'REGISTRATION'
+                || !hash_equals((string) $stored['challenge_hash'], hash('sha256', $challengeBytes))
+                || strtotime((string) $stored['expires_at']) <= $now) {
+                throw new RuntimeException('Registration challenge must be short-lived and bound to the authenticated session.');
+            }
+
+            $loginChallengeId = $uuid();
+            $insertChallenge->execute([
+                'id' => $loginChallengeId,
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash(TokenDigest::generate()),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => null,
+                'verified' => null,
+                'created' => $date,
+            ]);
+            if ($service->beginAuthentication((string) $authToken, $now) !== null) {
+                throw new RuntimeException('A user without an enrolled passkey must not receive WebAuthn MFA options.');
+            }
+            if ($service->completeRegistration($userId, $grant->sessionId, '{invalid-json', $now)) {
+                throw new RuntimeException('Malformed browser credential data must be rejected.');
+            }
+        } finally {
+            $pdo->prepare('DELETE FROM users WHERE id = :id')->execute(['id' => $userId]);
+        }
+    },
+];
