@@ -61,7 +61,12 @@ final class PublicPaymentMethodLogoQuery
             $actualHash = hash_file('sha256', $path);
             $mime = function_exists('mime_content_type') ? mime_content_type($path) : false;
             $expectedMime = str_ends_with($asset, '.png') ? 'image/png' : 'image/webp';
-            if (!is_string($actualHash) || !hash_equals($expectedHash, $actualHash) || $mime !== $expectedMime) {
+            $bytes = filesize($path);
+            $imageInfo = @getimagesize($path);
+            if (!is_string($actualHash) || !hash_equals($expectedHash, $actualHash) || $mime !== $expectedMime
+                || !is_int($bytes) || $bytes < 1 || $bytes > 524288
+                || !is_array($imageInfo) || (int) ($imageInfo[0] ?? 0) < 1 || (int) ($imageInfo[0] ?? 0) > 1600
+                || (int) ($imageInfo[1] ?? 0) < 1 || (int) ($imageInfo[1] ?? 0) > 500) {
                 continue;
             }
             $methods[] = [
