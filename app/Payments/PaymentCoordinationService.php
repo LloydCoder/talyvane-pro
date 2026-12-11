@@ -278,10 +278,10 @@ final class PaymentCoordinationService
             'expires' => gmdate('Y-m-d H:i:s', $expiresAt), 'created' => $date,
         ]);
         $outbox = $this->pdo->prepare(
-            "INSERT INTO payment_notification_outbox (recipient_user_id, booking_id, event_code, status, created_at)
-             VALUES (:recipient, :booking, 'PRIVATE_PAYMENT_INSTRUCTIONS_AVAILABLE', 'PENDING', :created)"
+            "INSERT INTO payment_notification_outbox (recipient_user_id, booking_id, event_code, status, available_at, created_at)
+             VALUES (:recipient, :booking, 'PRIVATE_PAYMENT_INSTRUCTIONS_AVAILABLE', 'PENDING', :available, :created)"
         );
-        $outbox->execute(['recipient' => $booking['client_user_id'], 'booking' => $bookingId, 'created' => $date]);
+        $outbox->execute(['recipient' => $booking['client_user_id'], 'booking' => $bookingId, 'available' => $date, 'created' => $date]);
         $this->audit($actor->userId, $bookingId, $id, 'INSTRUCTIONS_ISSUED', ['approval_id' => $approvalId, 'expires_at' => gmdate('Y-m-d H:i:s', $expiresAt)], $date);
         return $id;
     }
