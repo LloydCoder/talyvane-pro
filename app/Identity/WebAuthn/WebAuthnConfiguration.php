@@ -12,18 +12,16 @@ final readonly class WebAuthnConfiguration
         public bool $enabled,
         public string $rpId,
         public string $origin,
-        public string $rpName,
     ) {
     }
 
-    public static function fromValues(bool $enabled, string $rpId, string $origin, string $rpName): self
+    public static function fromValues(bool $enabled, string $rpId, string $origin): self
     {
         if (!$enabled) {
-            return new self(false, '', '', '');
+            return new self(false, '', '');
         }
 
         $rpId = strtolower(trim($rpId));
-        $rpName = trim($rpName);
         $origin = trim($origin);
         $parts = parse_url($origin);
 
@@ -47,10 +45,6 @@ final readonly class WebAuthnConfiguration
             throw new InvalidArgumentException('The WebAuthn RP ID must exactly match the configured origin host.');
         }
 
-        if ($rpName === '' || strlen($rpName) > 64) {
-            throw new InvalidArgumentException('The WebAuthn relying-party name must contain 1 to 64 bytes.');
-        }
-
         $portNumber = isset($parts['port']) ? (int) $parts['port'] : null;
         if ($portNumber !== null && ($portNumber < 1 || $portNumber > 65535)) {
             throw new InvalidArgumentException('The WebAuthn origin port is invalid.');
@@ -62,6 +56,6 @@ final readonly class WebAuthnConfiguration
             throw new InvalidArgumentException('The WebAuthn origin must use its canonical HTTPS representation.');
         }
 
-        return new self(true, $rpId, $canonicalOrigin, $rpName);
+        return new self(true, $rpId, $canonicalOrigin);
     }
 }
