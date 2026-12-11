@@ -164,6 +164,21 @@ final class PaymentCoordinationService
         return $id;
     }
 
+    /** @return list<array<string, mixed>> */
+    public function clientPaymentTermsList(string $sessionToken, ?int $now = null): array
+    {
+        $identity = $this->sessions->authenticate($sessionToken, $now);
+        if ($identity === null) throw new DomainException('Authentication is required.');
+        $query = $this->pdo->prepare(
+            'SELECT id, booking_id, currency_code, total_amount_minor, deposit_amount_minor,
+                    deposit_due_at, policy_version, acknowledged_at
+             FROM booking_payment_terms WHERE client_user_id = :client
+             ORDER BY created_at DESC, id DESC LIMIT 50'
+        );
+        $query->execute(['client' => $identity->userId]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function clientPaymentTerms(string $sessionToken, string $termsId, ?int $now = null): array
     {
         $now ??= time();
@@ -286,6 +301,22 @@ final class PaymentCoordinationService
         return $id;
     }
 
+    /** @return list<array<string, mixed>> */
+    public function clientInstructionsList(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $identity = $this->sessions->authenticate($sessionToken, $now);
+        if ($identity === null) throw new DomainException('Authentication is required.');
+        $query = $this->pdo->prepare(
+            'SELECT id, booking_id, expires_at, created_at
+             FROM private_payment_instructions
+             WHERE recipient_user_id = :recipient AND revoked_at IS NULL AND expires_at > :now
+             ORDER BY created_at DESC, id DESC LIMIT 50'
+        );
+        $query->execute(['recipient' => $identity->userId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function clientInstructions(string $sessionToken, string $instructionId, ?int $now = null): array
     {
         $now ??= time();
@@ -383,6 +414,21 @@ final class PaymentCoordinationService
         ]);
         $this->audit($identity->userId, (string) $row['booking_id'], $instructionId, 'RECEIPT_SUBMITTED', ['receipt_id' => $id, 'amount_minor' => $amountMinor, 'currency' => $currencyCode], $date);
         return $id;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function adminPendingReceipts(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
+        $query = $this->pdo->query(
+            "SELECT id, booking_id, instruction_id, amount_minor, currency_code, status, created_at
+             FROM payment_receipt_submissions WHERE status = 'SUBMITTED'
+             ORDER BY created_at ASC, id ASC LIMIT 100"
+        );
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $this->audit($actor->userId, null, null, 'RECEIPT_QUEUE_ACCESSED', ['count' => count($rows)], gmdate('Y-m-d H:i:s', $now));
+        return $rows;
     }
 
     public function adminReceiptDetail(string $sessionToken, string $receiptId, ?int $now = null): array
