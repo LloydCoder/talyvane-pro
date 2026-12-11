@@ -38,13 +38,14 @@ final class MediaPreviewService
              INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
              INNER JOIN profile_moderation_cases c ON c.revision_id=pm.revision_id
              WHERE a.id=:asset AND a.retention_status='ACTIVE' AND p.owner_user_id <> :reviewer_id
+               AND (c.assigned_reviewer_id IS NULL OR c.assigned_reviewer_id = :assigned_reviewer)
                AND c.status IN ('OPEN', 'IN_REVIEW')
                AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
                AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY c.opened_at DESC LIMIT 1"
         );
-        $query->execute(['asset' => $assetId, 'rights_now' => gmdate('Y-m-d H:i:s', $now), 'reviewer_id' => $reviewer->userId]);
+        $query->execute(['asset' => $assetId, 'rights_now' => gmdate('Y-m-d H:i:s', $now), 'reviewer_id' => $reviewer->userId, 'assigned_reviewer' => $reviewer->userId]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['detected_mime'] !== 'image/jpeg' || !is_string($row['content_sha256'])
             || !$this->authorization->allows(
