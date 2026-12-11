@@ -301,7 +301,7 @@ return [
             } catch (DomainException $exception) {
                 if (!str_contains($exception->getMessage(), 'cannot exceed')) throw $exception;
             }
-            if (count($service->adminPendingReceipts($sessionTokens[0], $now)) !== 1
+            if (count($service->adminPendingReceipts($sessionTokens[1], $now)) !== 1
                 || $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now)['reference'] !== 'BANK-REF-TEST-001') {
                 throw new RuntimeException('Only an MFA administrator may access the manual receipt review queue and decrypted reference.');
             }
