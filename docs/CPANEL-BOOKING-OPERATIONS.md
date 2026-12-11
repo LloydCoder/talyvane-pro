@@ -66,7 +66,7 @@ composer audit --locked --no-interaction
 ```sh
 /path/to/php -v
 /path/to/php -m
-/path/to/php -r 'require "/home/ACCOUNT/private/talyvane-pro/vendor/autoload.php"; if (!class_exists(\\Webauthn\\PublicKeyCredential::class)) { fwrite(STDERR, "WebAuthn dependency autoload failed\\n"); exit(1); }'
+/path/to/php -r 'require "/home/ACCOUNT/private/talyvane-pro/vendor/autoload.php"; if (!class_exists(\Webauthn\PublicKeyCredential::class)) { fwrite(STDERR, "WebAuthn dependency autoload failed\n"); exit(1); }'
 ```
 
 5. Confirm PHP 8.5+, `ext-json`, `ext-openssl`, PDO MySQL, Sodium, Fileinfo and Argon2id are available to the same PHP handler used by the domain. Run the application's preflight and database checks after deployment.
