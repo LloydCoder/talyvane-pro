@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Booking\BookingOfferService;
+use Talyvane\Booking\BookingParticipantEligibility;
 use Talyvane\Booking\AvailabilityReservationService;
 use Talyvane\Booking\BookingAvailabilityWindowService;
 use Talyvane\Booking\BookingConfirmationService;
@@ -325,9 +326,27 @@ return [
         $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $operations, $pdo): array {
             $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
             $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
+            $participantEligibility = new BookingParticipantEligibility($pdo);
+            try {
+                $participantEligibility->assertNotBookingParticipant($bookingId, $clientId);
+                throw new RuntimeException('A client must not act as concierge for their own booking.');
+            } catch (DomainException $exception) {
+                if (!str_contains($exception->getMessage(), 'participants')) {
+                    throw $exception;
+                }
+            }
+            $participantEligibility->assertNotBookingParticipant($bookingId, $conciergeId);
             $operations->triage($bookingId, $conciergeId, 2);
             $expires = gmdate('Y-m-d H:i:s', time() + 3600);
             $offerId = $offers->createOffer($bookingId, $conciergeId, 2, $profileId, $expires);
+            try {
+                $participantEligibility->assertNotBookingParticipant($bookingId, $companionId);
+                throw new RuntimeException('A companion must not act as concierge for their own booking.');
+            } catch (DomainException $exception) {
+                if (!str_contains($exception->getMessage(), 'participants')) {
+                    throw $exception;
+                }
+            }
             $status = $pdo->prepare('SELECT status FROM booking_requests WHERE id = :id');
             $status->execute(['id' => $bookingId]);
             if ($status->fetchColumn() !== 'OFFERED') {
