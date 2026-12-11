@@ -58,7 +58,7 @@ jobs:
       - name: Validate and install locked Composer dependencies
         run: |
           composer validate --strict --no-check-publish
-          composer install --locked --no-interaction --prefer-dist --no-progress --no-scripts
+          composer install --no-interaction --prefer-dist --no-progress --no-scripts
           composer audit --locked --no-interaction
       - name: Verify Argon2id capability
         run: |
