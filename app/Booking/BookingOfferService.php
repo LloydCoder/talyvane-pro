@@ -167,7 +167,9 @@ final class BookingOfferService
                  INNER JOIN users u ON u.id = cp.owner_user_id
                  INNER JOIN user_roles ur ON ur.user_id = u.id
                  INNER JOIN roles r ON r.id = ur.role_id
-                 WHERE cp.id = :id AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                 WHERE cp.id = :id AND cp.lifecycle_state = 'PUBLISHED'
+                   AND cp.publication_consent_at IS NOT NULL AND cp.publication_consent_revoked_at IS NULL
+                   AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
                    AND r.role_slug = 'companion' AND r.is_active = 1
                  LIMIT 1 FOR UPDATE"
             );
