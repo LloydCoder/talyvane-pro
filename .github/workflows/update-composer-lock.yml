@@ -6,6 +6,7 @@ on:
       - phase-8/globalization-jurisdiction-activation
     paths:
       - composer.json
+      - .github/workflows/update-composer-lock.yml
   workflow_dispatch:
 
 permissions:
@@ -34,9 +35,11 @@ jobs:
           coverage: none
           extensions: json, openssl
       - name: Validate manifest
-        run: composer validate --strict --no-check-publish
+        run: composer validate --strict --no-check-publish --no-check-lock
       - name: Resolve exact dependency graph
-        run: composer update --no-interaction --prefer-dist --no-progress --no-scripts
+        run: composer update giggsey/libphonenumber-for-php-lite symfony/intl --with-dependencies --no-interaction --prefer-dist --no-progress --no-scripts
+      - name: Validate resolved lockfile
+        run: composer validate --strict --no-check-publish
       - name: Audit locked dependencies
         run: composer audit --locked --no-interaction
       - name: Commit lockfile to selected branch
