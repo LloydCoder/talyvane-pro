@@ -31,7 +31,7 @@ final class JurisdictionPolicyService
         $at ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $instant = $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $query = $this->pdo->prepare(
-            "SELECT id, policy_version, status, effective_from, effective_until,
+            "SELECT id, jurisdiction_level, policy_version, status, effective_from, effective_until,
                     legal_evidence_reference, evidence_expires_at, approved_by, created_by
              FROM jurisdiction_service_policies
              WHERE jurisdiction_code = :jurisdiction AND service_code = :service
@@ -45,7 +45,9 @@ final class JurisdictionPolicyService
 
         $eligible = [];
         foreach ($rows as $row) {
-            if ($row['status'] !== 'APPROVED'
+            $expectedLevel = str_contains($jurisdictionCode, '-') ? 'SUBDIVISION' : 'COUNTRY';
+            if ($row['jurisdiction_level'] !== $expectedLevel
+                || $row['status'] !== 'APPROVED'
                 || !is_string($row['legal_evidence_reference'])
                 || trim($row['legal_evidence_reference']) === ''
                 || !is_string($row['approved_by'])
