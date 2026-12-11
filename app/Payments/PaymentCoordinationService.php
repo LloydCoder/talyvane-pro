@@ -23,7 +23,7 @@ final class PaymentCoordinationService
     }
 
     /** @return list<array<string, string>> */
-    public function publicApprovedMethods(string $jurisdictionCode, ?int $now = null): array
+    public function publicApprovedMethods(string $jurisdictionCode, string $legalEntity, string $activityScope, ?int $now = null): array
     {
         $now ??= time();
         if (preg_match('/\A[A-Z]{2}\z/D', $jurisdictionCode) !== 1) {
@@ -35,7 +35,7 @@ final class PaymentCoordinationService
                AND effective_at <= :now AND expires_at > :now
              ORDER BY method_code, provider_name"
         );
-        $query->execute(['jurisdiction' => $jurisdictionCode, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        $query->execute(['jurisdiction' => $jurisdictionCode, 'entity' => $legalEntity, 'scope' => $activityScope, 'now' => gmdate('Y-m-d H:i:s', $now)]);
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
