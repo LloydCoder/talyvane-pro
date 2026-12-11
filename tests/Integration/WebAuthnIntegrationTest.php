@@ -214,6 +214,26 @@ return [
             if ((int) $pending->fetchColumn() !== 0) {
                 throw new RuntimeException('Passkey revocation must invalidate outstanding ceremonies.');
             }
+
+            $expiredAt = gmdate('Y-m-d H:i:s', $now - 90000);
+            $retentionInsert = $pdo->prepare(
+                'INSERT INTO webauthn_challenges
+                 (id, user_id, purpose, challenge_hash, options_json, expires_at, created_at)
+                 VALUES (:id, :user_id, :purpose, :hash, :options, :expires, :created)'
+            );
+            $retentionInsert->execute([
+                'id' => $uuid(),
+                'user_id' => $userId,
+                'purpose' => 'AUTHENTICATION',
+                'hash' => hash('sha256', random_bytes(32)),
+                'options' => '{}',
+                'expires' => $expiredAt,
+                'created' => $expiredAt,
+            ]);
+            $pruned = (new WebAuthnChallengeRetentionService($pdo))->pruneDue($now);
+            if ($pruned !== 1) {
+                throw new RuntimeException('The retention service must prune expired challenge payloads.');
+            }
         } finally {
             $pdo->prepare('DELETE FROM users WHERE id = :id')->execute(['id' => $userId]);
         }
