@@ -78,7 +78,7 @@ return [
                 throw new RuntimeException('Missing MFA-gated payment permission: ' . $key);
             }
         }
-        finally {
+        } finally {
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // This test invokes the full migration runner, so it must restore the shared
             // integration database before later tests create their own identity fixtures.
