@@ -176,15 +176,21 @@ return [
             $moderationRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='profile_moderator'");
             $moderationRole->execute();
             $moderationRoleId = $moderationRole->fetchColumn();
-            if (!is_string($moderationRoleId) && !is_int($moderationRoleId)) {
-                throw new RuntimeException('Profile moderation role fixture is unavailable.');
+            $superAdminRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='super_admin'");
+            $superAdminRole->execute();
+            $superAdminRoleId = $superAdminRole->fetchColumn();
+            if ((!is_string($moderationRoleId) && !is_int($moderationRoleId))
+                || (!is_string($superAdminRoleId) && !is_int($superAdminRoleId))) {
+                throw new RuntimeException('Profile moderation and privileged staff role fixtures are unavailable.');
             }
             $pdo->prepare(
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-                 VALUES (:user_id, :moderator_role, 'global', NULL)"
+                 VALUES (:user_id, :moderator_role, 'global', NULL),
+                        (:user_id, :super_admin_role, 'global', NULL)"
             )->execute([
                 'user_id' => $userIds[0],
                 'moderator_role' => (int) $moderationRoleId,
+                'super_admin_role' => (int) $superAdminRoleId,
             ]);
             $caseIdQuery = $pdo->prepare(
                 'SELECT id FROM profile_moderation_cases WHERE profile_id=:profile AND revision_id=:revision LIMIT 1'
