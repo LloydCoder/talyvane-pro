@@ -197,7 +197,23 @@ try {
                 $applicationUrl
             ))->register($router);
             if (Config::bool('PAYMENT_COORDINATION_ENABLED', false)) {
-                $paymentPayloadCipher = new PaymentPayloadCipher($payloadKeyring, Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''));
+                $paymentPayloadKeyring = [];
+                foreach (explode(',', Config::string('PAYMENT_PAYLOAD_KEYRING', '')) as $entry) {
+                    if (trim($entry) === '') {
+                        continue;
+                    }
+                    $parts = explode(':', trim($entry), 2);
+                    if (count($parts) !== 2) {
+                        throw new RuntimeException('Payment payload keyring configuration is invalid.');
+                    }
+                    $decodedKey = base64_decode($parts[1], true);
+                    if (!is_string($decodedKey) || strlen($decodedKey) !== 32) {
+                        throw new RuntimeException('Payment payload keyring configuration is invalid.');
+                    }
+                    $paymentPayloadKeyring[$parts[0]] = $decodedKey;
+                }
+                $paymentActiveKeyVersion = Config::string('PAYMENT_PAYLOAD_ACTIVE_KEY_VERSION', '');
+                $paymentPayloadCipher = new PaymentPayloadCipher($paymentPayloadKeyring, $paymentActiveKeyVersion);
                 $payments = new PaymentCoordinationService($pdo, $sessions, $authorization, $paymentPayloadCipher);
                 (new PaymentCoordinationHttpController($payments, $sessions, $applicationUrl))->register($router);
             }
