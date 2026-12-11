@@ -6,6 +6,7 @@ namespace Talyvane\Globalization;
 
 use Symfony\Component\Intl\Countries;
 use Symfony\Component\Intl\Languages;
+use Symfony\Component\Intl\Locales;
 use Symfony\Component\Intl\Scripts;
 
 final class LocaleTag
@@ -48,7 +49,7 @@ final class LocaleTag
                 try {
                     $numeric = (string) Countries::getNumericCode($region);
                     $alpha3 = Countries::getAlpha3Code($region);
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     return null;
                 }
                 if (!preg_match('/^[0-9]{3}$/D', $numeric) || $numeric === '999'
