@@ -33,10 +33,10 @@ final class PaymentCoordinationService
             "SELECT DISTINCT method_code, provider_name FROM payment_method_approvals
              WHERE jurisdiction_code = :jurisdiction AND legal_entity = :entity
                AND activity_scope = :scope AND status = 'APPROVED'
-               AND effective_at <= :now AND expires_at > :now
+               AND effective_at <= :effective_now AND expires_at > :expires_now
              ORDER BY method_code, provider_name"
         );
-        $query->execute(['jurisdiction' => $jurisdictionCode, 'entity' => $legalEntity, 'scope' => $activityScope, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        $query->execute(['jurisdiction' => $jurisdictionCode, 'entity' => $legalEntity, 'scope' => $activityScope, 'effective_now' => gmdate('Y-m-d H:i:s', $now), 'expires_now' => gmdate('Y-m-d H:i:s', $now)]);
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -261,12 +261,12 @@ final class PaymentCoordinationService
         $approvalQuery = $this->pdo->prepare(
             "SELECT * FROM payment_method_approvals WHERE id = :id AND status = 'APPROVED'
              AND jurisdiction_code = :jurisdiction AND legal_entity = :entity
-             AND activity_scope = :scope AND effective_at <= :now AND expires_at > :now LIMIT 1 FOR UPDATE"
+             AND activity_scope = :scope AND effective_at <= :effective_now AND expires_at > :expires_now LIMIT 1 FOR UPDATE"
         );
         $date = gmdate('Y-m-d H:i:s', $now);
         $approvalQuery->execute([
             'id' => $approvalId, 'jurisdiction' => $booking['jurisdiction_code'],
-            'entity' => $terms['legal_entity'], 'scope' => $booking['service_code'], 'now' => $date,
+            'entity' => $terms['legal_entity'], 'scope' => $booking['service_code'], 'effective_now' => $date, 'expires_now' => $date,
         ]);
         $approval = $approvalQuery->fetch(PDO::FETCH_ASSOC);
         if (!is_array($approval)) {
