@@ -205,6 +205,10 @@ final class WebAuthnService
             if (!$options instanceof PublicKeyCredentialCreationOptions) {
                 throw new RuntimeException('Stored passkey registration options are invalid.');
             }
+            if ($credential->response->clientDataJSON->crossOrigin
+                || $credential->response->clientDataJSON->topOrigin !== null) {
+                throw new RuntimeException('Cross-origin passkey registration ceremonies are not supported.');
+            }
 
             $record = $this->attestationValidator->check(
                 $credential->response,
@@ -468,6 +472,10 @@ final class WebAuthnService
             );
             if (!$record instanceof CredentialRecord || !$options instanceof PublicKeyCredentialRequestOptions) {
                 throw new RuntimeException('Stored passkey authentication data is invalid.');
+            }
+            if ($credential->response->clientDataJSON->crossOrigin
+                || $credential->response->clientDataJSON->topOrigin !== null) {
+                throw new RuntimeException('Cross-origin passkey authentication ceremonies are not supported.');
             }
 
             $responseUserHandle = $credential->response->userHandle;
