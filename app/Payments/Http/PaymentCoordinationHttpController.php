@@ -11,6 +11,7 @@ use Talyvane\Core\Http\Router;
 use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Payments\PaymentCoordinationService;
+use Talyvane\Payments\Presentation\PaymentCoordinationRenderer;
 
 final class PaymentCoordinationHttpController
 {
@@ -20,6 +21,7 @@ final class PaymentCoordinationHttpController
         private readonly PaymentCoordinationService $payments,
         private readonly SessionService $sessions,
         private readonly string $applicationUrl,
+        private readonly PaymentCoordinationRenderer $renderer = new PaymentCoordinationRenderer(),
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
@@ -27,6 +29,9 @@ final class PaymentCoordinationHttpController
 
     public function register(Router $router): void
     {
+        $router->get('/admin/payments', fn (Request $request): Response => $this->adminPage());
+        $router->get('/account/payment', fn (Request $request): Response => $this->clientPage());
+        $router->get('/admin/payments/approvals/pending', fn (Request $request): Response => $this->adminPendingApprovals());
         $router->post('/admin/payments/approvals', fn (Request $request): Response => $this->recordApproval());
         $router->post('/admin/payments/approvals/{approval_id}/approve', fn (Request $request): Response => $this->approveApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/approvals/{approval_id}/suspend', fn (Request $request): Response => $this->suspendApproval($request->routeParameter('approval_id') ?? ''));
@@ -42,6 +47,38 @@ final class PaymentCoordinationHttpController
         $router->get('/admin/payments/receipts', fn (Request $request): Response => $this->adminPendingReceipts());
         $router->get('/admin/payments/receipts/{receipt_id}', fn (Request $request): Response => $this->adminReceiptDetail($request->routeParameter('receipt_id') ?? ''));
         $router->post('/admin/payments/receipts/{receipt_id}/review', fn (Request $request): Response => $this->reviewReceipt($request->routeParameter('receipt_id') ?? ''));
+    }
+
+    private function adminPage(): Response
+    {
+        $token = $this->sessionToken();
+        $identity = $this->sessions->authenticate($token);
+        if ($identity === null || $identity->authLevel < 2) {
+            return Response::text('Recent multi-factor authentication is required.', 403, $this->privateHeaders());
+        }
+        $csrf = $this->sessions->issueCsrfToken($token);
+        if (!is_string($csrf)) return Response::text('Authentication required.', 401, $this->privateHeaders());
+        return Response::html($this->renderer->admin($csrf), 200, $this->privateHeaders());
+    }
+
+    private function clientPage(): Response
+    {
+        $token = $this->sessionToken();
+        if ($this->sessions->authenticate($token) === null) {
+            return Response::text('Authentication required.', 401, $this->privateHeaders());
+        }
+        $csrf = $this->sessions->issueCsrfToken($token);
+        if (!is_string($csrf)) return Response::text('Authentication required.', 401, $this->privateHeaders());
+        return Response::html($this->renderer->client($csrf), 200, $this->privateHeaders());
+    }
+
+    private function adminPendingApprovals(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'approvals' => $this->payments->adminPendingApprovals($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 403);
+        }
     }
 
     private function recordApproval(): Response
@@ -267,6 +304,16 @@ final class PaymentCoordinationHttpController
         if (is_int($value)) return $value;
         if (is_string($value) && preg_match('/\A[0-9]{1,16}\z/D', $value) === 1) return (int) $value;
         return 0;
+    }
+
+    /** @return array<string, string> */
+    private function privateHeaders(): array
+    {
+        return [
+            'Cache-Control' => 'no-store, private',
+            'Pragma' => 'no-cache',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ];
     }
 
     /** @param array<string, mixed> $payload */
