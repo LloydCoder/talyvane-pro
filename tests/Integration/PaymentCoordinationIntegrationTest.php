@@ -103,6 +103,11 @@ return [
         $now = time();
         $adminIds = [$uuid(), $uuid()];
         $approvalId = null;
+        $lifecycleApprovalId = null;
+        $bookingId = null;
+        $clientId = null;
+        $receiptId = null;
+        $instructionId = null;
         try {
             $insertUser = $pdo->prepare(
                 "INSERT INTO users (id,email,email_normalized,password_hash,status,email_verified_at,created_at,updated_at)
@@ -171,12 +176,144 @@ return [
             if ($service->publicApprovedMethods('NG', $input['legal_entity'], $input['activity_scope'], $now) !== []) {
                 throw new RuntimeException('Suspending an approval must immediately remove it from eligible methods.');
             }
+
+            $lifecycleApproval = $input;
+            $lifecycleApproval['provider_name'] = 'Verified Test Bank';
+            $lifecycleApproval['evidence_reference'] = 'evidence-vault://phase7/lifecycle';
+            $lifecycleApprovalId = $service->recordApproval($sessionTokens[0], $lifecycleApproval, $now);
+            $service->approveApproval($sessionTokens[1], $lifecycleApprovalId, $now);
+
+            $clientId = $uuid();
+            $clientEmail = 'phase7-client-' . bin2hex(random_bytes(6)) . '@example.test';
+            $date = gmdate('Y-m-d H:i:s', $now);
+            $insertUser->execute([
+                'id' => $clientId, 'email' => $clientEmail, 'normalized' => $clientEmail,
+                'verified' => $date, 'created' => $date, 'updated' => $date,
+            ]);
+            $clientToken = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            $pdo->prepare(
+                'INSERT INTO auth_sessions (id,user_id,token_hash,csrf_hash,auth_level,created_at,last_activity_at,expires_at)
+                 VALUES (:id,:user,:token,:csrf,1,:created,:activity,:expires)'
+            )->execute([
+                'id' => $uuid(), 'user' => $clientId, 'token' => hash('sha256', $clientToken),
+                'csrf' => hash('sha256', random_bytes(32)), 'created' => $date, 'activity' => $date,
+                'expires' => gmdate('Y-m-d H:i:s', $now + 3600),
+            ]);
+            $bookingId = $uuid();
+            $pdo->prepare(
+                "INSERT INTO booking_requests
+                 (id,client_user_id,status,service_code,jurisdiction_code,timezone_name,created_at,updated_at)
+                 VALUES (:id,:client,'CONFIRMED','DINNER_DATES','NG','Africa/Lagos',:created,:updated)"
+            )->execute(['id' => $bookingId, 'client' => $clientId, 'created' => $date, 'updated' => $date]);
+
+            $termsId = $service->createTerms($sessionTokens[0], $bookingId, [
+                'currency_code' => 'NGN',
+                'total_amount_minor' => 1000000,
+                'deposit_amount_minor' => 500000,
+                'deposit_due_at' => gmdate('Y-m-d H:i:s', $now + 1800),
+                'balance_due_condition' => 'The remaining balance is due after the scheduled appointment and completion of the agreed service.',
+                'cancellation_terms' => 'Cancellation terms are agreed privately before payment.',
+                'reschedule_terms' => 'Rescheduling terms are agreed privately before payment.',
+                'refund_terms' => 'Refund terms are agreed privately before payment.',
+                'policy_version' => 'phase7-test-v1',
+                'legal_entity' => $input['legal_entity'],
+            ], $now);
+            if (count($service->clientPaymentTermsList($clientToken, $now)) !== 1
+                || $service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] !== null) {
+                throw new RuntimeException('A client must only see their own private terms before acknowledgement.');
+            }
+            $service->acknowledgeTerms($clientToken, $termsId, $now);
+            if ($service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] === null) {
+                throw new RuntimeException('Client acknowledgement must be recorded before instructions can be issued.');
+            }
+
+            $instructionId = $service->issueInstructions(
+                $sessionTokens[0],
+                $bookingId,
+                $lifecycleApprovalId,
+                'Use only the verified business payment details supplied in this private booking instruction. Confirm the method with administration before paying.',
+                $now + 3600,
+                $now
+            );
+            $clientInstructions = $service->clientInstructionsList($clientToken, $now);
+            if (count($clientInstructions) !== 1 || $clientInstructions[0]['id'] !== $instructionId) {
+                throw new RuntimeException('Private instructions must be listed only for the booking recipient.');
+            }
+            $private = $service->clientInstructions($clientToken, $instructionId, $now);
+            if (!str_contains($private['instructions'], 'verified business payment details')) {
+                throw new RuntimeException('The authorized recipient must be able to retrieve decrypted private instructions.');
+            }
+            $otherClientId = $uuid();
+            $otherEmail = 'phase7-other-client-' . bin2hex(random_bytes(6)) . '@example.test';
+            $insertUser->execute([
+                'id' => $otherClientId, 'email' => $otherEmail, 'normalized' => $otherEmail,
+                'verified' => $date, 'created' => $date, 'updated' => $date,
+            ]);
+            $otherToken = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            $pdo->prepare(
+                'INSERT INTO auth_sessions (id,user_id,token_hash,csrf_hash,auth_level,created_at,last_activity_at,expires_at)
+                 VALUES (:id,:user,:token,:csrf,1,:created,:activity,:expires)'
+            )->execute([
+                'id' => $uuid(), 'user' => $otherClientId, 'token' => hash('sha256', $otherToken),
+                'csrf' => hash('sha256', random_bytes(32)), 'created' => $date, 'activity' => $date,
+                'expires' => gmdate('Y-m-d H:i:s', $now + 3600),
+            ]);
+            try {
+                $service->clientInstructions($otherToken, $instructionId, $now);
+                throw new RuntimeException('A different client must not retrieve another booking payment instruction.');
+            } catch (DomainException) {
+                // Recipient-bound access is enforced.
+            }
+
+            $receiptId = $service->submitReceipt($clientToken, $instructionId, 500000, 'NGN', 'BANK-REF-TEST-001', $now);
+            try {
+                $service->submitReceipt($clientToken, $instructionId, 1, 'NGN', 'BANK-REF-TEST-002', $now);
+                throw new RuntimeException('Cumulative submitted receipts must not exceed the agreed deposit.');
+            } catch (DomainException $exception) {
+                if (!str_contains($exception->getMessage(), 'cannot exceed')) throw $exception;
+            }
+            if (count($service->adminPendingReceipts($sessionTokens[0], $now)) !== 1
+                || $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now)['reference'] !== 'BANK-REF-TEST-001') {
+                throw new RuntimeException('Only an MFA administrator may access the manual receipt review queue and decrypted reference.');
+            }
+            $service->reviewReceipt($sessionTokens[1], $receiptId, true, 'PROVIDER_CONFIRMED', $now);
+            $receiptStatus = $pdo->prepare('SELECT status FROM payment_receipt_submissions WHERE id=:id');
+            $receiptStatus->execute(['id' => $receiptId]);
+            if ($receiptStatus->fetchColumn() !== 'VERIFIED') {
+                throw new RuntimeException('A receipt becomes verified only after an explicit manual administrator decision.');
+            }
+            $service->revokeInstructions($sessionTokens[0], $instructionId, 'ADMIN_REVOKED', $now);
+            try {
+                $service->clientInstructions($clientToken, $instructionId, $now);
+                throw new RuntimeException('Revoked private payment instructions must no longer be retrievable.');
+            } catch (DomainException) {
+                // Revocation is enforced on every retrieval.
+            }
         } finally {
+            if (is_string($bookingId)) {
+                $pdo->prepare('DELETE FROM payment_notification_outbox WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
+                $pdo->prepare('DELETE FROM payment_coordination_audit WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
+                $pdo->prepare('DELETE FROM payment_receipt_submissions WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
+                $pdo->prepare('DELETE FROM private_payment_instructions WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
+                $pdo->prepare('DELETE FROM booking_payment_terms WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
+                $pdo->prepare('DELETE FROM booking_requests WHERE id=:booking')->execute(['booking' => $bookingId]);
+            }
+            if (is_string($lifecycleApprovalId)) {
+                $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $lifecycleApprovalId]);
+            }
+            if (is_string($receiptId)) {
+                $pdo->prepare('DELETE FROM payment_receipt_submissions WHERE id=:id')->execute(['id' => $receiptId]);
+            }
+            if (is_string($instructionId)) {
+                $pdo->prepare('DELETE FROM private_payment_instructions WHERE id=:id')->execute(['id' => $instructionId]);
+            }
             if (is_string($approvalId)) {
                 $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $approvalId]);
             }
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
             foreach ($adminIds as $adminId) $deleteUser->execute(['id' => $adminId]);
+            if (is_string($clientId)) $deleteUser->execute(['id' => $clientId]);
+            if (isset($otherClientId) && is_string($otherClientId)) $deleteUser->execute(['id' => $otherClientId]);
         }
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
