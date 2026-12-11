@@ -196,17 +196,47 @@ return [
             }
         }
 
-        foreach ([
-            'UPDATE market_service_policy_versions SET enabled = 0 WHERE id = ' . $pdo->quote($versionId),
-            'UPDATE market_service_policy_events SET reason = \'tampered\' WHERE policy_version_id = ' . $pdo->quote($versionId),
-            'DELETE FROM market_service_policy_events WHERE policy_version_id = ' . $pdo->quote($versionId),
-        ] as $tamperSql) {
-            try {
-                $pdo->exec($tamperSql);
-                throw new RuntimeException('Immutable policy snapshots and audit events must reject mutation.');
-            } catch (PDOException) {
-                // Database triggers enforce immutable snapshots and append-only events.
-            }
+        if (!$auditLedger->verifyScope($ngId, 'BOOKING')) {
+            throw new RuntimeException('The signed market policy audit chain must verify after normal lifecycle operations.');
+        }
+        $snapshotQuery = $pdo->prepare('SELECT * FROM market_service_policy_versions WHERE id = :id');
+        $snapshotQuery->execute(['id' => $secondVersion]);
+        $snapshot = $snapshotQuery->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($snapshot) || !$auditLedger->verifyPolicySnapshot($snapshot)) {
+            throw new RuntimeException('The immutable policy snapshot signature must verify.');
+        }
+
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE market_service_policy_versions SET enabled = 0 WHERE id = :id')
+            ->execute(['id' => $secondVersion]);
+        $snapshotQuery->execute(['id' => $secondVersion]);
+        $tamperedSnapshot = $snapshotQuery->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($tamperedSnapshot) || $auditLedger->verifyPolicySnapshot($tamperedSnapshot)) {
+            $pdo->rollBack();
+            throw new RuntimeException('Policy snapshot tampering must be detected by its HMAC signature.');
+        }
+        $pdo->rollBack();
+
+        $eventQuery = $pdo->prepare(
+            'SELECT id FROM market_service_policy_events
+             WHERE jurisdiction_id = :jurisdiction AND service_code = :service
+             ORDER BY sequence_number DESC LIMIT 1'
+        );
+        $eventQuery->execute(['jurisdiction' => $ngId, 'service' => 'BOOKING']);
+        $latestEventId = $eventQuery->fetchColumn();
+        if (!is_string($latestEventId)) {
+            throw new RuntimeException('The policy lifecycle must append signed audit events.');
+        }
+        $pdo->beginTransaction();
+        $pdo->prepare("UPDATE market_service_policy_events SET reason = 'tampered' WHERE id = :id")
+            ->execute(['id' => $latestEventId]);
+        if ($auditLedger->verifyScope($ngId, 'BOOKING')) {
+            $pdo->rollBack();
+            throw new RuntimeException('Audit event tampering must break the signed hash chain.');
+        }
+        $pdo->rollBack();
+        if (!$auditLedger->verifyScope($ngId, 'BOOKING')) {
+            throw new RuntimeException('The original audit chain must verify after test rollback.');
         }
     },
 ];
