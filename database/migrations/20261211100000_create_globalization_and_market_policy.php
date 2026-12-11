@@ -179,6 +179,8 @@ return new class implements Migration {
             legal_reviewed_by CHAR(36) NULL,
             legal_reviewed_at DATETIME NULL,
             legal_evidence_expires_at DATETIME NULL,
+            snapshot_hash CHAR(64) NOT NULL,
+            snapshot_hmac CHAR(64) NOT NULL,
             effective_from DATETIME NOT NULL,
             effective_until DATETIME NULL,
             created_by CHAR(36) NOT NULL,
@@ -226,31 +228,35 @@ return new class implements Migration {
             service_code VARCHAR(48) NOT NULL,
             policy_version_id CHAR(36) NOT NULL,
             event_code VARCHAR(48) NOT NULL,
+            sequence_number INT UNSIGNED NOT NULL,
             from_state VARCHAR(24) NULL,
             to_state VARCHAR(24) NOT NULL,
             actor_user_id CHAR(36) NOT NULL,
             reason VARCHAR(512) NULL,
             metadata_json JSON NULL,
+            previous_event_hash CHAR(64) NULL,
+            event_hash CHAR(64) NOT NULL,
+            event_hmac CHAR(64) NOT NULL,
             occurred_at DATETIME NOT NULL,
-            KEY idx_market_policy_events_scope (jurisdiction_id, service_code, occurred_at),
+            UNIQUE KEY uq_market_policy_event_sequence (jurisdiction_id, service_code, sequence_number),
+            UNIQUE KEY uq_market_policy_event_hash (event_hash),
+            KEY idx_market_policy_events_scope (jurisdiction_id, service_code, sequence_number),
             KEY idx_market_policy_events_version (policy_version_id, occurred_at),
             CONSTRAINT fk_market_policy_events_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
             CONSTRAINT fk_market_policy_events_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT,
             CONSTRAINT fk_market_policy_events_version_scope FOREIGN KEY (policy_version_id, jurisdiction_id, service_code) REFERENCES market_service_policy_versions(id, jurisdiction_id, service_code) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TRIGGER trg_market_policy_versions_no_update
-            BEFORE UPDATE ON market_service_policy_versions FOR EACH ROW
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Market policy version snapshots are immutable'");
-        $pdo->exec("CREATE TRIGGER trg_market_policy_versions_no_delete
-            BEFORE DELETE ON market_service_policy_versions FOR EACH ROW
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Market policy version snapshots are immutable'");
-        $pdo->exec("CREATE TRIGGER trg_market_policy_events_no_update
-            BEFORE UPDATE ON market_service_policy_events FOR EACH ROW
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Market policy events are append-only'");
-        $pdo->exec("CREATE TRIGGER trg_market_policy_events_no_delete
-            BEFORE DELETE ON market_service_policy_events FOR EACH ROW
-            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Market policy events are append-only'");
+        $pdo->exec("CREATE TABLE market_service_policy_event_heads (
+            jurisdiction_id CHAR(36) NOT NULL,
+            service_code VARCHAR(48) NOT NULL,
+            last_sequence INT UNSIGNED NOT NULL DEFAULT 0,
+            last_event_hash CHAR(64) NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (jurisdiction_id, service_code),
+            CONSTRAINT fk_market_policy_event_head_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
+            CONSTRAINT fk_market_policy_event_head_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $permissionRows = [
             ['market.reference.import', 'Import and review global reference datasets'],
@@ -336,6 +342,7 @@ return new class implements Migration {
         }
 
         foreach ([
+            'market_service_policy_event_heads',
             'market_service_policy_events',
             'market_service_policy_current',
             'market_service_policy_sequences',
