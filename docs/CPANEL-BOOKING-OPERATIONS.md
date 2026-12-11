@@ -62,7 +62,7 @@ After all gates are approved, create separate cron entries using the actual PHP 
 - Offer expiry and availability expiry are idempotent and bounded to 50 rows per invocation.
 - Notification dispatch is bounded to 10 messages per invocation. It returns exit code 2 if the outbox has terminal `FAILED` records; monitor this as an alert condition.
 - Retention is destructive and must not be scheduled until the approved retention schedule and legal-hold process are active. It purges eligible private booking payloads, not complete user accounts or all related personal data.
-- `booking:payload:rotate` is a controlled maintenance command, not a routine cron job. Run it only after adding the new key to the keyring and changing the active key version; retain old keys until the rotation is verified and backup-retention obligations are met.
+- `booking:payload:rotate` and `payment:payload:rotate` are controlled maintenance commands, not routine cron jobs. Run it only after adding the new key to the keyring and changing the active key version; retain old keys until the rotation is verified and backup-retention obligations are met.
 
 The cron entries above are templates only. They have not been installed on a live cPanel account.
 
