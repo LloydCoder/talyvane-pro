@@ -184,6 +184,7 @@ return new class implements Migration {
             created_by CHAR(36) NOT NULL,
             created_at DATETIME NOT NULL,
             UNIQUE KEY uq_market_policy_version (jurisdiction_id, service_code, version_number),
+            UNIQUE KEY uq_market_policy_version_scope (id, jurisdiction_id, service_code),
             KEY idx_market_policy_version_service (jurisdiction_id, service_code, created_at),
             CONSTRAINT fk_market_policy_version_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
             CONSTRAINT fk_market_policy_version_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT
@@ -216,7 +217,7 @@ return new class implements Migration {
             KEY idx_market_policy_current_version (policy_version_id),
             CONSTRAINT fk_market_policy_current_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
             CONSTRAINT fk_market_policy_current_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT,
-            CONSTRAINT fk_market_policy_current_version FOREIGN KEY (policy_version_id) REFERENCES market_service_policy_versions(id) ON DELETE RESTRICT
+            CONSTRAINT fk_market_policy_current_version_scope FOREIGN KEY (policy_version_id, jurisdiction_id, service_code) REFERENCES market_service_policy_versions(id, jurisdiction_id, service_code) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE market_service_policy_events (
@@ -235,7 +236,7 @@ return new class implements Migration {
             KEY idx_market_policy_events_version (policy_version_id, occurred_at),
             CONSTRAINT fk_market_policy_events_jurisdiction FOREIGN KEY (jurisdiction_id) REFERENCES jurisdictions(id) ON DELETE RESTRICT,
             CONSTRAINT fk_market_policy_events_service FOREIGN KEY (service_code) REFERENCES market_service_catalog(service_code) ON DELETE RESTRICT,
-            CONSTRAINT fk_market_policy_events_version FOREIGN KEY (policy_version_id) REFERENCES market_service_policy_versions(id) ON DELETE RESTRICT
+            CONSTRAINT fk_market_policy_events_version_scope FOREIGN KEY (policy_version_id, jurisdiction_id, service_code) REFERENCES market_service_policy_versions(id, jurisdiction_id, service_code) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TRIGGER trg_market_policy_versions_no_update
