@@ -166,6 +166,18 @@ final class WebAuthnService
                 return false;
             }
 
+            // Serialize credential-count decisions per account so parallel registrations cannot exceed the cap.
+            $userLock = $this->pdo->prepare(
+                "SELECT id FROM users
+                 WHERE id = :user_id AND status = 'ACTIVE' AND email_verified_at IS NOT NULL
+                 FOR UPDATE"
+            );
+            $userLock->execute(['user_id' => $userId]);
+            if (!is_string($userLock->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
             $query = $this->pdo->prepare(
                 "SELECT id, options_json FROM webauthn_challenges
                  WHERE challenge_hash = :challenge_hash AND user_id = :user_id
@@ -213,6 +225,17 @@ final class WebAuthnService
             );
             $duplicate->execute(['credential_hash' => $credentialHash]);
             $existing = $duplicate->fetch(PDO::FETCH_ASSOC);
+            $activeCredentials = $this->pdo->prepare(
+                'SELECT id FROM webauthn_credentials
+                 WHERE user_id = :user_id AND revoked_at IS NULL
+                 FOR UPDATE'
+            );
+            $activeCredentials->execute(['user_id' => $userId]);
+            $activeCredentialRows = $activeCredentials->fetchAll(PDO::FETCH_COLUMN);
+            $addsActiveCredential = !is_array($existing) || $existing['revoked_at'] !== null;
+            if ($addsActiveCredential && count($activeCredentialRows) >= 5) {
+                throw new RuntimeException('The account has reached its active passkey limit.');
+            }
             if (is_array($existing)) {
                 if (!hash_equals((string) $existing['user_id'], $userId) || $existing['revoked_at'] === null) {
                     throw new RuntimeException('This passkey is already registered to an account.');
