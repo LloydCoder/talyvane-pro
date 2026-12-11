@@ -142,7 +142,16 @@ final class PaymentCoordinationService
         if ($update->rowCount() !== 1) {
             throw new DomainException('Approved payment method was not found.');
         }
-        $this->audit($actor->userId, null, null, 'APPROVAL_SUSPENDED', ['approval_id' => $approvalId, 'reason_code' => $reasonCode], $date);
+        $revoke = $this->pdo->prepare(
+            'UPDATE private_payment_instructions SET revoked_at = :revoked
+             WHERE approval_id = :approval AND revoked_at IS NULL'
+        );
+        $revoke->execute(['revoked' => $date, 'approval' => $approvalId]);
+        $this->audit($actor->userId, null, null, 'APPROVAL_SUSPENDED', [
+            'approval_id' => $approvalId,
+            'reason_code' => $reasonCode,
+            'instructions_revoked' => $revoke->rowCount(),
+        ], $date);
     }
 
     /**
