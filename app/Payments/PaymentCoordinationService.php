@@ -131,11 +131,11 @@ final class PaymentCoordinationService
             || trim($terms['balance_due_condition'] ?? '') === ''
             || trim($terms['cancellation_terms'] ?? '') === ''
             || trim($terms['reschedule_terms'] ?? '') === ''
-            || trim($terms['refund_terms'] ?? '') === ''
-            || stripos($terms['balance_due_condition'], 'after the scheduled appointment and completion of the agreed service') === false) {
+            || trim($terms['refund_terms'] ?? '') === '') {
             throw new DomainException('Agreed payment terms are incomplete.');
         }
         $this->policy->assertDeposit((int) $terms['total_amount_minor'], (int) $terms['deposit_amount_minor']);
+        $this->policy->assertBalanceDueCondition($terms['balance_due_condition']);
         $due = strtotime($terms['deposit_due_at'] . ' UTC');
         if ($due === false || $due <= $now || $due > $now + 30 * 86400) {
             throw new DomainException('Deposit due date is invalid.');
