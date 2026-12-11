@@ -193,6 +193,10 @@ try {
                 $activityPolicyVersion,
                 $applicationUrl
             ))->register($router);
+            if (Config::bool('PAYMENT_COORDINATION_ENABLED', false)) {
+                $payments = new PaymentCoordinationService($pdo, $sessions, $authorization, $payloadCipher);
+                (new PaymentCoordinationHttpController($payments, $sessions, $applicationUrl))->register($router);
+            }
         }
         $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
         $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
