@@ -250,6 +250,14 @@ return [
             if ($service->completeRegistration($userId, $sessionId, $crossOriginRegistration, $now)) {
                 throw new RuntimeException('Cross-origin iframe contexts must not register passkeys.');
             }
+            $crossOriginChallengeBytes = Base64UrlSafe::decodeNoPadding($crossOriginRegistrationOptions['challenge']);
+            $crossOriginChallengeQuery = $pdo->prepare(
+                'SELECT consumed_at FROM webauthn_challenges WHERE challenge_hash = :hash'
+            );
+            $crossOriginChallengeQuery->execute(['hash' => hash('sha256', $crossOriginChallengeBytes)]);
+            if (!is_string($crossOriginChallengeQuery->fetchColumn())) {
+                throw new RuntimeException('A rejected cross-origin registration must consume its challenge.');
+            }
 
             $passkeyOptions = $service->beginAuthentication($loginToken, $now);
             if (!is_array($passkeyOptions)
@@ -373,7 +381,7 @@ return [
                 }
                 $badAssertion = $buildAssertion(
                     $failedOptions['challenge'],
-                    str_contains($caseName, 'origin') ? 'https://evil.example' : 'https://example.test',
+                    $caseName === 'wrong origin' ? 'https://evil.example' : 'https://example.test',
                     str_contains($caseName, 'RP ID') ? 'evil.example' : 'example.test',
                     $caseName === 'credential substitution' ? random_bytes(32) : $credentialId,
                     $privateKey,
