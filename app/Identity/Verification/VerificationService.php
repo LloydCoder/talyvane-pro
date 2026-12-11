@@ -242,10 +242,11 @@ final class VerificationService
                 return false;
             }
 
-            $query = $this->pdo->prepare('SELECT status, assigned_reviewer_id FROM verification_cases WHERE id = :id FOR UPDATE');
+            $query = $this->pdo->prepare('SELECT user_id, status, assigned_reviewer_id FROM verification_cases WHERE id = :id FOR UPDATE');
             $query->execute(['id' => $caseId]);
             $caseRow = $query->fetch();
-            if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)) {
+            if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)
+                || hash_equals((string) $caseRow['user_id'], $reviewerId)) {
                 $this->pdo->rollBack();
                 return false;
             }
