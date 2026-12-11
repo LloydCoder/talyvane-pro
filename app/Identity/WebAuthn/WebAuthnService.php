@@ -393,7 +393,8 @@ final class WebAuthnService
             }
 
             $responseUserHandle = $credential->response->userHandle;
-            if ($responseUserHandle !== null && !hash_equals($record->userHandle, $responseUserHandle)) {
+            if (!hash_equals($userId, $record->userHandle)
+                || ($responseUserHandle !== null && !hash_equals($record->userHandle, $responseUserHandle))) {
                 throw new RuntimeException('The passkey user handle does not match its account.');
             }
 
@@ -403,7 +404,7 @@ final class WebAuthnService
                 $credential->response,
                 $options,
                 $this->configuration->rpId,
-                $responseUserHandle
+                $record->userHandle
             );
 
             $currentCounter = $credential->response->authenticatorData->signCount;
