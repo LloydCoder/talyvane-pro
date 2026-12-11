@@ -15,6 +15,7 @@ use Talyvane\Identity\Http\IdentityHttpController;
 use Talyvane\Identity\IdentityNotifier;
 use Talyvane\Identity\LoginThrottle;
 use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\Mfa\MfaService;
 use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Session\SessionCookie;
 use ParagonIE\ConstantTime\Base64UrlSafe;
@@ -227,7 +228,10 @@ return [
             };
             $passwordHasher = new PasswordHasher();
             $accounts = new AccountService($pdo, $passwordHasher, $notifier, $sessions);
-            $loginThrottle = new LoginThrottle($pdo, $key);
+            $mfaKey = bin2hex(random_bytes(32));
+            putenv('APP_KEY=' . $mfaKey);
+            $mfa = new MfaService($pdo, $mfaKey, $sessions);
+            $loginThrottle = new LoginThrottle($pdo, bin2hex(random_bytes(32)));
             $authentication = new AuthenticationService(
                 $pdo,
                 $accounts,
