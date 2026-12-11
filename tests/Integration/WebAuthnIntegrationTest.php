@@ -95,7 +95,8 @@ return [
             );
 
             $options = $service->beginRegistration($userId, $sessionId, $now);
-            if (($options['rp']['id'] ?? null) !== 'example.test'
+            if (($options['rp']['name'] ?? null) !== 'Maison Privé'
+                || ($options['rp']['id'] ?? null) !== 'example.test'
                 || ($options['attestation'] ?? null) !== 'none'
                 || ($options['authenticatorSelection']['userVerification'] ?? null) !== 'required'
                 || ($options['authenticatorSelection']['residentKey'] ?? null) !== 'required'
