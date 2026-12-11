@@ -551,8 +551,6 @@ return [
             $paymentCoordinationMigration = require $migrationDirectory . '20261211060000_create_payment_coordination.php';
             $paymentCoordinationMigration->down($pdo);
             // Phase 7 payment tables reference booking_requests and users, so remove them first.
-            $paymentCoordinationMigration = require $migrationDirectory . '20261211060000_create_payment_coordination.php';
-            $paymentCoordinationMigration->down($pdo);
             $csrfTokenMigration = require $migrationDirectory . '20261210290000_create_session_csrf_tokens.php';
             $csrfTokenMigration->down($pdo);
             $outboxDeadLetterMigration = require $migrationDirectory . '20261210280000_add_booking_outbox_dead_letter_metadata.php';
