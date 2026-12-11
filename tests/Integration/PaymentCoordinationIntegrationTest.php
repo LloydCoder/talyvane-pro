@@ -93,7 +93,6 @@ return [
                 '20261210200000_add_booking_outbox_claim_leases.php',
                 '20261210190000_create_booking_activity_consent_events.php',
                 '20261210310000_create_booking_privacy_hold_events.php',
-                '20261211010000_repair_released_booking_holds.php',
                 '20261210160000_create_private_booking_domain.php',
                 '20261210140000_verification_operations.php',
                 '20261210150000_create_public_discovery_rate_limits.php',
