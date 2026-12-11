@@ -332,6 +332,12 @@
           await loadCompanion();
         }, 'Offer declined.')));
       }
+      if (offer.booking_status === 'ACCEPTED') {
+        card.append(button('Acknowledge booking policy', () => runAction(async () => {
+          await api('/account/bookings/' + encodeURIComponent(offer.booking_id) + '/policy-acknowledgement', 'POST', {});
+          await loadCompanion();
+        }, 'Policy acknowledgement recorded.')));
+      }
       if (['ACCEPTED', 'CONFIRMED'].includes(offer.booking_status)) {
         card.append(button('Cancel booking', () => runAction(async () => {
           await api('/companion/bookings/' + encodeURIComponent(offer.booking_id) + '/cancel', 'POST', { reason_code: 'COMPANION_CANCELLED' });
