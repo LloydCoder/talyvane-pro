@@ -75,7 +75,7 @@ final class JurisdictionPolicyService
 
     public static function validJurisdictionCode(string $code): bool
     {
-        return preg_match('/\A(?:[A-Z]{2}|[A-Z]{2}-[A-Z0-9]{1,8})\z/D', $code) === 1;
+        return preg_match('/\A(?:[A-Z]{2}|[A-Z]{2}-[A-Z0-9]{1,3})\z/D', $code) === 1;
     }
 
     public static function validServiceCode(string $code): bool
