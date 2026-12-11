@@ -147,8 +147,7 @@ try {
             $webauthnConfiguration = WebAuthnConfiguration::fromValues(
                 true,
                 Config::string('WEBAUTHN_RP_ID'),
-                $applicationUrl,
-                Config::string('WEBAUTHN_RP_NAME', 'Maison Privé')
+                $applicationUrl
             );
             $webauthn = new WebAuthnService(
                 $pdo,
