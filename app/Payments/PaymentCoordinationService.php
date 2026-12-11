@@ -112,7 +112,7 @@ final class PaymentCoordinationService
     private function suspendApprovalWithinTransaction(string $sessionToken, string $approvalId, string $reasonCode, ?int $now = null): void
     {
         $now ??= time();
-        $actor = $this->requireAdministrator($sessionToken, 'payment.approval.manage', $now);
+        $actor = $this->requireAdministrator($sessionToken, 'payment.approval.review', $now);
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
             throw new DomainException('A valid approval suspension reason is required.');
         }
