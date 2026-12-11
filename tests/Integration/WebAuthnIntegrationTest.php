@@ -7,6 +7,16 @@ use CBOR\MapObject;
 use CBOR\NegativeIntegerObject;
 use CBOR\TextStringObject;
 use CBOR\UnsignedIntegerObject;
+use Talyvane\Core\Http\Request;
+use Talyvane\Core\Http\Router;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\AuthenticationService;
+use Talyvane\Identity\Http\IdentityHttpController;
+use Talyvane\Identity\IdentityNotifier;
+use Talyvane\Identity\LoginThrottle;
+use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\Session\SessionCookie;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\AccountService;
@@ -213,6 +223,102 @@ return [
             $credentialRecordId = $credentialRecordQuery->fetchColumn();
             if (!is_string($credentialRecordId)) {
                 throw new RuntimeException('The verified passkey credential was not persisted to its owning account.');
+            }
+
+            $notifier = new class implements IdentityNotifier {
+                public function sendEmailVerification(string $email, string $token): void {}
+                public function sendPasswordReset(string $email, string $token): void {}
+            };
+            $passwordHasher = new PasswordHasher();
+            $accounts = new AccountService($pdo, $passwordHasher, $notifier, $sessions);
+            $loginThrottle = new LoginThrottle($pdo, $key);
+            $authentication = new AuthenticationService(
+                $pdo,
+                $accounts,
+                $sessions,
+                $mfa,
+                $loginThrottle,
+                new MfaAttemptThrottle($pdo)
+            );
+            $identityController = new IdentityHttpController(
+                $accounts,
+                $authentication,
+                $sessions,
+                $mfa,
+                $loginThrottle,
+                'https://example.test',
+                $service
+            );
+            $identityRouter = new Router();
+            $identityController->register($identityRouter);
+            $originalCookies = $_COOKIE;
+            $originalPost = $_POST;
+            $originalServer = $_SERVER;
+            try {
+                $_COOKIE = [SessionCookie::name(true) => $ownerMfaSession->sessionToken];
+                $_SERVER['HTTP_ORIGIN'] = 'https://example.test';
+                $registrationChallengeCount = $pdo->prepare(
+                    "SELECT COUNT(*) FROM webauthn_challenges WHERE user_id=:user AND purpose='REGISTRATION'"
+                );
+                $registrationChallengeCount->execute(['user' => $userId]);
+                $challengeCountBefore = (int) $registrationChallengeCount->fetchColumn();
+
+                $_POST = ['_csrf' => 'invalid-session-csrf'];
+                $missingSessionCsrf = $identityRouter->dispatch(
+                    Request::create('POST', '/account/mfa/webauthn/register/options')
+                );
+                if ($missingSessionCsrf->status() !== 401) {
+                    throw new RuntimeException('Passkey registration options must reject a missing or invalid session CSRF token.');
+                }
+
+                $_POST = ['_csrf' => $sessions->issueCsrfToken($ownerMfaSession->sessionToken, $now + 5) ?: ''];
+                $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
+                $wrongOrigin = $identityRouter->dispatch(
+                    Request::create('POST', '/account/mfa/webauthn/register/options')
+                );
+                if ($wrongOrigin->status() !== 401) {
+                    throw new RuntimeException('Passkey registration options must reject a cross-origin request.');
+                }
+
+                $_SERVER['HTTP_ORIGIN'] = 'https://example.test';
+                $validRegistrationOptions = $identityRouter->dispatch(
+                    Request::create('POST', '/account/mfa/webauthn/register/options')
+                );
+                $validRegistrationBody = json_decode($validRegistrationOptions->body(), true);
+                if ($validRegistrationOptions->status() !== 200
+                    || !is_array($validRegistrationBody)
+                    || ($validRegistrationBody['status'] ?? null) !== 'PASSKEY_REGISTRATION_OPTIONS') {
+                    throw new RuntimeException('A same-origin, session-CSRF-protected passkey registration request should succeed.');
+                }
+
+                $_POST = ['credential_id' => $credentialRecordId, '_csrf' => 'invalid-session-csrf'];
+                $rejectedRevoke = $identityRouter->dispatch(
+                    Request::create('POST', '/account/mfa/webauthn/revoke')
+                );
+                $credentialState = $pdo->prepare('SELECT revoked_at FROM webauthn_credentials WHERE id=:id');
+                $credentialState->execute(['id' => $credentialRecordId]);
+                if ($rejectedRevoke->status() !== 401 || $credentialState->fetchColumn() !== null) {
+                    throw new RuntimeException('A CSRF-invalid request must not revoke an enrolled passkey.');
+                }
+
+                $_COOKIE = [];
+                $_POST = [];
+                $_SERVER['HTTP_ORIGIN'] = 'https://example.test';
+                $anonymousCsrfRejected = $identityRouter->dispatch(
+                    Request::create('POST', '/account/mfa/webauthn/options')
+                );
+                if ($anonymousCsrfRejected->status() !== 403) {
+                    throw new RuntimeException('Anonymous passkey MFA options must require the anonymous CSRF cookie and token.');
+                }
+
+                $registrationChallengeCount->execute(['user' => $userId]);
+                if ((int) $registrationChallengeCount->fetchColumn() !== $challengeCountBefore + 1) {
+                    throw new RuntimeException('Only the valid same-origin, CSRF-protected registration request may create a challenge.');
+                }
+            } finally {
+                $_COOKIE = $originalCookies;
+                $_POST = $originalPost;
+                $_SERVER = $originalServer;
             }
 
             $crossOriginRegistrationOptions = $service->beginRegistration($userId, $sessionId, $now);
