@@ -44,6 +44,14 @@ final class PaymentCoordinationPolicy
         }
     }
 
+    public function assertBalanceDueCondition(string $condition): void
+    {
+        if (strlen($condition) > 255
+            || stripos($condition, 'after the scheduled appointment and completion of the agreed service') === false) {
+            throw new DomainException('The remaining balance is due only after the scheduled appointment and completion of the agreed service.');
+        }
+    }
+
     public function assertExpiry(int $expiresAt, ?int $now = null): void
     {
         $now ??= time();
