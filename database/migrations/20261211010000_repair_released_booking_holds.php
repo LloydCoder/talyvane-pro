@@ -7,6 +7,26 @@ use Talyvane\Core\Database\Migration;
 return new class implements Migration {
     public function up(PDO $pdo): void
     {
+        // The original composite unique index also supplies the leading-column
+        // index required by fk_booking_hold_request. Install a replacement
+        // supporting index before dropping it; otherwise MySQL rejects the DDL
+        // with error 1553 ("needed in a foreign key constraint").
+        $supportingIndex = $pdo->prepare(
+            "SELECT 1 FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'booking_availability_holds'
+               AND INDEX_NAME = 'idx_booking_hold_request'
+               AND SEQ_IN_INDEX = 1
+               AND COLUMN_NAME = 'booking_id'"
+        );
+        $supportingIndex->execute();
+        if ($supportingIndex->fetchColumn() === false) {
+            $pdo->exec(
+                'ALTER TABLE booking_availability_holds
+                 ADD KEY idx_booking_hold_request (booking_id)'
+            );
+        }
+
         $index = $pdo->prepare(
             "SELECT 1 FROM information_schema.STATISTICS
              WHERE TABLE_SCHEMA = DATABASE()
