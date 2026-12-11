@@ -77,16 +77,21 @@ final class PaymentCoordinationService
         $insert = $this->pdo->prepare(
             "INSERT INTO payment_method_approvals
              (id, method_code, provider_name, jurisdiction_code, legal_entity, activity_scope,
-              evidence_reference, policy_version, status, effective_at, expires_at, created_by,
+              evidence_reference, policy_version, logo_asset_path, logo_alt_text, logo_asset_sha256,
+              logo_license_reference, status, effective_at, expires_at, created_by,
               reviewed_by, reviewed_at, created_at, updated_at)
              VALUES (:id, :method, :provider, :jurisdiction, :entity, :scope, :evidence,
-              :version, 'PENDING', :effective, :expires, :creator, NULL, NULL, :created, :updated)"
+              :version, :logo_path, :logo_alt, :logo_hash, :logo_license, 'PENDING', :effective, :expires, :creator, NULL, NULL, :created, :updated)"
         );
         $insert->execute([
             'id' => $id, 'method' => $input['method_code'], 'provider' => $provider,
             'jurisdiction' => $input['jurisdiction_code'], 'entity' => trim($input['legal_entity']),
             'scope' => trim($input['activity_scope']), 'evidence' => trim($input['evidence_reference']),
-            'version' => trim($input['policy_version']), 'effective' => $input['effective_at'],
+            'version' => trim($input['policy_version']), 'logo_path' => trim($input['logo_asset_path'] ?? '') ?: null,
+            'logo_alt' => trim($input['logo_alt_text'] ?? '') ?: null,
+            'logo_hash' => trim($input['logo_asset_sha256'] ?? '') ?: null,
+            'logo_license' => trim($input['logo_license_reference'] ?? '') ?: null,
+            'effective' => $input['effective_at'],
             'expires' => $input['expires_at'], 'creator' => $actor->userId,
             'created' => $date, 'updated' => $date,
         ]);
