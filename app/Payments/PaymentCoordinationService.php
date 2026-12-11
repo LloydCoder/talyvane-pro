@@ -39,6 +39,23 @@ final class PaymentCoordinationService
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** @return list<array<string, mixed>> */
+    public function adminPendingApprovals(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $actor = $this->requireAdministrator($sessionToken, 'payment.approval.review', $now);
+        $query = $this->pdo->query(
+            "SELECT id, method_code, provider_name, jurisdiction_code, legal_entity,
+                    activity_scope, evidence_reference, policy_version, effective_at,
+                    expires_at, created_by, created_at
+             FROM payment_method_approvals WHERE status = 'PENDING'
+             ORDER BY created_at ASC, id ASC LIMIT 100"
+        );
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $this->audit($actor->userId, null, null, 'APPROVAL_REVIEW_QUEUE_ACCESSED', ['count' => count($rows)], gmdate('Y-m-d H:i:s', $now));
+        return $rows;
+    }
+
     /** @param array<string, string> $input */
     public function recordApproval(string $sessionToken, array $input, ?int $now = null): string
     {
