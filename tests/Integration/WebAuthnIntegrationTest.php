@@ -271,7 +271,11 @@ return [
                     throw new RuntimeException('Passkey registration options must reject a missing or invalid session CSRF token.');
                 }
 
-                $_POST = ['_csrf' => $sessions->issueCsrfToken($grant->sessionToken, $now + 5) ?: ''];
+                $validSessionCsrf = $sessions->issueCsrfToken($grant->sessionToken, time());
+                if (!is_string($validSessionCsrf)) {
+                    throw new RuntimeException('The elevated session must be able to issue a session-bound CSRF token for the HTTP passkey flow.');
+                }
+                $_POST = ['_csrf' => $validSessionCsrf];
                 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
                 $wrongOrigin = $identityRouter->dispatch(
                     Request::create('POST', '/account/mfa/webauthn/register/options')
@@ -288,7 +292,10 @@ return [
                 if ($validRegistrationOptions->status() !== 200
                     || !is_array($validRegistrationBody)
                     || ($validRegistrationBody['status'] ?? null) !== 'PASSKEY_REGISTRATION_OPTIONS') {
-                    throw new RuntimeException('A same-origin, session-CSRF-protected passkey registration request should succeed.');
+                    throw new RuntimeException(
+                        'A same-origin, session-CSRF-protected passkey registration request should succeed; received '
+                        . $validRegistrationOptions->status() . ' ' . $validRegistrationOptions->body()
+                    );
                 }
 
                 $_POST = ['credential_id' => $credentialRecordId, '_csrf' => 'invalid-session-csrf'];
