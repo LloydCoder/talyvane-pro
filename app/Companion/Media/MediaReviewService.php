@@ -75,6 +75,10 @@ final class MediaReviewService
         $query->execute();
         $items = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (is_string($row['assigned_reviewer_id'])
+                && !hash_equals($row['assigned_reviewer_id'], $reviewer->userId)) {
+                continue;
+            }
             if (!$this->authorization->allows(
                 $reviewer->userId,
                 'profile.media.review',
@@ -128,6 +132,8 @@ final class MediaReviewService
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
             if ($status !== 'PENDING' || !is_string($caseId)
                 || hash_equals((string) $case['owner_user_id'], $reviewer->userId)
+                || (is_string($case['assigned_reviewer_id'])
+                    && !hash_equals($case['assigned_reviewer_id'], $reviewer->userId))
                 || !$this->authorization->allows(
                 $reviewer->userId,
                 'profile.media.review',
@@ -189,6 +195,8 @@ final class MediaReviewService
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
             if (!is_array($row) || !is_string($caseId)
                 || hash_equals((string) $case['owner_user_id'], $reviewer->userId)
+                || (is_string($case['assigned_reviewer_id'])
+                    && !hash_equals($case['assigned_reviewer_id'], $reviewer->userId))
                 || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
                 || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
                 $this->pdo->rollBack();
@@ -237,11 +245,11 @@ final class MediaReviewService
         }
     }
 
-    /** @return array{id:string,owner_user_id:string}|null */
+    /** @return array{id:string,owner_user_id:string,assigned_reviewer_id:?string}|null */
     private function activeCaseForAsset(string $assetId, int $now): ?array
     {
         $query = $this->pdo->prepare(
-            "SELECT c.id, p.owner_user_id FROM profile_moderation_cases c
+            "SELECT c.id, c.assigned_reviewer_id, p.owner_user_id FROM profile_moderation_cases c
              INNER JOIN companion_profile_media pm ON pm.revision_id=c.revision_id
              INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
@@ -254,7 +262,11 @@ final class MediaReviewService
         $query->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         return is_array($row) && is_string($row['id']) && is_string($row['owner_user_id'])
-            ? ['id' => $row['id'], 'owner_user_id' => $row['owner_user_id']]
+            ? [
+                'id' => $row['id'],
+                'owner_user_id' => $row['owner_user_id'],
+                'assigned_reviewer_id' => is_string($row['assigned_reviewer_id']) ? $row['assigned_reviewer_id'] : null,
+            ]
             : null;
     }
 }
