@@ -13,7 +13,8 @@ return [
         }
     },
     'canonicalizes language script and region' => static function (): void {
-        if (LocaleTag::canonicalize('zh-hans-cn') !== 'zh-Hans-CN') {
+        if (LocaleTag::canonicalize('zh-hans-cn') !== 'zh-Hans-CN'
+            || LocaleTag::canonicalize('es-419') !== 'es-419') {
             throw new RuntimeException('Language-script-region tags must be canonicalized.');
         }
     },
