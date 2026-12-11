@@ -19,6 +19,7 @@ final class AdminHttpController
         private readonly AdminDashboardService $dashboard,
         string $applicationUrl,
         private readonly AdminDashboardRenderer $renderer = new AdminDashboardRenderer(),
+        private readonly bool $paymentCoordinationEnabled = false,
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
@@ -42,7 +43,7 @@ final class AdminHttpController
             return Response::text('Access denied.', 403, $this->privateHeaders());
         }
 
-        return Response::html($this->renderer->render($metrics), 200, $this->privateHeaders());
+        return Response::html($this->renderer->render($metrics, $this->paymentCoordinationEnabled), 200, $this->privateHeaders());
     }
 
     /** @return array<string, string> */
