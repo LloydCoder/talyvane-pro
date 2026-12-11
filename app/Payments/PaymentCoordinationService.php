@@ -665,6 +665,11 @@ final class PaymentCoordinationService
         }
     }
 
+    private function assertNotBookingParticipant(string $bookingId, string $userId): void
+    {
+        (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $userId);
+    }
+
     private function requireAdministrator(string $sessionToken, string $permission, int $now): \Talyvane\Identity\Session\SessionIdentity
     {
         $identity = $this->sessions->authenticate($sessionToken, $now);
