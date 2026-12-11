@@ -17,7 +17,7 @@ final class PaymentCoordinationService
         private readonly PDO $pdo,
         private readonly SessionService $sessions,
         private readonly AuthorizationService $authorization,
-        private readonly PrivatePayloadCipher $cipher,
+        private readonly PaymentPayloadCipher $cipher,
         private readonly PaymentCoordinationPolicy $policy = new PaymentCoordinationPolicy(),
     ) {
     }
@@ -284,7 +284,7 @@ final class PaymentCoordinationService
         }
 
         $id = self::uuid();
-        $encrypted = $this->cipher->encrypt($instructionText, $bookingId);
+        $encrypted = $this->cipher->encrypt($instructionText, $bookingId, $id, 'instruction');
         $insert = $this->pdo->prepare(
             'INSERT INTO private_payment_instructions
              (id, booking_id, terms_id, approval_id, recipient_user_id, issued_by,
@@ -343,7 +343,7 @@ final class PaymentCoordinationService
         if (!is_array($row)) {
             throw new DomainException('Payment instructions are unavailable.');
         }
-        $text = $this->cipher->decrypt((string) $row['instruction_ciphertext'], (string) $row['key_version'], (string) $row['booking_id']);
+        $text = $this->cipher->decrypt((string) $row['instruction_ciphertext'], (string) $row['key_version'], (string) $row['booking_id'], $instructionId, 'instruction');
         $this->audit($identity->userId, (string) $row['booking_id'], $instructionId, 'INSTRUCTIONS_ACCESSED', [], gmdate('Y-m-d H:i:s', $now));
         return ['instruction_id' => $instructionId, 'expires_at' => $row['expires_at'], 'instructions' => $text];
     }
@@ -404,7 +404,7 @@ final class PaymentCoordinationService
             throw new DomainException('Receipt submission is unavailable for this instruction.');
         }
         $id = self::uuid();
-        $encrypted = $this->cipher->encrypt($reference, (string) $row['booking_id']);
+        $encrypted = $this->cipher->encrypt($reference, (string) $row['booking_id'], $id, 'receipt');
         $date = gmdate('Y-m-d H:i:s', $now);
         $insert = $this->pdo->prepare(
             "INSERT INTO payment_receipt_submissions
@@ -450,7 +450,7 @@ final class PaymentCoordinationService
         if (!is_array($row)) {
             throw new DomainException('Receipt was not found.');
         }
-        $reference = $this->cipher->decrypt((string) $row['reference_ciphertext'], (string) $row['key_version'], (string) $row['booking_id']);
+        $reference = $this->cipher->decrypt((string) $row['reference_ciphertext'], (string) $row['key_version'], (string) $row['booking_id'], $receiptId, 'receipt');
         $this->audit($actor->userId, (string) $row['booking_id'], (string) $row['instruction_id'], 'RECEIPT_ACCESSED_FOR_REVIEW', ['receipt_id' => $receiptId], gmdate('Y-m-d H:i:s', $now));
         unset($row['reference_ciphertext'], $row['key_version']);
         $row['reference'] = $reference;
