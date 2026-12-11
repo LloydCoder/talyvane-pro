@@ -19,10 +19,6 @@ use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Session\SessionCookie;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Talyvane\Core\Database\MigrationRunner;
-use Talyvane\Identity\AccountService;
-use Talyvane\Identity\IdentityNotifier;
-use Talyvane\Identity\MfaAttemptThrottle;
-use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Security\TokenDigest;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
@@ -255,7 +251,7 @@ return [
             $originalPost = $_POST;
             $originalServer = $_SERVER;
             try {
-                $_COOKIE = [SessionCookie::name(true) => $ownerMfaSession->sessionToken];
+                $_COOKIE = [SessionCookie::name(true) => $grant->sessionToken];
                 $_SERVER['HTTP_ORIGIN'] = 'https://example.test';
                 $registrationChallengeCount = $pdo->prepare(
                     "SELECT COUNT(*) FROM webauthn_challenges WHERE user_id=:user AND purpose='REGISTRATION'"
@@ -271,7 +267,7 @@ return [
                     throw new RuntimeException('Passkey registration options must reject a missing or invalid session CSRF token.');
                 }
 
-                $_POST = ['_csrf' => $sessions->issueCsrfToken($ownerMfaSession->sessionToken, $now + 5) ?: ''];
+                $_POST = ['_csrf' => $sessions->issueCsrfToken($grant->sessionToken, $now + 5) ?: ''];
                 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
                 $wrongOrigin = $identityRouter->dispatch(
                     Request::create('POST', '/account/mfa/webauthn/register/options')
