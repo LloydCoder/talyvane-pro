@@ -54,6 +54,7 @@ final class AvailabilityReservationService
                 throw new DomainException('Only an accepted request with a selected companion can reserve availability.');
             }
             (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
