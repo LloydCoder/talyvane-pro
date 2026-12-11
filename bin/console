@@ -55,8 +55,9 @@ try{
   fwrite(STDOUT,"Private booking payloads rotated: ".$count.PHP_EOL);exit(0);
  }
  if($command==='payment:payload:rotate'){
+  if(!Config::bool('PAYMENT_COORDINATION_ENABLED', false)||!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Payment coordination is disabled.\\n");exit(1);}
   $keyring=[];
-  foreach(explode(',',Config::string('BOOKING_PAYLOAD_KEYRING','')) as $entry){
+  foreach(explode(',',Config::string('PAYMENT_PAYLOAD_KEYRING','')) as $entry){
    if(trim($entry)==='')continue;
    $parts=explode(':',trim($entry),2);
    if(count($parts)!==2){fwrite(STDERR,"Payment payload keyring configuration is invalid.\\n");exit(1);}
@@ -64,7 +65,7 @@ try{
    if(!is_string($key)||strlen($key)!==32){fwrite(STDERR,"Payment payload keyring configuration is invalid.\\n");exit(1);}
    $keyring[$parts[0]]=$key;
   }
-  $activeVersion=Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION','');
+  $activeVersion=Config::string('PAYMENT_PAYLOAD_ACTIVE_KEY_VERSION','');
   $cipher=new PaymentPayloadCipher($keyring,$activeVersion);
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
   $count=(new PaymentPayloadRotationService($pdo,$cipher,$activeVersion))->rotateDue(50);
