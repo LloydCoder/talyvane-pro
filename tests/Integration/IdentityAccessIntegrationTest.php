@@ -307,6 +307,7 @@ return [
                 }
             }
 
+            $globalReviewerMfaRejected = false;
             try {
                 $roleAssignments->assign(
                     $adminActorSession->sessionToken,
@@ -317,11 +318,15 @@ return [
                     $secondAdminSession->sessionToken,
                     $now + 91
                 );
-                throw new RuntimeException('A global verification reviewer must have an active MFA factor before role assignment.');
             } catch (RuntimeException $exception) {
-                if (!str_contains($exception->getMessage(), 'active MFA')) {
+                if (str_contains($exception->getMessage(), 'Verification reviewers must have an active MFA factor')) {
+                    $globalReviewerMfaRejected = true;
+                } else {
                     throw $exception;
                 }
+            }
+            if (!$globalReviewerMfaRejected) {
+                throw new RuntimeException('A global verification reviewer must have an active MFA factor before role assignment.');
             }
 
             try {
