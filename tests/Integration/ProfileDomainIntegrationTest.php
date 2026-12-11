@@ -10,6 +10,9 @@ use Talyvane\Companion\Profile\CompanionProfileService;
 use Talyvane\Companion\Profile\ProfileConsentService;
 use Talyvane\Companion\Profile\ProfileMediaService;
 use Talyvane\Companion\Profile\ProfileModerationService;
+use Talyvane\Companion\Profile\ProfileComplianceService;
+use Talyvane\Companion\Profile\ProfileCategoryService;
+use Talyvane\Companion\Profile\ProfileBadgeService;
 use Talyvane\Core\Database\Migration;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
@@ -205,6 +208,63 @@ return [
                 'created' => $mfaDate,
             ]);
             $ownerMfaSession = $sessions->createFromMfaChallenge($userIds[0], $challengeId, $mfaNow);
+            if (!$authorization->allows($userIds[0], 'profile.publication.manage', [], 2)
+                || !$authorization->allows($userIds[0], 'profile.moderate', ['case_id' => $caseId], 2)
+                || !$authorization->allows($userIds[0], 'profile.badge.assign', [], 2)) {
+                throw new RuntimeException('The owner fixture must hold the administrative permissions needed to exercise self-service separation.');
+            }
+
+            $compliance = new ProfileComplianceService($pdo, $sessions, $authorization);
+            if ($compliance->decideJurisdiction(
+                $ownerMfaSession->sessionToken,
+                $profileId,
+                'APPROVED',
+                'OWNER_SELF_JURISDICTION',
+                $mfaNow
+            )) {
+                throw new RuntimeException('A profile owner must not approve their own jurisdiction compliance decision.');
+            }
+
+            $pdo->prepare(
+                "INSERT INTO companion_categories (category_key, label, jurisdiction_code, is_active, sort_order)
+                 VALUES ('TEST_PUBLIC_CATEGORY', 'Test public category', 'NG', 1, 0)"
+            )->execute();
+            $categoryId = (int) $pdo->lastInsertId();
+            $categories = new ProfileCategoryService($pdo, $sessions, $authorization);
+            if (!$categories->request($ownerSession->sessionToken, $profileId, $categoryId)
+                || $categories->approve($ownerMfaSession->sessionToken, $profileId, $categoryId, $caseId, $mfaNow)) {
+                throw new RuntimeException('A profile owner may request a category but must not approve that category for their own profile.');
+            }
+
+            $pdo->prepare(
+                "INSERT INTO profile_badges (badge_key, label, eligibility_rule, is_active)
+                 VALUES ('VIP', 'VIP', 'INDEPENDENT_STAFF_DECISION', 1)
+                 ON DUPLICATE KEY UPDATE is_active=1"
+            )->execute();
+            $badgeQuery = $pdo->prepare("SELECT id FROM profile_badges WHERE badge_key='VIP'");
+            $badgeQuery->execute();
+            $badgeId = (int) $badgeQuery->fetchColumn();
+            $pdo->prepare("UPDATE companion_profiles SET lifecycle_state='APPROVED' WHERE id=:id")
+                ->execute(['id' => $profileId]);
+            $badges = new ProfileBadgeService($pdo, $sessions, $authorization);
+            $ownerBadgeAssigned = $badges->assign(
+                $ownerMfaSession->sessionToken,
+                $profileId,
+                'VIP',
+                'OWNER_SELF_BADGE',
+                null,
+                $mfaNow
+            );
+            $pdo->prepare("UPDATE companion_profiles SET lifecycle_state='SUBMITTED' WHERE id=:id")
+                ->execute(['id' => $profileId]);
+            $badgeCount = $pdo->prepare(
+                'SELECT COUNT(*) FROM companion_profile_badges WHERE profile_id=:profile AND badge_id=:badge AND revoked_at IS NULL'
+            );
+            $badgeCount->execute(['profile' => $profileId, 'badge' => $badgeId]);
+            if ($ownerBadgeAssigned || (int) $badgeCount->fetchColumn() !== 0) {
+                throw new RuntimeException('A profile owner must not assign a staff-only VIP badge to their own profile.');
+            }
+
             $profileModeration = new ProfileModerationService($pdo, $sessions, $authorization);
             if ($profileModeration->queue($ownerMfaSession->sessionToken, 25, $mfaNow) !== []
                 || $profileModeration->decide($ownerMfaSession->sessionToken, $caseId, 'APPROVE', 'OWNER_SELF_REVIEW', null, $mfaNow)
