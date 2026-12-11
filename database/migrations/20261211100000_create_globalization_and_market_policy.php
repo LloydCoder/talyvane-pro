@@ -262,17 +262,15 @@ return new class implements Migration {
             ['market.quote.issue', 'Issue private customer quotes'],
         ];
         $permissionInsert = $pdo->prepare(
-            'INSERT INTO permissions (id, permission_key, description, requires_mfa, created_at)
-             VALUES (:id, :key, :description, 1, :created)
+            'INSERT INTO permissions (permission_key, description, requires_mfa)
+             VALUES (:key, :description, 1)
              ON DUPLICATE KEY UPDATE description = VALUES(description), requires_mfa = 1'
         );
         $permissionIds = [];
         foreach ($permissionRows as [$key, $description]) {
             $permissionInsert->execute([
-                'id' => self::uuid(),
                 'key' => $key,
                 'description' => $description,
-                'created' => $createdAt,
             ]);
             $query = $pdo->prepare('SELECT id FROM permissions WHERE permission_key = :key LIMIT 1');
             $query->execute(['key' => $key]);
@@ -286,13 +284,13 @@ return new class implements Migration {
             ['market_price_manager', 'Market Pricing Manager'],
         ];
         $roleInsert = $pdo->prepare(
-            'INSERT INTO roles (id, role_slug, display_name, mfa_required, created_at)
-             VALUES (:id, :slug, :name, 1, :created)
-             ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), mfa_required = 1'
+            'INSERT INTO roles (role_slug, role_name, mfa_required, is_active)
+             VALUES (:slug, :name, 1, 1)
+             ON DUPLICATE KEY UPDATE role_name = VALUES(role_name), mfa_required = 1, is_active = 1'
         );
         $roleIds = [];
         foreach ($roleRows as [$slug, $name]) {
-            $roleInsert->execute(['id' => self::uuid(), 'slug' => $slug, 'name' => $name, 'created' => $createdAt]);
+            $roleInsert->execute(['slug' => $slug, 'name' => $name]);
             $query = $pdo->prepare('SELECT id FROM roles WHERE role_slug = :slug LIMIT 1');
             $query->execute(['slug' => $slug]);
             $roleIds[$slug] = $query->fetchColumn();
