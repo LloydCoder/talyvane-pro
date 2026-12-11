@@ -73,7 +73,7 @@ return new class implements Migration {
             locale_tag VARCHAR(64) NOT NULL PRIMARY KEY,
             language_code VARCHAR(8) NOT NULL,
             script_code VARCHAR(8) NULL,
-            region_code CHAR(2) NULL,
+            region_code VARCHAR(3) NULL,
             display_name VARCHAR(128) NOT NULL,
             is_current TINYINT(1) NOT NULL DEFAULT 1,
             source_id CHAR(36) NOT NULL,
@@ -81,7 +81,6 @@ return new class implements Migration {
             KEY idx_reference_locales_language (language_code, is_current),
             KEY idx_reference_locales_region (region_code),
             CONSTRAINT fk_reference_locales_source FOREIGN KEY (source_id) REFERENCES reference_data_sources(id) ON DELETE RESTRICT,
-            CONSTRAINT fk_reference_locales_region FOREIGN KEY (region_code) REFERENCES reference_countries(country_code) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE reference_time_zones (
@@ -90,6 +89,7 @@ return new class implements Migration {
             display_name VARCHAR(128) NOT NULL,
             country_code CHAR(2) NULL,
             is_alias TINYINT(1) NOT NULL DEFAULT 0,
+            is_current TINYINT(1) NOT NULL DEFAULT 1,
             tzdb_version VARCHAR(32) NOT NULL,
             source_id CHAR(36) NOT NULL,
             imported_at DATETIME NOT NULL,
