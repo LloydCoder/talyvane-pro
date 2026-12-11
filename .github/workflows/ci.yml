@@ -102,6 +102,8 @@ jobs:
           curl -s http://127.0.0.1:8090/robots.txt | grep -q 'Disallow: /'
           ! curl -s http://127.0.0.1:8090/sitemap.xml | grep -q '<loc>'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/options)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/register/options)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/submit)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/information)" = "404"
@@ -142,6 +144,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/discovery.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/webauthn.js)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
           grep -q 'name="robots" content="noindex, nofollow"' /tmp/talyvane-home.html
           grep -q 'Customized Requests' <(curl -s http://127.0.0.1:8090/services)
