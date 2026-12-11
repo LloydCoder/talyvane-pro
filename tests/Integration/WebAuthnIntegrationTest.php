@@ -335,6 +335,39 @@ return [
                 throw new RuntimeException('A passkey MFA assertion challenge must not be replayable.');
             }
 
+            $suspendedToken = TokenDigest::generate();
+            $insertChallenge->execute([
+                'id' => $uuid(),
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash($suspendedToken),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => null,
+                'verified' => null,
+                'created' => $date,
+            ]);
+            $suspendedOptions = $service->beginAuthentication($suspendedToken, $now);
+            if (!is_array($suspendedOptions)) {
+                throw new RuntimeException('An active account should receive a passkey challenge before suspension.');
+            }
+            $suspendedAssertion = $buildAssertion(
+                $suspendedOptions['challenge'],
+                'https://example.test',
+                'example.test',
+                $credentialId,
+                $privateKey
+            );
+            $pdo->prepare("UPDATE users SET status='SUSPENDED' WHERE id=:id")->execute(['id' => $userId]);
+            $suspendedResult = $service->completeAuthentication($suspendedToken, $suspendedAssertion, $now);
+            $pdo->prepare("UPDATE users SET status='ACTIVE' WHERE id=:id")->execute(['id' => $userId]);
+            $suspendedChallengeBytes = Base64UrlSafe::decodeNoPadding($suspendedOptions['challenge']);
+            $suspendedChallengeQuery = $pdo->prepare(
+                'SELECT consumed_at FROM webauthn_challenges WHERE challenge_hash=:hash'
+            );
+            $suspendedChallengeQuery->execute(['hash' => hash('sha256', $suspendedChallengeBytes)]);
+            if ($suspendedResult !== null || !is_string($suspendedChallengeQuery->fetchColumn())) {
+                throw new RuntimeException('Account suspension during a passkey ceremony must reject and consume the challenge.');
+            }
+
             $expiredToken = TokenDigest::generate();
             $insertChallenge->execute([
                 'id' => $uuid(),
