@@ -419,13 +419,28 @@ final class PaymentCoordinationService
         $query = $this->pdo->prepare(
             "SELECT i.booking_id, i.expires_at, i.revoked_at, t.currency_code, t.deposit_amount_minor, t.client_user_id
              FROM private_payment_instructions i INNER JOIN booking_payment_terms t ON t.id = i.terms_id
-             WHERE i.id = :id AND i.recipient_user_id = :recipient LIMIT 1"
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
+             WHERE i.id = :id AND i.recipient_user_id = :recipient
+               AND a.status = 'APPROVED' AND a.effective_at <= :approval_effective_now
+               AND a.expires_at > :approval_expires_now LIMIT 1 FOR UPDATE"
         );
-        $query->execute(['id' => $instructionId, 'recipient' => $identity->userId]);
+        $query->execute([
+            'id' => $instructionId, 'recipient' => $identity->userId,
+            'approval_effective_now' => gmdate('Y-m-d H:i:s', $now),
+            'approval_expires_now' => gmdate('Y-m-d H:i:s', $now),
+        ]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['revoked_at'] !== null || strtotime((string) $row['expires_at'] . ' UTC') <= $now
             || $row['currency_code'] !== $currencyCode || $amountMinor > (int) $row['deposit_amount_minor']) {
             throw new DomainException('Receipt submission is unavailable for this instruction.');
+        }
+        $alreadySubmitted = $this->pdo->prepare(
+            "SELECT COALESCE(SUM(amount_minor), 0) FROM payment_receipt_submissions
+             WHERE instruction_id = :instruction AND status IN ('SUBMITTED', 'VERIFIED')"
+        );
+        $alreadySubmitted->execute(['instruction' => $instructionId]);
+        if ((int) $alreadySubmitted->fetchColumn() + $amountMinor > (int) $row['deposit_amount_minor']) {
+            throw new DomainException('Submitted and verified receipts cannot exceed the agreed deposit amount.');
         }
         $id = self::uuid();
         $encrypted = $this->cipher->encrypt($reference, (string) $row['booking_id'], $id, 'receipt');
