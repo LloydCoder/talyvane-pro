@@ -7,6 +7,7 @@ use Talyvane\Globalization\ReferenceDataImporter;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Market\MarketPolicyAdminService;
+use Talyvane\Market\MarketPolicyAuditLedger;
 use Talyvane\Market\MarketPolicyService;
 
 if (getenv('DB_HOST') === false) {
