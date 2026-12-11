@@ -82,6 +82,11 @@ return [
 
             $sessions = new SessionService($pdo);
             $grant = $sessions->createFromMfaChallenge($userId, $authChallengeId, $now);
+            $sessionIdentity = $sessions->authenticate($grant->sessionToken, $now);
+            if ($sessionIdentity === null) {
+                throw new RuntimeException('The elevated test session could not be resolved.');
+            }
+            $sessionId = $sessionIdentity->sessionId;
             $service = new WebAuthnService(
                 $pdo,
                 WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test'),
@@ -89,7 +94,7 @@ return [
                 new MfaAttemptThrottle($pdo)
             );
 
-            $options = $service->beginRegistration($userId, $grant->sessionId, $now);
+            $options = $service->beginRegistration($userId, $sessionId, $now);
             if (($options['rp']['id'] ?? null) !== 'example.test'
                 || ($options['attestation'] ?? null) !== 'none'
                 || ($options['authenticatorSelection']['userVerification'] ?? null) !== 'required'
@@ -99,7 +104,7 @@ return [
             }
 
             try {
-                $service->beginRegistration($userId, $grant->sessionId, $now + 301);
+                $service->beginRegistration($userId, $sessionId, $now + 301);
                 throw new RuntimeException('A stale auth-level-2 session was allowed to add a passkey.');
             } catch (RuntimeException $exception) {
                 if (!str_contains($exception->getMessage(), 'Recent MFA authentication')) {
@@ -115,7 +120,7 @@ return [
             $storedChallenge->execute(['hash' => hash('sha256', $challengeBytes)]);
             $stored = $storedChallenge->fetch();
             if (!is_array($stored)
-                || $stored['session_id'] !== $grant->sessionId
+                || $stored['session_id'] !== $sessionId
                 || $stored['purpose'] !== 'REGISTRATION'
                 || !hash_equals((string) $stored['challenge_hash'], hash('sha256', $challengeBytes))
                 || strtotime((string) $stored['expires_at']) <= $now) {
@@ -136,7 +141,7 @@ return [
             if ($service->beginAuthentication($loginToken, $now) !== null) {
                 throw new RuntimeException('A user without an enrolled passkey must not receive WebAuthn MFA options.');
             }
-            if ($service->completeRegistration($userId, $grant->sessionId, '{invalid-json', $now)) {
+            if ($service->completeRegistration($userId, $sessionId, '{invalid-json', $now)) {
                 throw new RuntimeException('Malformed browser credential data must be rejected.');
             }
 
@@ -198,11 +203,11 @@ return [
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  VALUES (:user_id, :role_id, 'global', NULL)"
             )->execute(['user_id' => $userId, 'role_id' => (int) $roleId]);
-            if ($service->revokeCredential($userId, $grant->sessionId, $credentialRecordId, $now)) {
+            if ($service->revokeCredential($userId, $sessionId, $credentialRecordId, $now)) {
                 throw new RuntimeException('A privileged account must not revoke its last active MFA factor.');
             }
             $pdo->prepare('DELETE FROM user_roles WHERE user_id = :user_id')->execute(['user_id' => $userId]);
-            if (!$service->revokeCredential($userId, $grant->sessionId, $credentialRecordId, $now)) {
+            if (!$service->revokeCredential($userId, $sessionId, $credentialRecordId, $now)) {
                 throw new RuntimeException('A non-privileged account must be able to revoke its passkey.');
             }
             if ($service->listCredentials($userId) !== []) {
