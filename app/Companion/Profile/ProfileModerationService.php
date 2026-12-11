@@ -70,7 +70,8 @@ final class ProfileModerationService
             )) {
                 continue;
             }
-            if (!$global && $row['assigned_reviewer_id'] !== $reviewer->userId) {
+            if (is_string($row['assigned_reviewer_id'])
+                && !hash_equals($row['assigned_reviewer_id'], $reviewer->userId)) {
                 continue;
             }
             $snapshot = is_string($row['snapshot_json'])
@@ -265,7 +266,8 @@ final class ProfileModerationService
             $caseRow = $case->fetch();
             if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)
                 || hash_equals((string) $caseRow['owner_user_id'], $reviewerUserId)
-                || hash_equals((string) $caseRow['owner_user_id'], $admin->userId)) {
+                || hash_equals((string) $caseRow['owner_user_id'], $admin->userId)
+                || hash_equals($admin->userId, $reviewerUserId)) {
                 $this->pdo->rollBack();
                 return false;
             }
