@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Payments\PaymentCoordinationPolicy;
+use Talyvane\Payments\PaymentCoordinationService;
+use Talyvane\Payments\PaymentPayloadCipher;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -86,6 +91,92 @@ return [
             if (!isset($seen[$key])) {
                 throw new RuntimeException('Missing MFA-gated payment permission: ' . $key);
             }
+        }
+
+        $uuid = static function (): string {
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+            $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+            $hex = bin2hex($bytes);
+            return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+        };
+        $now = time();
+        $adminIds = [$uuid(), $uuid()];
+        $approvalId = null;
+        try {
+            $insertUser = $pdo->prepare(
+                "INSERT INTO users (id,email,email_normalized,password_hash,status,email_verified_at,created_at,updated_at)
+                 VALUES (:id,:email,:normalized,'test-only-hash','ACTIVE',:verified,:created,:updated)"
+            );
+            $role = $pdo->query("SELECT id FROM roles WHERE role_slug='super_admin'")->fetchColumn();
+            if (!is_string($role) && !is_int($role)) {
+                throw new RuntimeException('Super administrator role is required for dual-control verification.');
+            }
+            $sessionTokens = [];
+            foreach ($adminIds as $index => $adminId) {
+                $email = 'phase7-approval-' . bin2hex(random_bytes(6)) . '@example.test';
+                $date = gmdate('Y-m-d H:i:s', $now);
+                $insertUser->execute(['id' => $adminId, 'email' => $email, 'normalized' => $email, 'verified' => $date, 'created' => $date, 'updated' => $date]);
+                $pdo->prepare("INSERT INTO user_roles (user_id,role_id,scope_type,scope_id) VALUES (:user,:role,'global',NULL)")
+                    ->execute(['user' => $adminId, 'role' => $role]);
+                $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+                $sessionTokens[] = $token;
+                $pdo->prepare(
+                    'INSERT INTO auth_sessions (id,user_id,token_hash,csrf_hash,auth_level,created_at,last_activity_at,expires_at)
+                     VALUES (:id,:user,:token,:csrf,2,:created,:activity,:expires)'
+                )->execute([
+                    'id' => $uuid(), 'user' => $adminId, 'token' => hash('sha256', $token),
+                    'csrf' => hash('sha256', random_bytes(32)), 'created' => $date, 'activity' => $date,
+                    'expires' => gmdate('Y-m-d H:i:s', $now + 3600),
+                ]);
+            }
+            $sessions = new SessionService($pdo);
+            $authorization = new AuthorizationService($pdo);
+            $service = new PaymentCoordinationService(
+                $pdo, $sessions, $authorization,
+                new PaymentPayloadCipher(['test-v1' => random_bytes(32)], 'test-v1'),
+                new PaymentCoordinationPolicy()
+            );
+            $input = [
+                'method_code' => 'BANK_TRANSFER',
+                'provider_name' => 'Test Bank',
+                'jurisdiction_code' => 'NG',
+                'legal_entity' => 'Test Legal Entity Limited',
+                'activity_scope' => 'DINNER_DATES',
+                'evidence_reference' => 'evidence-vault://phase7/test-approval',
+                'policy_version' => 'phase7-test-v1',
+                'effective_at' => gmdate('Y-m-d H:i:s', $now - 60),
+                'expires_at' => gmdate('Y-m-d H:i:s', $now + 3600),
+            ];
+            $approvalId = $service->recordApproval($sessionTokens[0], $input, $now);
+            if ($service->publicApprovedMethods('NG', $input['legal_entity'], $input['activity_scope'], $now) !== []) {
+                throw new RuntimeException('A submitted provider approval must remain hidden until independent review.');
+            }
+            if (count($service->adminPendingApprovals($sessionTokens[1], $now)) !== 1) {
+                throw new RuntimeException('A distinct MFA administrator must be able to see the pending approval.');
+            }
+            try {
+                $service->approveApproval($sessionTokens[0], $approvalId, $now);
+                throw new RuntimeException('The approval submitter must not approve their own provider evidence.');
+            } catch (DomainException $exception) {
+                if (!str_contains($exception->getMessage(), 'different authorized administrator')) {
+                    throw $exception;
+                }
+            }
+            $service->approveApproval($sessionTokens[1], $approvalId, $now);
+            if (count($service->publicApprovedMethods('NG', $input['legal_entity'], $input['activity_scope'], $now)) !== 1) {
+                throw new RuntimeException('An independently approved exact scope should become eligible.');
+            }
+            $service->suspendApproval($sessionTokens[1], $approvalId, 'PROVIDER_SCOPE_REVIEW', $now);
+            if ($service->publicApprovedMethods('NG', $input['legal_entity'], $input['activity_scope'], $now) !== []) {
+                throw new RuntimeException('Suspending an approval must immediately remove it from eligible methods.');
+            }
+        } finally {
+            if (is_string($approvalId)) {
+                $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $approvalId]);
+            }
+            $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
+            foreach ($adminIds as $adminId) $deleteUser->execute(['id' => $adminId]);
         }
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
