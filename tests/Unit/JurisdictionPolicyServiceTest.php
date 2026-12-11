@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Jurisdiction\\JurisdictionPolicyService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 return [
     'jurisdiction policy accepts only canonical exact-scope identifiers' => static function (): void {
