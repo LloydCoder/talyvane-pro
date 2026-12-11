@@ -463,10 +463,10 @@ final class WebAuthnService
             );
             $consumeWebauthn->execute(['date' => $date, 'id' => $webauthnChallenge['id']]);
             $consumeAuth = $this->pdo->prepare(
-                'UPDATE auth_challenges SET consumed_at = :date, verified_at = :date
+                'UPDATE auth_challenges SET consumed_at = :consumed_at, verified_at = :verified_at
                  WHERE id = :id AND consumed_at IS NULL'
             );
-            $consumeAuth->execute(['date' => $date, 'id' => $authChallenge['id']]);
+            $consumeAuth->execute(['consumed_at' => $date, 'verified_at' => $date, 'id' => $authChallenge['id']]);
             if ($consumeWebauthn->rowCount() !== 1 || $consumeAuth->rowCount() !== 1) {
                 throw new RuntimeException('The passkey authentication challenge was already consumed.');
             }
