@@ -205,8 +205,12 @@ final class MfaService
 
     public function hasActiveMfa(string $userId): bool
     {
-        $statement = $this->pdo->prepare("SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE'");
-        $statement->execute(['user_id' => $userId]);
+        $statement = $this->pdo->prepare(
+            "SELECT
+                (SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE')
+                + (SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = :user_id2 AND revoked_at IS NULL)"
+        );
+        $statement->execute(['user_id' => $userId, 'user_id2' => $userId]);
         return (int) $statement->fetchColumn() > 0;
     }
 
@@ -235,9 +239,11 @@ final class MfaService
             );
             $required->execute(['user_id' => $userId]);
             $active = $this->pdo->prepare(
-                "SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE'"
+                "SELECT
+                    (SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE')
+                    + (SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = :user_id2 AND revoked_at IS NULL)"
             );
-            $active->execute(['user_id' => $userId]);
+            $active->execute(['user_id' => $userId, 'user_id2' => $userId]);
             if ((int) $required->fetchColumn() > 0 && (int) $active->fetchColumn() <= 1) {
                 $this->pdo->rollBack();
                 return false;
