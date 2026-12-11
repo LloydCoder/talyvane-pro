@@ -5,6 +5,7 @@ on:
     branches: [main, 'phase-**']
     paths-ignore:
       - composer.json
+      - .github/workflows/update-composer-lock.yml
   pull_request:
     branches: [main, 'phase-**']
 
