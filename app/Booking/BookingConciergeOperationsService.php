@@ -85,7 +85,6 @@ final class BookingConciergeOperationsService
             (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
             (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
             $this->stateMachine->transition('SUBMITTED', 'TRIAGED', 'CONCIERGE');
-            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $targetConciergeUserId);
             $now = gmdate('Y-m-d H:i:s');
             $update = $this->pdo->prepare(
                 "UPDATE booking_requests SET status = 'TRIAGED', assigned_concierge_user_id = :assignee,
@@ -135,6 +134,7 @@ final class BookingConciergeOperationsService
             if ($target->fetchColumn() === false) {
                 throw new DomainException('Target concierge is not eligible for assignment.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $targetConciergeUserId);
             $now = gmdate('Y-m-d H:i:s');
             $update = $this->pdo->prepare(
                 'UPDATE booking_requests SET assigned_concierge_user_id = :assignee, updated_at = :updated
