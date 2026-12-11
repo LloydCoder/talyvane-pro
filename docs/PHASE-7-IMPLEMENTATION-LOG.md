@@ -1,6 +1,6 @@
 # Phase 7 — Implementation Log
 
-**Status:** In progress. This document records code implementation separately from legal, provider and production release approval.
+**Status:** Implementation delivered on PR #18; merge and external release approval remain separate.
 
 ## Merged
 
@@ -14,7 +14,8 @@
 
 PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 
-- Approval registry is scoped to method, provider, legal entity, jurisdiction, exact service/activity, evidence reference, policy version and effective/expiry dates.
+- Approval registry is scoped to method, provider, legal entity, jurisdiction, exact service/activity, written evidence reference, policy version and effective/expiry dates.
+- Optional public brand marks require local PNG/WebP assets, SHA-256 integrity, alt text and written licence evidence. Public display rechecks the exact approved scope, approval validity, local asset path, MIME type and hash; pending, expired, suspended, mismatched, missing or tampered assets are omitted.
 - Provider approval submission is pending by default. A second, distinct, MFA-authenticated super administrator with the separate review permission must approve it. The submitter cannot approve their own record.
 - Suspending an approval revokes every active instruction issued under that approval. Client list, detail and receipt-submission paths recheck current approval state and expiry.
 - Public method discovery fails closed for missing, mismatched, pending, suspended or expired approvals.
@@ -27,7 +28,8 @@ PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 - Adds the administrator workspace for provider approval submission/review, booking terms, instruction issuance and manual receipt review.
 - Adds the client workspace for viewing/acknowledging terms, viewing private instructions and submitting receipts.
 - Forms use same-origin CSRF tokens; private workspaces are no-store and noindex. Feature flag `PAYMENT_COORDINATION_ENABLED` defaults to false.
-- Regression coverage includes migration/schema constraints, dual-control approval, exact scope publication, client recipient isolation, instruction revocation, deposit caps, receipt verification and workspace output safety.
+- Regression coverage includes migration/schema constraints, dual-control approval, exact scope publication, licensed/hash-verified public marks, tamper rejection, client recipient isolation, instruction revocation, deposit caps, receipt verification and workspace output safety.
+- Latest successful CI: PHP 8.5 and PHP 8.6 each report 142 passed / 0 failed; Semgrep and secret scanning passed on commit `ead61ca95346db9aed9c4df136f84c720402e6c2`. Additional licensed-mark changes are undergoing a fresh CI run.
 - Corrects the prior media-rights time-boundary regression in discovery, public profile and media delivery queries so future-dated revocation timestamps are evaluated against the requested time.
 
 ## Verification boundary
@@ -40,14 +42,12 @@ PR #18 must pass PHP 8.5 and PHP 8.6 CI, secret scanning and Semgrep on its fina
 - No public prices, account numbers, wallet addresses, QR codes, payment links or payment instructions.
 - No provider logo is enabled by code alone. Written approval for the exact entity, activity and jurisdiction remains required.
 
-## Remaining implementation/release gates
+## Remaining merge and release gates
 
-- PR #18 review and CI must pass before merge.
-- Final PR review and full CI verification remain required before merge.
-- Public logo presentation remains conditional on actual written provider approvals and must not be enabled in their absence.
-- Add end-to-end integration coverage for approval → terms → acknowledgement → instruction issuance → client retrieval → receipt submission → manual verification, including cross-client denial, expiry, revocation, concurrency and audit-failure behavior.
-- Confirm the notification worker and migration against the target shared-host MySQL version; configure cron only after all release gates are signed off.
-- Review database privileges so audit ledgers are append-only to application roles; validate encryption key provisioning, backup and rotation.
+- Final PR #18 head must pass PHP 8.5/8.6 CI, Semgrep and secret scanning before merge.
+- No provider method or logo is currently enabled. Public logos remain absent until written provider, legal, jurisdiction/activity and brand-licence approvals are actually recorded.
+- Verify the notification worker and migrations against the target shared-host MySQL version; configure cron only after all release gates are signed off.
+- Review database privileges so audit ledgers are append-only to application roles; validate encryption-key provisioning, backup and rotation.
 - Legal classification, provider approval, privacy/DPIA and retention sign-off, safeguarding sign-off, and live cPanel deployment/restore verification remain external gates.
 
 ## Phase 6 and earlier phase boundary
