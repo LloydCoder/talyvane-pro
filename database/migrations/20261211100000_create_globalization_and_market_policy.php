@@ -80,7 +80,7 @@ return new class implements Migration {
             imported_at DATETIME NOT NULL,
             KEY idx_reference_locales_language (language_code, is_current),
             KEY idx_reference_locales_region (region_code),
-            CONSTRAINT fk_reference_locales_source FOREIGN KEY (source_id) REFERENCES reference_data_sources(id) ON DELETE RESTRICT,
+            CONSTRAINT fk_reference_locales_source FOREIGN KEY (source_id) REFERENCES reference_data_sources(id) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE reference_time_zones (
