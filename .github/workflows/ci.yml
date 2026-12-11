@@ -68,7 +68,7 @@ jobs:
       - name: Lint PHP files
         run: make lint
       - name: Check browser JavaScript syntax
-        run: node --check public/assets/js/booking-portals.js && node --check public/assets/js/site.js
+        run: node --check public/assets/js/booking-portals.js && node --check public/assets/js/site.js && node --check public/assets/js/webauthn.js
       - name: Run unit and database integration tests
         shell: bash
         run: |
