@@ -4,7 +4,7 @@
 
 The Phase 6 implementation is now functionally present across the private booking lifecycle. This closeout section supersedes earlier interim notes in this file that described the portals, safeguarding, privacy and worker operations as outstanding.
 
-Verified code baseline: 4c54d6189efdb49163fcf9411f6a46d4f6ce847a.
+Verified merged main baseline: 37decaf4de13db72cee5317203092c04f408031f.
 
 - PHP 8.5: 133 passed, 0 failed.
 - PHP 8.6: 133 passed, 0 failed.
@@ -89,7 +89,7 @@ No Phase 7 implementation has started. The repository does not contain a Phase 7
 
 ## Post-merge forensic review and corrective work
 
-A follow-up review of PR #12 identified six findings. Corrective changes and regression coverage are being delivered in PR #13:
+A follow-up review of PR #12 identified six findings. Corrective changes and regression coverage were delivered and merged in PR #13:
 
 - Made the initial private-booking DDL migration explicitly resumable. Every table creation is now `CREATE TABLE IF NOT EXISTS`; a dedicated `ResumableMigration` marker allows the runner to replay only explicitly idempotent migrations after a checksum change and refresh the ledger checksum after successful repair. Integration coverage simulates a stale checksum and verifies replay.
 - Fixed the privacy-hold/session-revocation race by locking and revalidating the exact authenticated session row inside the mutation transaction before changing the hold.
@@ -98,6 +98,20 @@ A follow-up review of PR #12 identified six findings. Corrective changes and reg
 - Replaced the hold uniqueness constraint with a status-aware generated key so RELEASED/EXPIRED holds do not prevent reuse. Added a forward migration for already-deployed schemas and an integration regression test for releasing and recreating the same booking/window hold.
 - Added the missing companion portal policy-acknowledgement action for ACCEPTED bookings, using the existing authenticated participant endpoint.
 
-PR #13 must pass PHP 8.5 and 8.6 database integration suites, PHP lint, browser JavaScript syntax checks, application preflight, database connectivity, public/private route smoke tests, Semgrep and full-history secret scanning before Phase 6 can be closed.
+PR #13 exact head 1c333840d0babdcbae31bba485ca3f6fe912334e passed PHP 8.5 and PHP 8.6 (133 passed, 0 failed on each lane), PHP lint, browser JavaScript syntax, application preflight, database connectivity, route/asset smoke tests, Semgrep and full-history secret scanning. It was merged as main commit 37decaf4de13db72cee5317203092c04f408031f. Post-merge PHP CI and Security Analysis also passed on that exact main commit.
 
 The deployment/legal gates listed above remain external release requirements; they are not represented as completed by code CI.
+
+
+## Phase 6 final closure — 11 December 2026
+
+- PR #13 merged to main as `37decaf4de13db72cee5317203092c04f408031f`.
+- The hold-repair migration now preserves the foreign-key supporting index before replacing the status-aware uniqueness key.
+- The released-hold reuse integration test now releases the original hold before creating its replacement and asserts cancellation releases the replacement.
+- Retention and erasure both preserve caller-owned transactions through savepoints.
+- The withdrawn-profile regression now tests revoked publication consent independently of expired client age assurance.
+- PHP 8.5 and PHP 8.6 each passed 133 tests, zero failures, on the PR head and post-merge main.
+- Security Analysis passed on the PR head and post-merge main.
+- All Phase 6 feature flags remain disabled by default. No live production activation is implied.
+
+Phase 6 code implementation is closed. Human/legal/operations release gates remain open and are not software-CI failures.
