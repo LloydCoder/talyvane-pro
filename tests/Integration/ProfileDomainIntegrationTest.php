@@ -172,9 +172,10 @@ return [
             }
             $pdo->prepare(
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-                 VALUES (:user_id, :moderator_role, 'global', NULL), (:user_id, :security_role, 'global', NULL)"
+                 VALUES (:user_id1, :moderator_role, 'global', NULL), (:user_id2, :security_role, 'global', NULL)"
             )->execute([
-                'user_id' => $userIds[0],
+                'user_id1' => $userIds[0],
+                'user_id2' => $userIds[0],
                 'moderator_role' => (int) $moderationRoleId,
                 'security_role' => (int) $securityRoleId,
             ]);
