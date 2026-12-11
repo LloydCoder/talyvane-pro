@@ -202,6 +202,11 @@ return [
             if (count($approvedMarks) !== 1 || $approvedMarks[0]['asset_url'] !== '/assets/payment-methods/phase7-test.png') {
                 throw new RuntimeException('Only independently approved, licensed and hash-verified payment marks may render publicly.');
             }
+            file_put_contents($logoFile, 'tampered asset bytes');
+            if ($logoQuery->approved('NG', $input['legal_entity'], $input['activity_scope'], $now) !== []) {
+                throw new RuntimeException('Tampered payment mark assets must fail closed.');
+            }
+            file_put_contents($logoFile, $logoBytes);
 
             $clientId = $uuid();
             $clientEmail = 'phase7-client-' . bin2hex(random_bytes(6)) . '@example.test';
