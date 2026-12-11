@@ -898,7 +898,7 @@ p {
 
 .footer-main {
     display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr;
+    grid-template-columns: 1.35fr .8fr .9fr 1.45fr;
     gap: 3rem;
     padding-bottom: 4rem;
 }
@@ -943,6 +943,28 @@ p {
     font-weight: 650;
     letter-spacing: .16em;
     text-transform: uppercase;
+}
+
+.footer-payment-policy {
+    max-width: 390px;
+}
+
+.footer-payment-policy h2 {
+    padding: 0;
+    border: 0;
+    background: none;
+}
+
+.footer-payment-policy p {
+    margin: .35rem 0 0;
+    color: var(--color-footer-muted);
+    font-size: .78rem;
+    line-height: 1.75;
+}
+
+.footer-payment-policy .footer-payment-note {
+    margin-top: .7rem;
+    font-size: .7rem;
 }
 
 .footer-bottom {
@@ -1117,6 +1139,11 @@ p {
     .footer-main {
         grid-template-columns: 1fr 1fr;
         gap: 2.5rem 1.5rem;
+    }
+
+    .footer-payment-policy {
+        grid-column: 1 / -1;
+        max-width: 620px;
     }
 
     .footer-brand-block {

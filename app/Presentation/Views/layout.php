@@ -83,6 +83,12 @@ $isServices = $name === 'services';
                 <span>Mutual consent</span>
                 <span>Respect and discretion</span>
             </div>
+
+            <section class="footer-payment-policy" aria-labelledby="payment-policy-title">
+                <h2 class="footer-label" id="payment-policy-title">Payment Methods &amp; Policy</h2>
+                <p>Payment arrangements and instructions are provided privately by our administration team. Please confirm the payment method before initiating a transaction and retain your payment confirmation or transaction receipt.</p>
+                <p class="footer-payment-note">Payment options depend on jurisdiction and are offered only where the relevant method and provider have been approved. Never rely on payment details that have not been verified through our official communication channels.</p>
+            </section>
         </div>
 
         <div class="container footer-bottom">
