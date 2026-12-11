@@ -40,6 +40,7 @@ return new class implements Migration {
             UNIQUE KEY uq_webauthn_challenge_hash (challenge_hash),
             KEY idx_webauthn_challenges_user_purpose (user_id, purpose, expires_at),
             KEY idx_webauthn_challenges_auth (auth_challenge_id, consumed_at),
+            KEY idx_webauthn_challenges_expiry (expires_at, consumed_at),
             CONSTRAINT fk_webauthn_challenges_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
             CONSTRAINT fk_webauthn_challenges_session FOREIGN KEY (session_id) REFERENCES auth_sessions(id) ON DELETE CASCADE,
             CONSTRAINT fk_webauthn_challenges_auth FOREIGN KEY (auth_challenge_id) REFERENCES auth_challenges(id) ON DELETE CASCADE
