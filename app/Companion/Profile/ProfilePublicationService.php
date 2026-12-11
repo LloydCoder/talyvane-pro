@@ -48,7 +48,18 @@ final class ProfilePublicationService
             );
             $query->execute(['id' => $profileId]);
             $profile = $query->fetch();
-            if (!is_array($profile) || $profile['lifecycle_state'] !== 'APPROVED') {
+            if (!is_array($profile) || $profile['lifecycle_state'] !== 'APPROVED'
+                || hash_equals((string) $profile['owner_user_id'], $actor->userId)) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            $assignment = $this->pdo->prepare(
+                'SELECT assigned_reviewer_id FROM profile_moderation_cases
+                 WHERE revision_id=:revision ORDER BY opened_at DESC LIMIT 1 FOR UPDATE'
+            );
+            $assignment->execute(['revision' => $profile['current_revision_id']]);
+            $assignedReviewer = $assignment->fetchColumn();
+            if (is_string($assignedReviewer) && hash_equals($assignedReviewer, $actor->userId)) {
                 $this->pdo->rollBack();
                 return false;
             }
