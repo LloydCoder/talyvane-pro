@@ -141,7 +141,7 @@ try {
         $mfa = new MfaService($pdo, $applicationKey, $sessions);
         $webauthn = null;
         if (Config::bool('WEBAUTHN_ENABLED', false)) {
-            if (!class_exists(\\Webauthn\\Denormalizer\\WebauthnSerializerFactory::class)) {
+            if (!class_exists('Webauthn\\Denormalizer\\WebauthnSerializerFactory')) {
                 throw new RuntimeException('Composer dependencies are required when WebAuthn is enabled.');
             }
             $webauthnConfiguration = WebAuthnConfiguration::fromValues(
