@@ -31,6 +31,18 @@ return [
         $runner = new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations');
         $runner->migrate();
 
+        // Simulate an interrupted deployment that changed an explicitly resumable
+        // migration after it was recorded. The runner must replay its idempotent DDL
+        // and refresh the checksum rather than refusing deployment.
+        $pdo->prepare(
+            "UPDATE app_migrations SET checksum = :checksum
+             WHERE migration = '20261210160000_create_private_booking_domain'"
+        )->execute(['checksum' => str_repeat('0', 64)]);
+        $repaired = $runner->migrate();
+        if (!in_array('20261210160000_create_private_booking_domain', $repaired, true)) {
+            throw new RuntimeException('A changed resumable migration must be replayed and repaired.');
+        }
+
         $expected = [
             'booking_requests',
             'booking_events',
