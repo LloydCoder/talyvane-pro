@@ -59,9 +59,35 @@ final class PaymentCoordinationPolicy
             throw new DomainException('Private payment instructions are invalid.');
         }
         // This platform never collects or stores card security codes or full card numbers.
-        if (preg_match('/\b(?:CVV|CVC|CVV2|security code)\b/i', $instructions) === 1
-            || preg_match('/\b(?:\d[ -]*?){13,19}\b/', $instructions) === 1) {
+        if (preg_match('/\b(?:CVV|CVC|CVV2|security code|card number|primary account number|PAN)\b/i', $instructions) === 1
+            || self::containsCardNumber($instructions)) {
             throw new DomainException('Card numbers and security codes must never be stored.');
         }
+    }
+    private static function containsCardNumber(string $instructions): bool
+    {
+        preg_match_all('/(?<![A-Za-z0-9])(?:\d[ -]?){13,19}(?![A-Za-z0-9])/', $instructions, $matches);
+        foreach ($matches[0] ?? [] as $candidate) {
+            $digits = preg_replace('/\D/', '', $candidate);
+            if (is_string($digits) && self::passesLuhn($digits)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function passesLuhn(string $digits): bool
+    {
+        $length = strlen($digits);
+        if ($length < 13 || $length > 19) return false;
+        $sum = 0;
+        $double = false;
+        for ($index = $length - 1; $index >= 0; --$index) {
+            $digit = (int) $digits[$index];
+            if ($double) { $digit *= 2; if ($digit > 9) $digit -= 9; }
+            $sum += $digit;
+            $double = !$double;
+        }
+        return $sum % 10 === 0;
     }
 }
