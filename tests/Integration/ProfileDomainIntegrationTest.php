@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Talyvane\Companion\Media\MediaRightsService;
 use Talyvane\Companion\Media\MediaReviewService;
 use Talyvane\Companion\Media\MediaPreviewService;
+use Talyvane\Companion\Media\MediaRenditionService;
 use Talyvane\Companion\Profile\CompanionProfileService;
 use Talyvane\Companion\Profile\ProfileConsentService;
 use Talyvane\Companion\Profile\ProfileMediaService;
@@ -268,6 +269,49 @@ return [
                 || $mediaReview->recordScanResult($ownerMfaSession->sessionToken, $assetId, 'CLEAN', 'OWNER_SELF_REVIEW', $mfaNow)
                 || $mediaPreview->readForReviewer($ownerMfaSession->sessionToken, $assetId, $mfaNow) !== null) {
                 throw new RuntimeException('Profile owners must not scan, preview or approve their own moderation media.');
+            }
+
+            if (!$authorization->allows($userIds[0], 'profile.media.review', ['case_id' => $caseId], 2)) {
+                throw new RuntimeException('The owner fixture must hold reviewer permission so rendition separation is meaningfully exercised.');
+            }
+            $renditionRoot = sys_get_temp_dir() . '/talyvane-rendition-' . bin2hex(random_bytes(8));
+            $sourceDirectory = $renditionRoot . '/test-assets';
+            if (!mkdir($sourceDirectory, 0700, true)) {
+                throw new RuntimeException('The private rendition test directory could not be created.');
+            }
+            $sourcePath = $sourceDirectory . '/' . $assetId . '.jpg';
+            $sourceImage = imagecreatetruecolor(2, 2);
+            if (!$sourceImage instanceof GdImage || !imagejpeg($sourceImage, $sourcePath, 90)) {
+                throw new RuntimeException('The JPEG fixture could not be created.');
+            }
+            imagedestroy($sourceImage);
+            $sourceSize = filesize($sourcePath);
+            $sourceHash = hash_file('sha256', $sourcePath);
+            if (!is_int($sourceSize) || !is_string($sourceHash)) {
+                throw new RuntimeException('The JPEG fixture metadata could not be read.');
+            }
+            $pdo->prepare(
+                "UPDATE media_assets SET content_sha256=:hash, byte_size=:bytes,
+                    scan_status='CLEAN', moderation_status='APPROVED' WHERE id=:id"
+            )->execute(['hash' => $sourceHash, 'bytes' => $sourceSize, 'id' => $assetId]);
+            try {
+                $renditions = new MediaRenditionService($pdo, $sessions, $authorization, $renditionRoot);
+                if ($renditions->createPublicRendition($ownerMfaSession->sessionToken, $assetId, $mfaNow) !== null) {
+                    throw new RuntimeException('A profile owner with reviewer permissions must not create a public rendition for their own media.');
+                }
+                $renditionCount = $pdo->prepare('SELECT COUNT(*) FROM media_renditions WHERE asset_id=:asset');
+                $renditionCount->execute(['asset' => $assetId]);
+                if ((int) $renditionCount->fetchColumn() !== 0) {
+                    throw new RuntimeException('Rejected owner self-service must not persist a public media rendition.');
+                }
+            } finally {
+                @unlink($sourcePath);
+                foreach (glob($renditionRoot . '/public-renditions/*') ?: [] as $generatedFile) {
+                    @unlink($generatedFile);
+                }
+                @rmdir($renditionRoot . '/public-renditions');
+                @rmdir($sourceDirectory);
+                @rmdir($renditionRoot);
             }
             $events = $pdo->prepare('SELECT COUNT(*) FROM media_rights_events WHERE grant_id=:grant');
             $events->execute(['grant' => $grantId]);
