@@ -244,6 +244,8 @@ return [
             throw new RuntimeException('Profile integration stage [' . $stage . ']: ' . $exception->getMessage(), 0, $exception);
         } finally {
             $profileMigration->down($pdo);
+            $webauthnMigration = require dirname(__DIR__, 2) . '/database/migrations/20261211080000_create_webauthn_credentials.php';
+            $webauthnMigration->down($pdo);
             $identityMigration->down($pdo);
         }
     },
