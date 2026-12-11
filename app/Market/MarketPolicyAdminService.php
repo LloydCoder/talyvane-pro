@@ -13,12 +13,15 @@ use Talyvane\Identity\Session\SessionService;
 final class MarketPolicyAdminService
 {
     private const SYSTEM_ACTOR_ID = '00000000-0000-4000-8000-000000000000';
+    private readonly MarketPolicyAuditLedger $auditLedger;
 
     public function __construct(
         private readonly PDO $pdo,
         private readonly SessionService $sessions,
-        private readonly AuthorizationService $authorization
+        private readonly AuthorizationService $authorization,
+        ?string $auditHmacKey = null
     ) {
+        $this->auditLedger = new MarketPolicyAuditLedger($pdo, $auditHmacKey);
     }
 
     /**
@@ -113,15 +116,38 @@ final class MarketPolicyAdminService
             ]);
 
             $versionId = self::uuid();
+            $createdAt = gmdate('Y-m-d H:i:s', $now);
+            $reviewedAt = $legalReviewedAt === null ? null : gmdate('Y-m-d H:i:s', $legalReviewedAt);
+            $evidenceExpires = $legalEvidenceExpiresAt === null ? null : gmdate('Y-m-d H:i:s', $legalEvidenceExpiresAt);
+            $effectiveFromDate = gmdate('Y-m-d H:i:s', $effectiveFrom);
+            $effectiveUntilDate = $effectiveUntil === null ? null : gmdate('Y-m-d H:i:s', $effectiveUntil);
+            $integrity = $this->auditLedger->signPolicySnapshot([
+                'id' => $versionId,
+                'jurisdiction_id' => $jurisdictionId,
+                'service_code' => $serviceCode,
+                'version_number' => $versionNumber,
+                'schema_version' => (int) $schemaVersion,
+                'enabled' => $enabled ? 1 : 0,
+                'policy_payload' => $policyPayload,
+                'legal_evidence_reference' => $legalEvidenceReference,
+                'legal_reviewed_by' => $legalReviewedBy,
+                'legal_reviewed_at' => $reviewedAt,
+                'legal_evidence_expires_at' => $evidenceExpires,
+                'effective_from' => $effectiveFromDate,
+                'effective_until' => $effectiveUntilDate,
+                'created_by' => $actor->userId,
+                'created_at' => $createdAt,
+            ]);
             $this->pdo->prepare(
                 'INSERT INTO market_service_policy_versions
                  (id, jurisdiction_id, service_code, version_number, schema_version, enabled,
                   policy_payload_json, legal_evidence_reference, legal_reviewed_by, legal_reviewed_at,
-                  legal_evidence_expires_at, effective_from, effective_until, created_by, created_at)
+                  legal_evidence_expires_at, snapshot_hash, snapshot_hmac,
+                  effective_from, effective_until, created_by, created_at)
                  VALUES
                  (:id, :jurisdiction, :service, :version, :schema, :enabled,
                   :payload, :evidence, :reviewer, :reviewed_at, :evidence_expires,
-                  :effective_from, :effective_until, :creator, :created_at)'
+                  :snapshot_hash, :snapshot_hmac, :effective_from, :effective_until, :creator, :created_at)'
             )->execute([
                 'id' => $versionId,
                 'jurisdiction' => $jurisdictionId,
@@ -132,12 +158,14 @@ final class MarketPolicyAdminService
                 'payload' => $payloadJson,
                 'evidence' => $legalEvidenceReference,
                 'reviewer' => $legalReviewedBy,
-                'reviewed_at' => $legalReviewedAt === null ? null : gmdate('Y-m-d H:i:s', $legalReviewedAt),
-                'evidence_expires' => $legalEvidenceExpiresAt === null ? null : gmdate('Y-m-d H:i:s', $legalEvidenceExpiresAt),
-                'effective_from' => gmdate('Y-m-d H:i:s', $effectiveFrom),
-                'effective_until' => $effectiveUntil === null ? null : gmdate('Y-m-d H:i:s', $effectiveUntil),
+                'reviewed_at' => $reviewedAt,
+                'evidence_expires' => $evidenceExpires,
+                'snapshot_hash' => $integrity['snapshot_hash'],
+                'snapshot_hmac' => $integrity['snapshot_hmac'],
+                'effective_from' => $effectiveFromDate,
+                'effective_until' => $effectiveUntilDate,
                 'creator' => $actor->userId,
-                'created_at' => gmdate('Y-m-d H:i:s', $now),
+                'created_at' => $createdAt,
             ]);
             $this->pdo->prepare(
                 "INSERT INTO market_service_policy_workflow
@@ -170,7 +198,8 @@ final class MarketPolicyAdminService
         $this->pdo->beginTransaction();
         try {
             $row = $this->versionForUpdate($policyVersionId);
-            if (!is_array($row) || $row['workflow_state'] !== 'DRAFT'
+            if (!is_array($row) || !$this->auditLedger->verifyPolicySnapshot($row)
+                || $row['workflow_state'] !== 'DRAFT'
                 || $row['jurisdiction_status'] !== 'ACTIVE'
                 || (int) $row['service_active'] !== 1
                 || (int) $row['schema_version'] !== (int) $row['service_schema_version']) {
@@ -227,7 +256,8 @@ final class MarketPolicyAdminService
         $this->pdo->beginTransaction();
         try {
             $row = $this->versionForUpdate($policyVersionId);
-            if (!is_array($row) || $row['workflow_state'] !== 'REVIEW_PENDING'
+            if (!is_array($row) || !$this->auditLedger->verifyPolicySnapshot($row)
+                || $row['workflow_state'] !== 'REVIEW_PENDING'
                 || $row['jurisdiction_status'] !== 'ACTIVE'
                 || (int) $row['service_active'] !== 1
                 || (int) $row['schema_version'] !== (int) $row['service_schema_version']) {
@@ -498,7 +528,8 @@ final class MarketPolicyAdminService
         $query = $this->pdo->prepare(
             'SELECT v.id, v.jurisdiction_id, v.service_code, v.version_number, v.schema_version, v.enabled,
                     v.policy_payload_json, v.legal_evidence_reference, v.legal_reviewed_by, v.legal_reviewed_at,
-                    v.legal_evidence_expires_at, v.effective_from, v.effective_until, v.created_by,
+                    v.legal_evidence_expires_at, v.snapshot_hash, v.snapshot_hmac,
+                    v.effective_from, v.effective_until, v.created_by, v.created_at,
                     w.state AS workflow_state, w.submitted_by,
                     j.status AS jurisdiction_status, s.is_active AS service_active,
                     s.policy_schema_version AS service_schema_version
@@ -524,23 +555,17 @@ final class MarketPolicyAdminService
         string $reason,
         int $now
     ): void {
-        $this->pdo->prepare(
-            'INSERT INTO market_service_policy_events
-             (id, jurisdiction_id, service_code, policy_version_id, event_code,
-              from_state, to_state, actor_user_id, reason, occurred_at)
-             VALUES (:id, :jurisdiction, :service, :version, :event, :from_state, :to_state, :actor, :reason, :occurred)'
-        )->execute([
-            'id' => self::uuid(),
-            'jurisdiction' => $jurisdictionId,
-            'service' => $serviceCode,
-            'version' => $versionId,
-            'event' => $eventCode,
-            'from_state' => $fromState,
-            'to_state' => $toState,
-            'actor' => $actorUserId,
-            'reason' => $reason,
-            'occurred' => gmdate('Y-m-d H:i:s', $now),
-        ]);
+        $this->auditLedger->append(
+            $jurisdictionId,
+            $serviceCode,
+            $versionId,
+            $eventCode,
+            $fromState,
+            $toState,
+            $actorUserId,
+            $reason,
+            $now
+        );
     }
 
     private function normalizeJurisdictionCode(string $code): string
