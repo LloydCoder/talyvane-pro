@@ -53,7 +53,7 @@ final class PaymentCoordinationHttpController
     {
         $token = $this->sessionToken();
         $identity = $this->sessions->authenticate($token);
-        if ($identity === null || $identity->authLevel < 2) {
+        if ($identity === null || $identity->authLevel < 2 || $identity->createdAt < time() - 300) {
             return Response::text('Recent multi-factor authentication is required.', 403, $this->privateHeaders());
         }
         $csrf = $this->sessions->issueCsrfToken($token);
