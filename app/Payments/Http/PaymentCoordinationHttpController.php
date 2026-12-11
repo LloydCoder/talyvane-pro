@@ -93,6 +93,10 @@ final class PaymentCoordinationHttpController
                 'activity_scope' => $this->postString('activity_scope'),
                 'evidence_reference' => $this->postString('evidence_reference'),
                 'policy_version' => $this->postString('policy_version'),
+                'logo_asset_path' => $this->postString('logo_asset_path'),
+                'logo_alt_text' => $this->postString('logo_alt_text'),
+                'logo_asset_sha256' => $this->postString('logo_asset_sha256'),
+                'logo_license_reference' => $this->postString('logo_license_reference'),
                 'effective_at' => $this->postString('effective_at'),
                 'expires_at' => $this->postString('expires_at'),
             ]);
