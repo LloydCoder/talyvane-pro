@@ -7,7 +7,7 @@ namespace Talyvane\Payments;
 use DomainException;
 use PDO;
 use Throwable;
-use Talyvane\Booking\PrivatePayloadCipher;
+use Talyvane\Payments\PaymentPayloadCipher;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
 
