@@ -2,7 +2,15 @@
 
 declare(strict_types=1);
 
+use CBOR\ByteStringObject;
+use CBOR\MapObject;
+use CBOR\NegativeIntegerObject;
+use CBOR\TextStringObject;
+use CBOR\UnsignedIntegerObject;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use const OPENSSL_ALGO_SHA256;
+use const OPENSSL_KEYTYPE_EC;
+use const STR_PAD_LEFT;
 use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\AccountService;
 use Talyvane\Identity\IdentityNotifier;
@@ -13,12 +21,6 @@ use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
 use Talyvane\Identity\WebAuthn\WebAuthnService;
 use Talyvane\Identity\WebAuthn\WebAuthnChallengeRetentionService;
-use Webauthn\AttestationStatement\AttestationStatementSupportManager;
-use Webauthn\CredentialRecord;
-use Webauthn\Denormalizer\WebauthnSerializerFactory;
-use Webauthn\PublicKeyCredentialDescriptor;
-use Webauthn\TrustPath\EmptyTrustPath;
-use Symfony\Component\Uid\Uuid;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -146,35 +148,69 @@ return [
                 throw new RuntimeException('Malformed browser credential data must be rejected.');
             }
 
-            $serializer = (new WebauthnSerializerFactory(new AttestationStatementSupportManager()))->create();
+            $privateKey = openssl_pkey_new([
+                'private_key_type' => OPENSSL_KEYTYPE_EC,
+                'curve_name' => 'prime256v1',
+            ]);
+            if (!$privateKey instanceof OpenSSLAsymmetricKey) {
+                throw new RuntimeException('The software authenticator could not create an ES256 key pair.');
+            }
+            $keyDetails = openssl_pkey_get_details($privateKey);
+            if (!is_array($keyDetails) || !isset($keyDetails['ec']['x'], $keyDetails['ec']['y'])) {
+                throw new RuntimeException('The software authenticator public key is unavailable.');
+            }
             $credentialId = random_bytes(32);
-            $record = CredentialRecord::create(
-                $credentialId,
-                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-                [],
-                'none',
-                EmptyTrustPath::create(),
-                Uuid::v4(),
-                'test-public-key',
-                $userId,
-                0,
-                null,
-                false,
-                false,
-                true
+            $coordinateX = str_pad($keyDetails['ec']['x'], 32, "\0", STR_PAD_LEFT);
+            $coordinateY = str_pad($keyDetails['ec']['y'], 32, "\0", STR_PAD_LEFT);
+            $cosePublicKey = MapObject::create()
+                ->add(UnsignedIntegerObject::create(1), UnsignedIntegerObject::create(2))
+                ->add(UnsignedIntegerObject::create(3), NegativeIntegerObject::create(-7))
+                ->add(NegativeIntegerObject::create(-1), UnsignedIntegerObject::create(1))
+                ->add(NegativeIntegerObject::create(-2), ByteStringObject::create($coordinateX))
+                ->add(NegativeIntegerObject::create(-3), ByteStringObject::create($coordinateY));
+            $authenticatorData = hash('sha256', 'example.test', true)
+                . chr(0x45)
+                . pack('N', 0)
+                . str_repeat("\0", 16)
+                . pack('n', strlen($credentialId))
+                . $credentialId
+                . (string) $cosePublicKey;
+            $attestationObject = MapObject::create()
+                ->add(TextStringObject::create('fmt'), TextStringObject::create('none'))
+                ->add(TextStringObject::create('attStmt'), MapObject::create())
+                ->add(TextStringObject::create('authData'), ByteStringObject::create($authenticatorData));
+            $registrationClientData = json_encode([
+                'type' => 'webauthn.create',
+                'challenge' => $options['challenge'],
+                'origin' => 'https://example.test',
+                'crossOrigin' => false,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $registrationResponse = json_encode([
+                'id' => Base64UrlSafe::encodeUnpadded($credentialId),
+                'rawId' => Base64UrlSafe::encodeUnpadded($credentialId),
+                'type' => 'public-key',
+                'response' => [
+                    'clientDataJSON' => Base64UrlSafe::encodeUnpadded($registrationClientData),
+                    'attestationObject' => Base64UrlSafe::encodeUnpadded((string) $attestationObject),
+                ],
+            ], JSON_THROW_ON_ERROR);
+            if (!$service->completeRegistration($userId, $sessionId, $registrationResponse, $now)) {
+                throw new RuntimeException('A correctly signed none-attestation passkey registration should succeed.');
+            }
+            if ($service->completeRegistration($userId, $sessionId, $registrationResponse, $now)) {
+                throw new RuntimeException('A passkey registration challenge must not be reusable.');
+            }
+            $credentialRecordQuery = $pdo->prepare(
+                'SELECT id FROM webauthn_credentials WHERE user_id = :user_id AND credential_id_hash = :hash AND revoked_at IS NULL'
             );
-            $credentialRecordId = $uuid();
-            $pdo->prepare(
-                'INSERT INTO webauthn_credentials
-                 (id, user_id, credential_id_hash, credential_record_json, sign_count, created_at)
-                 VALUES (:id, :user_id, :hash, :record, 0, :created)'
-            )->execute([
-                'id' => $credentialRecordId,
+            $credentialRecordQuery->execute([
                 'user_id' => $userId,
                 'hash' => hash('sha256', $credentialId),
-                'record' => $serializer->serialize($record, 'json'),
-                'created' => $date,
             ]);
+            $credentialRecordId = $credentialRecordQuery->fetchColumn();
+            if (!is_string($credentialRecordId)) {
+                throw new RuntimeException('The verified passkey credential was not persisted to its owning account.');
+            }
 
             $passkeyOptions = $service->beginAuthentication($loginToken, $now);
             if (!is_array($passkeyOptions)
@@ -182,6 +218,105 @@ return [
                 || ($passkeyOptions['userVerification'] ?? null) !== 'required'
                 || count($passkeyOptions['allowCredentials'] ?? []) !== 1) {
                 throw new RuntimeException('An enrolled passkey must be offered as a required-verification MFA factor.');
+            }
+
+            $buildAssertion = static function (
+                string $challenge,
+                string $origin,
+                string $rpId,
+                string $credentialId,
+                OpenSSLAsymmetricKey $signingKey,
+                bool $userVerified = true,
+                bool $corruptSignature = false,
+                ?string $userHandle = null,
+            ): string {
+                $clientData = json_encode([
+                    'type' => 'webauthn.get',
+                    'challenge' => $challenge,
+                    'origin' => $origin,
+                    'crossOrigin' => false,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $authenticatorData = hash('sha256', $rpId, true)
+                    . ($userVerified ? chr(0x05) : chr(0x01))
+                    . pack('N', 0);
+                $signature = '';
+                if (!openssl_sign(
+                    $authenticatorData . hash('sha256', $clientData, true),
+                    $signature,
+                    $signingKey,
+                    OPENSSL_ALGO_SHA256
+                )) {
+                    throw new RuntimeException('The software authenticator could not sign an assertion.');
+                }
+                if ($corruptSignature) {
+                    $signature = random_bytes(strlen($signature));
+                }
+                return json_encode([
+                    'id' => Base64UrlSafe::encodeUnpadded($credentialId),
+                    'rawId' => Base64UrlSafe::encodeUnpadded($credentialId),
+                    'type' => 'public-key',
+                    'response' => [
+                        'clientDataJSON' => Base64UrlSafe::encodeUnpadded($clientData),
+                        'authenticatorData' => Base64UrlSafe::encodeUnpadded($authenticatorData),
+                        'signature' => Base64UrlSafe::encodeUnpadded($signature),
+                        'userHandle' => $userHandle,
+                    ],
+                ], JSON_THROW_ON_ERROR);
+            };
+            $validAssertion = $buildAssertion(
+                $passkeyOptions['challenge'],
+                'https://example.test',
+                'example.test',
+                $credentialId,
+                $privateKey
+            );
+            $passkeyGrant = $service->completeAuthentication($loginToken, $validAssertion, $now);
+            if ($passkeyGrant === null) {
+                throw new RuntimeException('A correctly signed and user-verified passkey assertion should complete MFA.');
+            }
+            $passkeyIdentity = $sessions->authenticate($passkeyGrant->sessionToken, $now);
+            if ($passkeyIdentity === null || $passkeyIdentity->userId !== $userId || $passkeyIdentity->authLevel !== 2) {
+                throw new RuntimeException('A verified passkey assertion must issue an account-bound auth-level-2 session.');
+            }
+            if ($service->completeAuthentication($loginToken, $validAssertion, $now) !== null) {
+                throw new RuntimeException('A passkey MFA assertion challenge must not be replayable.');
+            }
+
+            $failureCases = [
+                'wrong origin' => $buildAssertion($passkeyOptions['challenge'], 'https://evil.example', 'example.test', $credentialId, $privateKey),
+                'wrong RP ID' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'evil.example', $credentialId, $privateKey),
+                'invalid signature' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, true, true),
+                'wrong user handle' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, true, false, Base64UrlSafe::encodeUnpadded('another-account')),
+                'missing user verification' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, false),
+            ];
+            foreach ($failureCases as $caseName => $badAssertion) {
+                $failedToken = TokenDigest::generate();
+                $insertChallenge->execute([
+                    'id' => $uuid(),
+                    'user_id' => $userId,
+                    'hash' => TokenDigest::hash($failedToken),
+                    'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                    'consumed' => null,
+                    'verified' => null,
+                    'created' => $date,
+                ]);
+                $failedOptions = $service->beginAuthentication($failedToken, $now);
+                if (!is_array($failedOptions)) {
+                    throw new RuntimeException('A fresh authentication challenge was not issued for negative test: ' . $caseName);
+                }
+                $badAssertion = $buildAssertion(
+                    $failedOptions['challenge'],
+                    str_contains($caseName, 'origin') ? 'https://evil.example' : 'https://example.test',
+                    str_contains($caseName, 'RP ID') ? 'evil.example' : 'example.test',
+                    $caseName === 'credential substitution' ? random_bytes(32) : $credentialId,
+                    $privateKey,
+                    $caseName !== 'missing user verification',
+                    $caseName === 'invalid signature',
+                    $caseName === 'wrong user handle' ? Base64UrlSafe::encodeUnpadded('another-account') : null
+                );
+                if ($service->completeAuthentication($failedToken, $badAssertion, $now) !== null) {
+                    throw new RuntimeException('The WebAuthn verifier accepted a negative case: ' . $caseName);
+                }
             }
 
             $notifier = new class implements IdentityNotifier {
