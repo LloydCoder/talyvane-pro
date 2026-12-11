@@ -170,8 +170,11 @@ final class MarketPolicyAdminService
         $this->pdo->beginTransaction();
         try {
             $row = $this->versionForUpdate($policyVersionId);
-            if (!is_array($row) || $row['workflow_state'] !== 'DRAFT') {
-                throw new DomainException('Only a draft market policy can be submitted for approval.');
+            if (!is_array($row) || $row['workflow_state'] !== 'DRAFT'
+                || $row['jurisdiction_status'] !== 'ACTIVE'
+                || (int) $row['service_active'] !== 1
+                || (int) $row['schema_version'] !== (int) $row['service_schema_version']) {
+                throw new DomainException('Only a current draft for an active jurisdiction and service can be submitted.');
             }
             $payload = json_decode((string) $row['policy_payload_json'], true);
             if (!is_array($payload)
@@ -224,8 +227,11 @@ final class MarketPolicyAdminService
         $this->pdo->beginTransaction();
         try {
             $row = $this->versionForUpdate($policyVersionId);
-            if (!is_array($row) || $row['workflow_state'] !== 'REVIEW_PENDING') {
-                throw new DomainException('Only a submitted policy can be approved.');
+            if (!is_array($row) || $row['workflow_state'] !== 'REVIEW_PENDING'
+                || $row['jurisdiction_status'] !== 'ACTIVE'
+                || (int) $row['service_active'] !== 1
+                || (int) $row['schema_version'] !== (int) $row['service_schema_version']) {
+                throw new DomainException('Only a current submission for an active jurisdiction and service can be approved.');
             }
             if (hash_equals((string) $row['created_by'], $actor->userId)) {
                 throw new DomainException('A policy creator cannot approve their own policy.');
@@ -493,9 +499,13 @@ final class MarketPolicyAdminService
             'SELECT v.id, v.jurisdiction_id, v.service_code, v.version_number, v.schema_version, v.enabled,
                     v.policy_payload_json, v.legal_evidence_reference, v.legal_reviewed_by, v.legal_reviewed_at,
                     v.legal_evidence_expires_at, v.effective_from, v.effective_until, v.created_by,
-                    w.state AS workflow_state, w.submitted_by
+                    w.state AS workflow_state, w.submitted_by,
+                    j.status AS jurisdiction_status, s.is_active AS service_active,
+                    s.policy_schema_version AS service_schema_version
              FROM market_service_policy_versions v
              INNER JOIN market_service_policy_workflow w ON w.policy_version_id = v.id
+             INNER JOIN jurisdictions j ON j.id = v.jurisdiction_id
+             INNER JOIN market_service_catalog s ON s.service_code = v.service_code
              WHERE v.id = :id LIMIT 1 FOR UPDATE'
         );
         $query->execute(['id' => $policyVersionId]);
