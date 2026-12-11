@@ -41,7 +41,15 @@ final class LocaleTag
 
         if (isset($parts[$index])) {
             $region = strtoupper($parts[$index]);
-            if (!preg_match('/^[A-Z]{2}$/D', $region) || !Countries::exists($region)) {
+            if (preg_match('/^[A-Z]{2}$/D', $region)) {
+                if (!Countries::exists($region)) {
+                    return null;
+                }
+            } elseif (preg_match('/^[0-9]{3}$/D', $region)) {
+                if (!Locales::exists(implode('_', [...$canonical, $region]))) {
+                    return null;
+                }
+            } else {
                 return null;
             }
             $canonical[] = $region;
