@@ -229,7 +229,6 @@ return [
             $passwordHasher = new PasswordHasher();
             $accounts = new AccountService($pdo, $passwordHasher, $notifier, $sessions);
             $mfaKey = bin2hex(random_bytes(32));
-            putenv('APP_KEY=' . $mfaKey);
             $mfa = new MfaService($pdo, $mfaKey, $sessions);
             $loginThrottle = new LoginThrottle($pdo, bin2hex(random_bytes(32)));
             $authentication = new AuthenticationService(
