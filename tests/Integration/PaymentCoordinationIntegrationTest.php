@@ -387,7 +387,6 @@ return [
                 '20261210160000_create_private_booking_domain',
                 '20261210140000_verification_operations',
                 '20261210130000_create_companion_profile_domain',
-                '20261211080000_create_webauthn_credentials',
                 '20261210110000_create_identity_access_schema',
             ] as $migrationName) {
                 $migration = require $directory . $migrationName . '.php';
@@ -395,6 +394,7 @@ return [
             }
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',
