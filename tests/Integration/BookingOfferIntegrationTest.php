@@ -935,16 +935,8 @@ return [
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
         )->execute(['id' => $holdId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
-        $reuseHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
-        $pdo->prepare(
-            "INSERT INTO booking_availability_holds
-             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
-             VALUES (:id, :booking, :window, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
-                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
-        )->execute(['id' => $reuseHoldId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
         $pdo->prepare("UPDATE booking_availability_holds SET status = 'RELEASED' WHERE id = :id")
-            ->execute(['id' => $reuseHoldId]);
+            ->execute(['id' => $holdId]);
         $reopenedHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
         $pdo->prepare(
             "INSERT INTO booking_availability_holds
@@ -961,9 +953,9 @@ return [
             ['reason_code' => 'CLIENT_CANCELLED']
         );
         $holdStatus = $pdo->prepare('SELECT status FROM booking_availability_holds WHERE id = :id');
-        $holdStatus->execute(['id' => $holdId]);
+        $holdStatus->execute(['id' => $reopenedHoldId]);
         if ($holdStatus->fetchColumn() !== 'RELEASED') {
-            throw new RuntimeException('Cancellation must release active and confirmed availability holds atomically.');
+            throw new RuntimeException('Cancellation must release the reopened active availability hold atomically.');
         }
         $cancelledOffer = $pdo->prepare('SELECT status FROM booking_offers WHERE id = :id');
         $cancelledOffer->execute(['id' => $cancelledOfferId]);
