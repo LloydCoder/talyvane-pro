@@ -590,10 +590,13 @@ return [
                     $deleteAdmins->execute(['id' => $adminId]);
                 }
             }
+            $webauthnMigration = require $migrationDirectory . '20261211080000_create_webauthn_credentials.php';
+            $webauthnMigration->down($pdo);
             $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',
