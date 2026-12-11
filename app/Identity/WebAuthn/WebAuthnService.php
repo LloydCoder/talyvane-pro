@@ -454,6 +454,7 @@ final class WebAuthnService
             }
 
             $previousCounter = (int) $stored['sign_count'];
+            $record->counter = $previousCounter;
             $this->assertionValidator->check(
                 $record,
                 $credential->response,
