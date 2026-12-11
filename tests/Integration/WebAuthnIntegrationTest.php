@@ -218,6 +218,39 @@ return [
                 throw new RuntimeException('The verified passkey credential was not persisted to its owning account.');
             }
 
+            $crossOriginRegistrationOptions = $service->beginRegistration($userId, $sessionId, $now);
+            $crossOriginCredentialId = random_bytes(32);
+            $crossOriginAuthData = hash('sha256', 'example.test', true)
+                . chr(0x45)
+                . pack('N', 0)
+                . str_repeat("\0", 16)
+                . pack('n', strlen($crossOriginCredentialId))
+                . $crossOriginCredentialId
+                . (string) $cosePublicKey;
+            $crossOriginAttestationObject = MapObject::create()
+                ->add(TextStringObject::create('fmt'), TextStringObject::create('none'))
+                ->add(TextStringObject::create('attStmt'), MapObject::create())
+                ->add(TextStringObject::create('authData'), ByteStringObject::create($crossOriginAuthData));
+            $crossOriginClientData = json_encode([
+                'type' => 'webauthn.create',
+                'challenge' => $crossOriginRegistrationOptions['challenge'],
+                'origin' => 'https://example.test',
+                'crossOrigin' => true,
+                'topOrigin' => 'https://evil.example',
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $crossOriginRegistration = json_encode([
+                'id' => Base64UrlSafe::encodeUnpadded($crossOriginCredentialId),
+                'rawId' => Base64UrlSafe::encodeUnpadded($crossOriginCredentialId),
+                'type' => 'public-key',
+                'response' => [
+                    'clientDataJSON' => Base64UrlSafe::encodeUnpadded($crossOriginClientData),
+                    'attestationObject' => Base64UrlSafe::encodeUnpadded((string) $crossOriginAttestationObject),
+                ],
+            ], JSON_THROW_ON_ERROR);
+            if ($service->completeRegistration($userId, $sessionId, $crossOriginRegistration, $now)) {
+                throw new RuntimeException('Cross-origin iframe contexts must not register passkeys.');
+            }
+
             $passkeyOptions = $service->beginAuthentication($loginToken, $now);
             if (!is_array($passkeyOptions)
                 || ($passkeyOptions['rpId'] ?? null) !== 'example.test'
@@ -235,13 +268,19 @@ return [
                 bool $userVerified = true,
                 bool $corruptSignature = false,
                 ?string $userHandle = null,
+                bool $crossOrigin = false,
+                ?string $topOrigin = null,
             ): string {
-                $clientData = json_encode([
+                $clientDataValues = [
                     'type' => 'webauthn.get',
                     'challenge' => $challenge,
                     'origin' => $origin,
-                    'crossOrigin' => false,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                    'crossOrigin' => $crossOrigin,
+                ];
+                if ($topOrigin !== null) {
+                    $clientDataValues['topOrigin'] = $topOrigin;
+                }
+                $clientData = json_encode($clientDataValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
                 $authenticatorData = hash('sha256', $rpId, true)
                     . ($userVerified ? chr(0x05) : chr(0x01))
                     . pack('N', 0);
@@ -315,6 +354,7 @@ return [
                 'wrong user handle',
                 'missing user verification',
                 'credential substitution',
+                'cross-origin context',
             ];
             foreach ($failureCases as $caseName) {
                 $failedToken = TokenDigest::generate();
@@ -339,7 +379,9 @@ return [
                     $privateKey,
                     $caseName !== 'missing user verification',
                     $caseName === 'invalid signature',
-                    $caseName === 'wrong user handle' ? Base64UrlSafe::encodeUnpadded('another-account') : null
+                    $caseName === 'wrong user handle' ? Base64UrlSafe::encodeUnpadded('another-account') : null,
+                    $caseName === 'cross-origin context',
+                    $caseName === 'cross-origin context' ? 'https://evil.example' : null
                 );
                 if ($service->completeAuthentication($failedToken, $badAssertion, $now) !== null) {
                     throw new RuntimeException('The WebAuthn verifier accepted a negative case: ' . $caseName);
