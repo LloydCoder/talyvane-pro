@@ -65,11 +65,11 @@ final class RoleAssignmentService
                 throw new RuntimeException('Role assignment permission denied.');
             }
 
-            if ($scopeType === 'booking' && $roleSlug === 'concierge_operator') {
+            if ($scopeType === 'booking' && in_array($roleSlug, ['concierge_operator', 'safety_reviewer'], true)) {
                 (new BookingParticipantEligibility($this->pdo))
                     ->assertNotBookingParticipant($scopeId, $targetUserId);
             }
-            if ($scopeType === 'case') {
+            if ($scopeType === 'case' && $roleSlug === 'verification_reviewer') {
                 $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
                 $case->execute(['case_id' => $scopeId]);
                 $caseOwnerId = $case->fetchColumn();
