@@ -28,6 +28,21 @@ final class PaymentCoordinationPolicy
             || !is_string($approval['expires_at'] ?? null)) {
             throw new DomainException('Payment approval scope is invalid.');
         }
+        $logoFields = ['logo_asset_path', 'logo_alt_text', 'logo_asset_sha256', 'logo_license_reference'];
+        $logoProvided = array_filter($logoFields, static fn (string $field): bool => trim((string) ($approval[$field] ?? '')) !== []);
+        if ($logoProvided !== []) {
+            foreach ($logoFields as $field) {
+                if (!is_string($approval[$field] ?? null) || trim($approval[$field]) === '') {
+                    throw new DomainException('A payment mark requires a complete asset and licensing record.');
+                }
+            }
+            if (preg_match('/\\A\\/assets\\/payment-methods\\/[a-z0-9][a-z0-9._-]{0,127}\\.(?:png|webp)\\z/D', $approval['logo_asset_path']) !== 1
+                || strlen($approval['logo_alt_text']) > 160
+                || preg_match('/\\A[a-f0-9]{64}\\z/D', $approval['logo_asset_sha256']) !== 1
+                || strlen($approval['logo_license_reference']) > 512) {
+                throw new DomainException('Payment mark asset or licensing metadata is invalid.');
+            }
+        }
         $effective = strtotime($approval['effective_at'] . ' UTC');
         $expires = strtotime($approval['expires_at'] . ' UTC');
         if ($effective === false || $expires === false || $effective > $now || $expires <= $now || $expires <= $effective) {
