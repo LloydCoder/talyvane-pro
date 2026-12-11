@@ -173,7 +173,7 @@ return [
             }
             $authorization = new AuthorizationService($pdo);
             $verification = new VerificationService($pdo, $authorization, $sessions);
-            $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
+            $caseId = $verification->createCase($otherUserId, 'AGE', 'test-provider');
 
             $adminIds = [];
             $bootstrap = new BootstrapAdminService($pdo, $hasher);
@@ -442,7 +442,7 @@ return [
             if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
                 throw new RuntimeException('A low-assurance session must not remove an MFA factor.');
             }
-            if (!$verification->hasCurrentAgePass($userId)) {
+            if (!$verification->hasCurrentAgePass($otherUserId)) {
                 throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
 
