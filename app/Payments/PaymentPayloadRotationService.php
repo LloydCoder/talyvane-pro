@@ -13,7 +13,7 @@ final class PaymentPayloadRotationService
 {
     public function __construct(
         private readonly PDO $pdo,
-        private readonly PrivatePayloadCipher $cipher,
+        private readonly PaymentPayloadCipher $cipher,
         private readonly string $activeKeyVersion,
     ) {
         if (preg_match('/\A[a-zA-Z0-9._-]{1,32}\z/D', $activeKeyVersion) !== 1
@@ -29,8 +29,8 @@ final class PaymentPayloadRotationService
         }
         $this->pdo->beginTransaction();
         try {
-            $count = $this->rotateTable('private_payment_instructions', 'instruction_ciphertext', 'id', $limit);
-            $count += $this->rotateTable('payment_receipt_submissions', 'reference_ciphertext', 'id', $limit);
+            $count = $this->rotateTable('private_payment_instructions', 'instruction_ciphertext', 'id', 'instruction', $limit);
+            $count += $this->rotateTable('payment_receipt_submissions', 'reference_ciphertext', 'id', 'receipt', $limit);
             $this->pdo->commit();
             return $count;
         } catch (Throwable $exception) {
@@ -39,7 +39,7 @@ final class PaymentPayloadRotationService
         }
     }
 
-    private function rotateTable(string $table, string $cipherColumn, string $idColumn, int $limit): int
+    private function rotateTable(string $table, string $cipherColumn, string $idColumn, string $purpose, int $limit): int
     {
         $query = $this->pdo->prepare(
             'SELECT id FROM ' . $table . ' WHERE ' . $cipherColumn . ' IS NOT NULL
@@ -62,8 +62,8 @@ final class PaymentPayloadRotationService
             }
             $oldVersion = $row['key_version'];
             $bookingId = (string) $row['booking_id'];
-            $plaintext = $this->cipher->decrypt($row['payload'], $oldVersion, $bookingId);
-            $encrypted = $this->cipher->encrypt($plaintext, $bookingId);
+            $plaintext = $this->cipher->decrypt($row['payload'], $oldVersion, $bookingId, $id, $purpose);
+            $encrypted = $this->cipher->encrypt($plaintext, $bookingId, $id, $purpose);
             $update = $this->pdo->prepare(
                 'UPDATE ' . $table . ' SET ' . $cipherColumn . ' = :ciphertext, key_version = :version
                  WHERE id = :id AND key_version = :old_version'
