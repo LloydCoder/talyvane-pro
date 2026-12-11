@@ -221,10 +221,10 @@ final class PaymentCoordinationService
         }
         $date = gmdate('Y-m-d H:i:s', $now);
         $update = $this->pdo->prepare(
-            'UPDATE booking_payment_terms SET acknowledged_at = :date, updated_at = :date
+            'UPDATE booking_payment_terms SET acknowledged_at = :acknowledged, updated_at = :updated
              WHERE id = :id AND client_user_id = :client AND acknowledged_at IS NULL'
         );
-        $update->execute(['date' => $date, 'id' => $termsId, 'client' => $identity->userId]);
+        $update->execute(['acknowledged' => $date, 'updated' => $date, 'id' => $termsId, 'client' => $identity->userId]);
         if ($update->rowCount() !== 1) {
             throw new DomainException('Payment terms are unavailable or already acknowledged.');
         }
