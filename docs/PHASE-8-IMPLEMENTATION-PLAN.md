@@ -17,6 +17,10 @@ Make the platform technically configurable across jurisdictions while requiring 
 - Reference datasets must carry source, version, checksum, import timestamp and licence/attribution.
 - Native PHP/MySQL/cPanel deployment; no mandatory Node, Redis, Docker, AWS or VPS.
 
+## Reference-data provenance
+
+The authoritative source-selection, licensing, import-manifest, staging, review and change-control requirements are maintained in [PHASE-8-DATA-PROVENANCE.md](PHASE-8-DATA-PROVENANCE.md). In particular, do not redistribute the paid ISO Country Codes Collection; use permitted code elements and independently verified source metadata. Reference data never grants jurisdiction authorization.
+
 ## Workstreams
 1. Reference-data model and reproducible import pipeline (countries, subdivisions, currencies, languages, time zones, phone metadata).
 2. Exact-scope jurisdiction/service policy lifecycle and append-only audit events.
