@@ -29,7 +29,7 @@ final class PaymentCoordinationPolicy
             throw new DomainException('Payment approval scope is invalid.');
         }
         $logoFields = ['logo_asset_path', 'logo_alt_text', 'logo_asset_sha256', 'logo_license_reference'];
-        $logoProvided = array_filter($logoFields, static fn (string $field): bool => trim((string) ($approval[$field] ?? '')) !== []);
+        $logoProvided = array_filter($logoFields, static fn (string $field): bool => trim((string) ($approval[$field] ?? '')) !== '');
         if ($logoProvided !== []) {
             foreach ($logoFields as $field) {
                 if (!is_string($approval[$field] ?? null) || trim($approval[$field]) === '') {
