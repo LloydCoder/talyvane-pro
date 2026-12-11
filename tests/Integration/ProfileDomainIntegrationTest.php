@@ -13,6 +13,7 @@ use Talyvane\Companion\Profile\ProfileModerationService;
 use Talyvane\Companion\Profile\ProfileComplianceService;
 use Talyvane\Companion\Profile\ProfileCategoryService;
 use Talyvane\Companion\Profile\ProfileBadgeService;
+use Talyvane\Companion\Profile\ProfilePublicationService;
 use Talyvane\Core\Database\Migration;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
@@ -373,6 +374,58 @@ return [
                 @rmdir($sourceDirectory);
                 @rmdir($renditionRoot);
             }
+
+            // Build a fully eligible publication fixture; only the owner-separation rule should block publication.
+            $consent->grant($ownerSession->sessionToken, $profileId, ProfileConsentService::CURRENT_CONSENT_VERSION);
+            $pdo->prepare(
+                "UPDATE companion_profiles SET lifecycle_state='APPROVED', jurisdiction_status='APPROVED'
+                 WHERE id=:profile"
+            )->execute(['profile' => $profileId]);
+            $pdo->prepare(
+                "UPDATE companion_profile_revisions SET moderation_status='APPROVED' WHERE id=:revision"
+            )->execute(['revision' => $revisionId]);
+            $pdo->prepare(
+                'UPDATE companion_profile_media SET approved_at=:approved WHERE profile_id=:profile AND revision_id=:revision'
+            )->execute(['approved' => $mfaDate, 'profile' => $profileId, 'revision' => $revisionId]);
+            foreach (['AGE', 'IDENTITY'] as $verificationType) {
+                $pdo->prepare(
+                    'INSERT INTO verification_cases
+                     (id, user_id, verification_type, status, provider, assurance_level, expires_at, reviewed_by, created_at, updated_at)
+                     VALUES (:id, :user, :type, \'PASSED\', \'test-fixture\', \'HIGH\', :expires, :reviewer, :created, :updated)'
+                )->execute([
+                    'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+                    'user' => $userIds[0],
+                    'type' => $verificationType,
+                    'expires' => gmdate('Y-m-d H:i:s', $mfaNow + 3600),
+                    'reviewer' => $userIds[1],
+                    'created' => $mfaDate,
+                    'updated' => $mfaDate,
+                ]);
+            }
+            $pdo->prepare(
+                'INSERT INTO media_renditions
+                 (id, asset_id, rendition_key, rendition_type, detected_mime, content_sha256, byte_size, width, height, created_at)
+                 VALUES (:id, :asset, :key, \'PUBLIC\', \'image/jpeg\', :hash, 100, 2, 2, :created)'
+            )->execute([
+                'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+                'asset' => $assetId,
+                'key' => 'public-renditions/test-fixture.jpg',
+                'hash' => str_repeat('b', 64),
+                'created' => $mfaDate,
+            ]);
+            $publicationService = new ProfilePublicationService($pdo, $sessions, $authorization);
+            if ($publicationService->publish($ownerMfaSession->sessionToken, $profileId, $mfaNow)) {
+                throw new RuntimeException('A profile owner must not perform the final publication action even when every publication gate is satisfied.');
+            }
+            $publicationCount = $pdo->prepare(
+                "SELECT COUNT(*) FROM companion_profile_publications
+                 WHERE profile_id=:profile AND action='PUBLISH'"
+            );
+            $publicationCount->execute(['profile' => $profileId]);
+            if ((int) $publicationCount->fetchColumn() !== 0) {
+                throw new RuntimeException('Owner self-publication must not append a publication event.');
+            }
+
             $events = $pdo->prepare('SELECT COUNT(*) FROM media_rights_events WHERE grant_id=:grant');
             $events->execute(['grant' => $grantId]);
             if ((int) $events->fetchColumn() !== 1) {
