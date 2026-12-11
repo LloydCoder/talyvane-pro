@@ -32,6 +32,7 @@ final class PaymentCoordinationHttpController
         $router->get('/admin/payments', fn (Request $request): Response => $this->adminPage());
         $router->get('/account/payment', fn (Request $request): Response => $this->clientPage());
         $router->get('/admin/payments/approvals/pending', fn (Request $request): Response => $this->adminPendingApprovals());
+        $router->get('/admin/payments/approvals/active', fn (Request $request): Response => $this->adminActiveApprovals());
         $router->post('/admin/payments/approvals', fn (Request $request): Response => $this->recordApproval());
         $router->post('/admin/payments/approvals/{approval_id}/approve', fn (Request $request): Response => $this->approveApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/approvals/{approval_id}/suspend', fn (Request $request): Response => $this->suspendApproval($request->routeParameter('approval_id') ?? ''));
@@ -70,6 +71,15 @@ final class PaymentCoordinationHttpController
         $csrf = $this->sessions->issueCsrfToken($token);
         if (!is_string($csrf)) return Response::text('Authentication required.', 401, $this->privateHeaders());
         return Response::html($this->renderer->client($csrf), 200, $this->privateHeaders());
+    }
+
+    private function adminActiveApprovals(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'approvals' => $this->payments->adminActiveApprovals($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 403);
+        }
     }
 
     private function adminPendingApprovals(): Response
