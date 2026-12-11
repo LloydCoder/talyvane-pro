@@ -53,11 +53,12 @@ final class ProfileBadgeService
         $this->pdo->beginTransaction();
         try {
             $profile = $this->pdo->prepare(
-                "SELECT lifecycle_state FROM companion_profiles WHERE id=:profile FOR UPDATE"
+                "SELECT lifecycle_state, owner_user_id FROM companion_profiles WHERE id=:profile FOR UPDATE"
             );
             $profile->execute(['profile' => $profileId]);
-            $state = $profile->fetchColumn();
-            if (!in_array($state, ['APPROVED', 'PUBLISHED'], true)) {
+            $profileRow = $profile->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($profileRow) || !in_array($profileRow['lifecycle_state'], ['APPROVED', 'PUBLISHED'], true)
+                || hash_equals((string) $profileRow['owner_user_id'], $actor->userId)) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -128,9 +129,10 @@ final class ProfileBadgeService
 
         $this->pdo->beginTransaction();
         try {
-            $profile = $this->pdo->prepare('SELECT id FROM companion_profiles WHERE id=:profile FOR UPDATE');
+            $profile = $this->pdo->prepare('SELECT id, owner_user_id FROM companion_profiles WHERE id=:profile FOR UPDATE');
             $profile->execute(['profile' => $profileId]);
-            if (!is_string($profile->fetchColumn())) {
+            $profileRow = $profile->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($profileRow) || hash_equals((string) $profileRow['owner_user_id'], $actor->userId)) {
                 $this->pdo->rollBack();
                 return false;
             }
