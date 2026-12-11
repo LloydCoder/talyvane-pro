@@ -426,7 +426,22 @@ return [
         $expireClientAge->execute(['user' => $clientId]);
         $staleClientRejected = false;
         try {
+            $pdo->prepare(
+            'UPDATE companion_profiles SET publication_consent_revoked_at = UTC_TIMESTAMP() WHERE id = :id'
+        )->execute(['id' => $profileId]);
+        $withdrawnProfileRejected = false;
+        try {
             $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
+        } catch (DomainException) {
+            $withdrawnProfileRejected = true;
+        }
+        if (!$withdrawnProfileRejected) {
+            throw new RuntimeException('Companion acceptance must fail after profile publication consent is revoked.');
+        }
+        $pdo->prepare(
+            'UPDATE companion_profiles SET publication_consent_revoked_at = NULL WHERE id = :id'
+        )->execute(['id' => $profileId]);
+        $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
         } catch (DomainException) {
             $staleClientRejected = true;
         }
@@ -920,6 +935,24 @@ return [
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
         )->execute(['id' => $holdId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
+        $reuseHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_holds
+             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
+             VALUES (:id, :booking, :window, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
+        )->execute(['id' => $reuseHoldId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
+        $pdo->prepare("UPDATE booking_availability_holds SET status = 'RELEASED' WHERE id = :id")
+            ->execute(['id' => $reuseHoldId]);
+        $reopenedHoldId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+        $pdo->prepare(
+            "INSERT INTO booking_availability_holds
+             (id, booking_id, availability_window_id, starts_at_utc, ends_at_utc, status, expires_at, created_at)
+             VALUES (:id, :booking, :window, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR),
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 'HELD',
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR), UTC_TIMESTAMP())"
+        )->execute(['id' => $reopenedHoldId, 'booking' => $cancelledBookingId, 'window' => $windowId]);
         $repository->transition(
             $cancelledBookingId,
             $clientId,
