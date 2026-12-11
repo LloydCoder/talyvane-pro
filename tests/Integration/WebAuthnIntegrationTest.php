@@ -12,6 +12,7 @@ use Talyvane\Identity\Security\TokenDigest;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
 use Talyvane\Identity\WebAuthn\WebAuthnService;
+use Talyvane\Identity\WebAuthn\WebAuthnChallengeRetentionService;
 use Webauthn\AttestationStatement\AttestationStatementSupportManager;
 use Webauthn\CredentialRecord;
 use Webauthn\Denormalizer\WebauthnSerializerFactory;
