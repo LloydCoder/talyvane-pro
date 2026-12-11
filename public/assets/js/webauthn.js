@@ -111,6 +111,11 @@
         });
     };
 
+    const revokePasskey = async (credentialId, csrfToken) => post('/account/mfa/webauthn/revoke', {
+        _csrf: csrfToken,
+        credential_id: credentialId,
+    });
+
     const completeMfaWithPasskey = async (challengeToken, csrfToken) => {
         requireBrowserSupport();
         const issued = await post('/account/mfa/webauthn/options', {
@@ -133,5 +138,6 @@
     window.TalyvaneWebAuthn = Object.freeze({
         registerPasskey,
         completeMfaWithPasskey,
+        revokePasskey,
     });
 })();
