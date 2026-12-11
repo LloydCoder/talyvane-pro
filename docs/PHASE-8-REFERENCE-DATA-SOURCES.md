@@ -15,9 +15,10 @@ This register defines the intended authoritative sources. The importer must reco
 ## Candidate implementation dependencies
 
 - symfony/intl 8.2.x — MIT component code; PHP 8.4.1+; CLDR-derived data and Unicode notices must be retained.
+- brick/math 0.14.x — MIT; arbitrary-precision decimal arithmetic for FX and tax calculations without binary floating-point drift.
 - giggsey/libphonenumber-for-php-lite 9.0.x — Apache-2.0; PHP 8.1+; mbstring support required by package metadata.
 
-Exact versions must be locked in composer.lock, installed with composer install, and checked by composer audit --locked. Do not use floating runtime downloads.
+The current currency catalog is CLDR-derived metadata for display and development. It is not a substitute for the authoritative SIX ISO 4217 List One/Three import; private price lists and live quote issuance must remain unavailable until that authority dataset is imported and verified. Exact dependency versions must be locked in composer.lock, installed with composer install, and checked by composer audit --locked. Do not use floating runtime downloads.
 
 ## Upstream references
 
