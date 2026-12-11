@@ -28,6 +28,7 @@ final class PaymentCoordinationHttpController
     public function register(Router $router): void
     {
         $router->post('/admin/payments/approvals', fn (Request $request): Response => $this->recordApproval());
+        $router->post('/admin/payments/approvals/{approval_id}/approve', fn (Request $request): Response => $this->approveApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/approvals/{approval_id}/suspend', fn (Request $request): Response => $this->suspendApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/bookings/{booking_id}/terms', fn (Request $request): Response => $this->createTerms($request->routeParameter('booking_id') ?? ''));
         $router->get('/account/payment/terms', fn (Request $request): Response => $this->clientPaymentTermsList());
@@ -59,6 +60,17 @@ final class PaymentCoordinationHttpController
                 'expires_at' => $this->postString('expires_at'),
             ]);
             return $this->json(['status' => 'APPROVAL_RECORDED', 'approval_id' => $id], 201);
+        } catch (DomainException $exception) {
+            return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function approveApproval(string $id): Response
+    {
+        if (!$this->validPost()) return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        try {
+            $this->payments->approveApproval($this->sessionToken(), $id);
+            return $this->json(['status' => 'APPROVAL_INDEPENDENTLY_APPROVED']);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
         }
