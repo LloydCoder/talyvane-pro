@@ -490,11 +490,11 @@ final class WebAuthnService
         }
     }
 
-    /** @return list<array{id: string, display_name: ?string, created_at: string, last_used_at: ?string, backup_eligible: ?bool, backup_status: ?bool, counter_anomaly_at: ?string}> */
+    /** @return list<array{id: string, display_name: ?string, created_at: string, last_used_at: ?string, backup_eligible: ?bool, backup_status: ?bool}> */
     public function listCredentials(string $userId): array
     {
         $query = $this->pdo->prepare(
-            'SELECT id, display_name, created_at, last_used_at, backup_eligible, backup_status, counter_anomaly_at
+            'SELECT id, display_name, created_at, last_used_at, backup_eligible, backup_status
              FROM webauthn_credentials WHERE user_id = :user_id AND revoked_at IS NULL
              ORDER BY created_at ASC'
         );
@@ -508,7 +508,6 @@ final class WebAuthnService
                 'last_used_at' => is_string($row['last_used_at']) ? $row['last_used_at'] : null,
                 'backup_eligible' => $row['backup_eligible'] === null ? null : (bool) $row['backup_eligible'],
                 'backup_status' => $row['backup_status'] === null ? null : (bool) $row['backup_status'],
-                'counter_anomaly_at' => is_string($row['counter_anomaly_at']) ? $row['counter_anomaly_at'] : null,
             ];
         }
         return $items;
@@ -584,6 +583,10 @@ final class WebAuthnService
                 return false;
             }
 
+            $this->pdo->prepare(
+                'UPDATE webauthn_challenges SET consumed_at = :date
+                 WHERE user_id = :user_id AND consumed_at IS NULL'
+            )->execute(['date' => $date, 'user_id' => $userId]);
             $this->sessions->revokeAllForUser($userId, $now);
             $this->recordEvent($userId, 'WEBAUTHN_CREDENTIAL_REVOKED', $now);
             $this->pdo->commit();
