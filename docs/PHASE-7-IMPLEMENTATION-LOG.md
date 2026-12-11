@@ -10,21 +10,29 @@
   - Public copy asks clients to confirm the method before paying, retain receipts and verify details through official channels.
   - No public provider names, account details, wallet addresses, QR codes or payment links.
 
-## Backend implementation under review
+## Implemented on the Phase 7 branch
 
 PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 
-- Adds approval records scoped to method, provider, legal entity, jurisdiction, exact activity/service code, evidence reference, policy version and effective/expiry dates.
-- Public method lookup is scoped to the exact jurisdiction, legal entity and activity. Missing, mismatched, suspended or expired approvals return no method.
-- Adds private booking terms and integer minor-unit deposit validation (minimum 50%).
-- Requires client acknowledgement before issuing instructions.
-- Encrypts instruction text and receipt references with the existing versioned authenticated booking-payload cipher.
-- Admin mutations and manual receipt review require an explicit permission, MFA-authenticated session and recent authentication.
-- Client retrieval is recipient-bound and expires; administrators can revoke instructions.
-- Receipt submissions are not considered paid until a privileged reviewer records a manual verification decision.
-- Adds generic email outbox records, leased/retryable dispatch and a CLI command. Notification content never contains payment details.
-- Adds integration schema checks and policy unit tests.
-- The feature flag `PAYMENT_COORDINATION_ENABLED` defaults to false.
+- Approval registry is scoped to method, provider, legal entity, jurisdiction, exact service/activity, evidence reference, policy version and effective/expiry dates.
+- Provider approval submission is pending by default. A second, distinct, MFA-authenticated super administrator with the separate review permission must approve it. The submitter cannot approve their own record.
+- Suspending an approval revokes every active instruction issued under that approval. Client list, detail and receipt-submission paths recheck current approval state and expiry.
+- Public method discovery fails closed for missing, mismatched, pending, suspended or expired approvals.
+- Private booking terms use integer minor-unit amounts, enforce a 50% minimum deposit and require the remaining balance only after the scheduled appointment and completion of the agreed service.
+- Client terms acknowledgement is recipient-bound and required before instructions can be issued.
+- Private instructions and receipt references use XChaCha20-Poly1305 authenticated encryption with booking, record and purpose binding; a controlled key-rotation command is included.
+- Administrator mutations and manual receipt review require a recent MFA session and explicit permission. Approval review is separate from approval submission.
+- Client retrieval is authenticated, recipient-bound, expiring and revocable. Receipt submission is cumulative-capped at the agreed deposit; receipt status becomes VERIFIED only after manual administrator review.
+- Adds retryable generic notification outbox and cPanel CLI dispatch. Notifications contain no payment instructions or secrets.
+- Adds the administrator workspace for provider approval submission/review, booking terms, instruction issuance and manual receipt review.
+- Adds the client workspace for viewing/acknowledging terms, viewing private instructions and submitting receipts.
+- Forms use same-origin CSRF tokens; private workspaces are no-store and noindex. Feature flag `PAYMENT_COORDINATION_ENABLED` defaults to false.
+- Regression coverage includes migration/schema constraints, dual-control approval, exact scope publication, client recipient isolation, instruction revocation, deposit caps, receipt verification and workspace output safety.
+- Corrects the prior media-rights time-boundary regression in discovery, public profile and media delivery queries so future-dated revocation timestamps are evaluated against the requested time.
+
+## Verification boundary
+
+PR #18 must pass PHP 8.5 and PHP 8.6 CI, secret scanning and Semgrep on its final head before merge. The code does not enable payment methods or provider logos without written approval evidence for the exact legal entity, activity and jurisdiction. Provider marks are intentionally absent unless licensed assets and that approval evidence are available.
 
 ## Explicit non-goals
 
@@ -35,7 +43,7 @@ PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 ## Remaining implementation/release gates
 
 - PR #18 review and CI must pass before merge.
-- Build and verify the administrator-facing workflow UI and the client terms/receipt presentation; the current controller exposes authenticated endpoints, not a complete operational UI.
+- Final PR review and full CI verification remain required before merge.
 - Public logo presentation remains conditional on actual written provider approvals and must not be enabled in their absence.
 - Add end-to-end integration coverage for approval → terms → acknowledgement → instruction issuance → client retrieval → receipt submission → manual verification, including cross-client denial, expiry, revocation, concurrency and audit-failure behavior.
 - Confirm the notification worker and migration against the target shared-host MySQL version; configure cron only after all release gates are signed off.
