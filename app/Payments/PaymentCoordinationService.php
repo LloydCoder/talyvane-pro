@@ -43,6 +43,11 @@ final class PaymentCoordinationService
     /** @param array<string, string> $input */
     public function recordApproval(string $sessionToken, array $input, ?int $now = null): string
     {
+        return $this->withinTransaction(fn (): string => $this->recordApprovalWithinTransaction($sessionToken, $input, $now));
+    }
+
+    private function recordApprovalWithinTransaction(string $sessionToken, array $input, ?int $now = null): string
+    {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.approval.manage', $now);
         $this->policy->assertApproval($input, $now);
@@ -75,6 +80,13 @@ final class PaymentCoordinationService
 
     public function suspendApproval(string $sessionToken, string $approvalId, string $reasonCode, ?int $now = null): void
     {
+        $this->withinTransaction(function () use ($sessionToken, $approvalId, $reasonCode, $now): void {
+            $this->suspendApprovalWithinTransaction($sessionToken, $approvalId, $reasonCode, $now);
+        });
+    }
+
+    private function suspendApprovalWithinTransaction(string $sessionToken, string $approvalId, string $reasonCode, ?int $now = null): void
+    {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.approval.manage', $now);
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
@@ -96,6 +108,11 @@ final class PaymentCoordinationService
      * @param array{currency_code:string,total_amount_minor:int,deposit_amount_minor:int,deposit_due_at:string,balance_due_condition:string,cancellation_terms:string,reschedule_terms:string,refund_terms:string,policy_version:string,legal_entity:string} $terms
      */
     public function createTerms(string $sessionToken, string $bookingId, array $terms, ?int $now = null): string
+    {
+        return $this->withinTransaction(fn (): string => $this->createTermsWithinTransaction($sessionToken, $bookingId, $terms, $now));
+    }
+
+    private function createTermsWithinTransaction(string $sessionToken, string $bookingId, array $terms, ?int $now = null): string
     {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.instructions.manage', $now);
@@ -169,6 +186,13 @@ final class PaymentCoordinationService
 
     public function acknowledgeTerms(string $sessionToken, string $termsId, ?int $now = null): void
     {
+        $this->withinTransaction(function () use ($sessionToken, $termsId, $now): void {
+            $this->acknowledgeTermsWithinTransaction($sessionToken, $termsId, $now);
+        });
+    }
+
+    private function acknowledgeTermsWithinTransaction(string $sessionToken, string $termsId, ?int $now = null): void
+    {
         $now ??= time();
         $identity = $this->sessions->authenticate($sessionToken, $now);
         if ($identity === null || $identity->authLevel < 1) {
@@ -190,6 +214,11 @@ final class PaymentCoordinationService
     }
 
     public function issueInstructions(string $sessionToken, string $bookingId, string $approvalId, string $instructionText, int $expiresAt, ?int $now = null): string
+    {
+        return $this->withinTransaction(fn (): string => $this->issueInstructionsWithinTransaction($sessionToken, $bookingId, $approvalId, $instructionText, $expiresAt, $now));
+    }
+
+    private function issueInstructionsWithinTransaction(string $sessionToken, string $bookingId, string $approvalId, string $instructionText, int $expiresAt, ?int $now = null): string
     {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.instructions.manage', $now);
@@ -284,6 +313,13 @@ final class PaymentCoordinationService
 
     public function revokeInstructions(string $sessionToken, string $instructionId, string $reasonCode, ?int $now = null): void
     {
+        $this->withinTransaction(function () use ($sessionToken, $instructionId, $reasonCode, $now): void {
+            $this->revokeInstructionsWithinTransaction($sessionToken, $instructionId, $reasonCode, $now);
+        });
+    }
+
+    private function revokeInstructionsWithinTransaction(string $sessionToken, string $instructionId, string $reasonCode, ?int $now = null): void
+    {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.instructions.manage', $now);
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
@@ -305,6 +341,11 @@ final class PaymentCoordinationService
     }
 
     public function submitReceipt(string $sessionToken, string $instructionId, int $amountMinor, string $currencyCode, string $reference, ?int $now = null): string
+    {
+        return $this->withinTransaction(fn (): string => $this->submitReceiptWithinTransaction($sessionToken, $instructionId, $amountMinor, $currencyCode, $reference, $now));
+    }
+
+    private function submitReceiptWithinTransaction(string $sessionToken, string $instructionId, int $amountMinor, string $currencyCode, string $reference, ?int $now = null): string
     {
         $now ??= time();
         $identity = $this->sessions->authenticate($sessionToken, $now);
@@ -366,6 +407,13 @@ final class PaymentCoordinationService
 
     public function reviewReceipt(string $sessionToken, string $receiptId, bool $verified, string $reasonCode, ?int $now = null): void
     {
+        $this->withinTransaction(function () use ($sessionToken, $receiptId, $verified, $reasonCode, $now): void {
+            $this->reviewReceiptWithinTransaction($sessionToken, $receiptId, $verified, $reasonCode, $now);
+        });
+    }
+
+    private function reviewReceiptWithinTransaction(string $sessionToken, string $receiptId, bool $verified, string $reasonCode, ?int $now = null): void
+    {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
@@ -388,6 +436,34 @@ final class PaymentCoordinationService
         $query->execute(['id' => $receiptId]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         $this->audit($actor->userId, (string) $row['booking_id'], (string) $row['instruction_id'], $verified ? 'RECEIPT_VERIFIED_MANUALLY' : 'RECEIPT_REJECTED', ['receipt_id' => $receiptId, 'reason_code' => $reasonCode], $date);
+    }
+
+    private function withinTransaction(callable $operation): mixed
+    {
+        $ownsTransaction = !$this->pdo->inTransaction();
+        $savepoint = 'payment_coordination_operation';
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
+        } else {
+            $this->pdo->exec('SAVEPOINT ' . $savepoint);
+        }
+        try {
+            $result = $operation();
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            } else {
+                $this->pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+            }
+            return $result;
+        } catch (Throwable $exception) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            } elseif ($this->pdo->inTransaction()) {
+                $this->pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                $this->pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+            }
+            throw $exception;
+        }
     }
 
     private function requireAdministrator(string $sessionToken, string $permission, int $now): \Talyvane\Identity\Session\SessionIdentity
