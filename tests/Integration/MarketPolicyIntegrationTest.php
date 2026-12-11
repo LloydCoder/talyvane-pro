@@ -99,8 +99,10 @@ return [
         ]);
 
         $sessions = new SessionService($pdo);
-        $admin = new MarketPolicyAdminService($pdo, $sessions, new AuthorizationService($pdo));
-        $policy = new MarketPolicyService($pdo);
+        $auditKey = random_bytes(32);
+        $admin = new MarketPolicyAdminService($pdo, $sessions, new AuthorizationService($pdo), $auditKey);
+        $policy = new MarketPolicyService($pdo, $auditKey);
+        $auditLedger = new MarketPolicyAuditLedger($pdo, $auditKey);
 
         if ($policy->isEnabled('NG', 'BOOKING', $now)
             || $policy->isEnabled('NG', 'PAYMENTS', $now)
