@@ -59,7 +59,7 @@ final class PaymentCoordinationHttpController
                 'effective_at' => $this->postString('effective_at'),
                 'expires_at' => $this->postString('expires_at'),
             ]);
-            return $this->json(['status' => 'APPROVAL_RECORDED', 'approval_id' => $id], 201);
+            return $this->json(['status' => 'APPROVAL_SUBMITTED_FOR_REVIEW', 'approval_id' => $id], 201);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
         }
