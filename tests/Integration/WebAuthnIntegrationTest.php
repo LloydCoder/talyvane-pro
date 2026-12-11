@@ -207,6 +207,13 @@ return [
             if ($service->listCredentials($userId) !== []) {
                 throw new RuntimeException('A revoked passkey must disappear from the active credential inventory.');
             }
+            $pending = $pdo->prepare(
+                'SELECT COUNT(*) FROM webauthn_challenges WHERE user_id = :user_id AND consumed_at IS NULL'
+            );
+            $pending->execute(['user_id' => $userId]);
+            if ((int) $pending->fetchColumn() !== 0) {
+                throw new RuntimeException('Passkey revocation must invalidate outstanding ceremonies.');
+            }
         } finally {
             $pdo->prepare('DELETE FROM users WHERE id = :id')->execute(['id' => $userId]);
         }
