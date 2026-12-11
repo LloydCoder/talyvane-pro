@@ -86,6 +86,7 @@ return [
             if (!isset($seen[$key])) {
                 throw new RuntimeException('Missing MFA-gated payment permission: ' . $key);
             }
+        }
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
