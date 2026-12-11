@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\AccountService;
+use Talyvane\Identity\IdentityNotifier;
 use Talyvane\Identity\MfaAttemptThrottle;
+use Talyvane\Identity\Security\PasswordHasher;
 use Talyvane\Identity\Security\TokenDigest;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
 use Talyvane\Identity\WebAuthn\WebAuthnService;
+use Webauthn\AttestationStatement\AttestationStatementSupportManager;
+use Webauthn\CredentialRecord;
+use Webauthn\Denormalizer\WebauthnSerializerFactory;
+use Webauthn\PublicKeyCredentialDescriptor;
+use Webauthn\TrustPath\EmptyTrustPath;
+use Symfony\Component\Uid\Uuid;
 
 if (getenv('DB_HOST') === false) {
     return [];
