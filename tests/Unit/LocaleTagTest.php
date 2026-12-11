@@ -25,7 +25,7 @@ return [
         }
     },
     'rejects unsupported script and region subtags' => static function (): void {
-        foreach (['en-Zzzz-US', 'en-QQ', 'xx-Latn-US'] as $tag) {
+        foreach (['en-Qaaa-US', 'en-QQ', 'xx-Latn-US'] as $tag) {
             if (LocaleTag::canonicalize($tag) !== null) {
                 throw new RuntimeException('Unknown BCP 47 subtag was accepted: ' . $tag);
             }
