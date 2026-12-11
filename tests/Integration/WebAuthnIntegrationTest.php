@@ -121,21 +121,6 @@ return [
                 throw new RuntimeException('Malformed browser credential data must be rejected.');
             }
 
-            $record = CredentialRecord::create(
-                random_bytes(32),
-                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
-                [],
-                'none',
-                EmptyTrustPath::create(),
-                Uuid::v4(),
-                'test-public-key',
-                $userId,
-                0,
-                null,
-                false,
-                false,
-                true
-            );
             $serializer = (new WebauthnSerializerFactory(new AttestationStatementSupportManager()))->create();
             $credentialId = random_bytes(32);
             $record = CredentialRecord::create(
