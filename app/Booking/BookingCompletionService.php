@@ -40,6 +40,7 @@ final class BookingCompletionService
             if (!is_array($booking)) {
                 throw new DomainException('Booking request was not found.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!is_string($booking['assigned_concierge_user_id'])
                 || !hash_equals($conciergeUserId, $booking['assigned_concierge_user_id'])
                 || !$this->authorization->allows(
