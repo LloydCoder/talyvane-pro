@@ -18,6 +18,8 @@ return [
         );
         (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
 
+        try {
+
         $expected = [
             'payment_method_approvals',
             'booking_payment_terms',
@@ -75,6 +77,33 @@ return [
             if (!isset($seen[$key])) {
                 throw new RuntimeException('Missing MFA-gated payment permission: ' . $key);
             }
+        }
+        finally {
+            $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
+            // This test invokes the full migration runner, so it must restore the shared
+            // integration database before later tests create their own identity fixtures.
+            foreach ([
+                '20261211060000_create_payment_coordination.php',
+                '20261210290000_create_session_csrf_tokens.php',
+                '20261210280000_add_booking_outbox_dead_letter_metadata.php',
+                '20261210270000_add_booking_private_retention_controls.php',
+                '20261210250000_create_booking_completion_reviews.php',
+                '20261210230000_create_booking_offers.php',
+                '20261210220000_add_booking_manage_permission.php',
+                '20261210200000_add_booking_outbox_claim_leases.php',
+                '20261210190000_create_booking_activity_consent_events.php',
+                '20261210310000_create_booking_privacy_hold_events.php',
+                '20261211010000_repair_released_booking_holds.php',
+                '20261210160000_create_private_booking_domain.php',
+                '20261210140000_verification_operations.php',
+                '20261210150000_create_public_discovery_rate_limits.php',
+                '20261210130000_create_companion_profile_domain.php',
+                '20261210110000_create_identity_access_schema.php',
+            ] as $migrationFile) {
+                $migration = require $migrationDirectory . $migrationFile;
+                $migration->down($pdo);
+            }
+            $pdo->exec('DROP TABLE IF EXISTS app_migrations');
         }
     },
 ];
