@@ -18,6 +18,7 @@ return [
         );
         (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
 
+        try {
         $expected = [
             'payment_method_approvals',
             'booking_payment_terms',
@@ -35,6 +36,13 @@ return [
         foreach ($expected as $table) {
             if (($tables[$table] ?? null) !== 'InnoDB') {
                 throw new RuntimeException('Payment coordination table missing or not transactional: ' . $table);
+            }
+        }
+
+        $approvalColumns = $pdo->query('SHOW COLUMNS FROM payment_method_approvals')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['created_by', 'reviewed_by', 'reviewed_at', 'evidence_reference', 'jurisdiction_code', 'legal_entity', 'activity_scope'] as $column) {
+            if (!in_array($column, $approvalColumns, true)) {
+                throw new RuntimeException('Payment approval registry is missing independent-review scope: ' . $column);
             }
         }
 
@@ -65,15 +73,58 @@ return [
         )->fetchAll(PDO::FETCH_ASSOC);
         $seen = [];
         foreach ($permissions as $permission) {
+            $allowedRoles = $permission['permission_key'] === 'payment.approval.review'
+                ? ['super_admin']
+                : ['finance_operator', 'super_admin'];
             if ((int) $permission['requires_mfa'] !== 1
-                || !in_array($permission['role_slug'], ['finance_operator', 'super_admin'], true)) {
+                || !in_array($permission['role_slug'], $allowedRoles, true)) {
                 throw new RuntimeException('Payment coordination permissions must be MFA-gated and narrowly assigned.');
             }
             $seen[$permission['permission_key']] = true;
         }
-        foreach (['payment.approval.manage', 'payment.instructions.manage', 'payment.receipt.review'] as $key) {
+        foreach (['payment.approval.manage', 'payment.approval.review', 'payment.instructions.manage', 'payment.receipt.review'] as $key) {
             if (!isset($seen[$key])) {
                 throw new RuntimeException('Missing MFA-gated payment permission: ' . $key);
+            }
+        } finally {
+            $directory = dirname(__DIR__, 2) . '/database/migrations/';
+            foreach ([
+                '20261211060000_create_payment_coordination',
+                '20261210290000_create_session_csrf_tokens',
+                '20261210280000_add_booking_outbox_dead_letter_metadata',
+                '20261210270000_add_booking_private_retention_controls',
+                '20261210250000_create_booking_completion_reviews',
+                '20261210230000_create_booking_offers',
+                '20261210200000_add_booking_outbox_claim_leases',
+                '20261210220000_add_booking_manage_permission',
+                '20261210190000_create_booking_activity_consent_events',
+                '20261210310000_create_booking_privacy_hold_events',
+                '20261210160000_create_private_booking_domain',
+                '20261210140000_verification_operations',
+                '20261210130000_create_companion_profile_domain',
+                '20261210110000_create_identity_access_schema',
+            ] as $migrationName) {
+                $migration = require $directory . $migrationName . '.php';
+                $migration->down($pdo);
+            }
+            $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
+            foreach ([
+                '20261211060000_create_payment_coordination',
+                '20261210290000_create_session_csrf_tokens',
+                '20261210280000_add_booking_outbox_dead_letter_metadata',
+                '20261210270000_add_booking_private_retention_controls',
+                '20261210250000_create_booking_completion_reviews',
+                '20261210230000_create_booking_offers',
+                '20261210200000_add_booking_outbox_claim_leases',
+                '20261210220000_add_booking_manage_permission',
+                '20261210190000_create_booking_activity_consent_events',
+                '20261210310000_create_booking_privacy_hold_events',
+                '20261210160000_create_private_booking_domain',
+                '20261210140000_verification_operations',
+                '20261210130000_create_companion_profile_domain',
+                '20261210110000_create_identity_access_schema',
+            ] as $migrationName) {
+                $removeLedger->execute(['migration' => $migrationName]);
             }
         }
     },
