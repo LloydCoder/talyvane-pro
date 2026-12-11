@@ -51,6 +51,22 @@ try{
   $count=(new BookingPayloadRotationService($pdo,$cipher,$activeVersion))->rotateDue(50);
   fwrite(STDOUT,"Private booking payloads rotated: ".$count.PHP_EOL);exit(0);
  }
+ if($command==='payment:payload:rotate'){
+  $keyring=[];
+  foreach(explode(',',Config::string('BOOKING_PAYLOAD_KEYRING','')) as $entry){
+   if(trim($entry)==='')continue;
+   $parts=explode(':',trim($entry),2);
+   if(count($parts)!==2){fwrite(STDERR,"Payment payload keyring configuration is invalid.\\n");exit(1);}
+   $key=base64_decode($parts[1],true);
+   if(!is_string($key)||strlen($key)!==32){fwrite(STDERR,"Payment payload keyring configuration is invalid.\\n");exit(1);}
+   $keyring[$parts[0]]=$key;
+  }
+  $activeVersion=Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION','');
+  $cipher=new PaymentPayloadCipher($keyring,$activeVersion);
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new PaymentPayloadRotationService($pdo,$cipher,$activeVersion))->rotateDue(50);
+  fwrite(STDOUT,"Private payment payloads rotated: ".$count.PHP_EOL);exit(0);
+ }
  if($command==='booking:privacy:retention'){
   if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\\n");exit(1);}
   $days=Config::int('BOOKING_PRIVATE_RETENTION_DAYS',0,0,3650);
@@ -99,5 +115,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, payment:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}
