@@ -69,6 +69,17 @@ final class RoleAssignmentService
                 (new BookingParticipantEligibility($this->pdo))
                     ->assertNotBookingParticipant($scopeId, $targetUserId);
             }
+            if ($scopeType === 'case' && $roleSlug === 'verification_reviewer') {
+                $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
+                $case->execute(['case_id' => $scopeId]);
+                $caseOwnerId = $case->fetchColumn();
+                if (!is_string($caseOwnerId)) {
+                    throw new RuntimeException('The verification case scope does not exist.');
+                }
+                if (hash_equals($caseOwnerId, $targetUserId)) {
+                    throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
+                }
+            }
             if ($roleSlug === 'verification_reviewer') {
                 $targetMfa = $this->pdo->prepare(
                     "SELECT u.id FROM users u
@@ -82,17 +93,6 @@ final class RoleAssignmentService
                 $targetMfa->execute(['target' => $targetUserId]);
                 if (!is_string($targetMfa->fetchColumn())) {
                     throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
-                }
-            }
-            if ($scopeType === 'case' && $roleSlug === 'verification_reviewer') {
-                $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
-                $case->execute(['case_id' => $scopeId]);
-                $caseOwnerId = $case->fetchColumn();
-                if (!is_string($caseOwnerId)) {
-                    throw new RuntimeException('The verification case scope does not exist.');
-                }
-                if (hash_equals($caseOwnerId, $targetUserId)) {
-                    throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
                 }
             }
 
