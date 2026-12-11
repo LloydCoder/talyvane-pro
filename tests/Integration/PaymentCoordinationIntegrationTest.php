@@ -8,6 +8,7 @@ use Talyvane\Identity\Session\SessionService;
 use Talyvane\Payments\PaymentCoordinationPolicy;
 use Talyvane\Payments\PaymentCoordinationService;
 use Talyvane\Payments\PaymentPayloadCipher;
+use Talyvane\Payments\PublicPaymentMethodLogoQuery;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -45,7 +46,7 @@ return [
         }
 
         $approvalColumns = $pdo->query('SHOW COLUMNS FROM payment_method_approvals')->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['created_by', 'reviewed_by', 'reviewed_at', 'evidence_reference', 'jurisdiction_code', 'legal_entity', 'activity_scope'] as $column) {
+        foreach (['created_by', 'reviewed_by', 'reviewed_at', 'evidence_reference', 'jurisdiction_code', 'legal_entity', 'activity_scope', 'logo_asset_path', 'logo_alt_text', 'logo_asset_sha256', 'logo_license_reference'] as $column) {
             if (!in_array($column, $approvalColumns, true)) {
                 throw new RuntimeException('Payment approval registry is missing independent-review scope: ' . $column);
             }
@@ -108,6 +109,8 @@ return [
         $clientId = null;
         $receiptId = null;
         $instructionId = null;
+        $logoFile = null;
+        $logoDirectory = dirname(__DIR__, 2) . '/public/assets/payment-methods';
         try {
             $insertUser = $pdo->prepare(
                 "INSERT INTO users (id,email,email_normalized,password_hash,status,email_verified_at,created_at,updated_at)
@@ -180,8 +183,25 @@ return [
             $lifecycleApproval = $input;
             $lifecycleApproval['provider_name'] = 'Verified Test Bank';
             $lifecycleApproval['evidence_reference'] = 'evidence-vault://phase7/lifecycle';
+            if (!is_dir($logoDirectory) && !mkdir($logoDirectory, 0755, true) && !is_dir($logoDirectory)) {
+                throw new RuntimeException('Unable to create temporary payment mark test directory.');
+            }
+            $logoFile = $logoDirectory . '/phase7-test.png';
+            $logoBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/kXcAAAAASUVORK5CYII=', true);
+            if (!is_string($logoBytes) || file_put_contents($logoFile, $logoBytes) !== strlen($logoBytes)) {
+                throw new RuntimeException('Unable to write temporary payment mark test asset.');
+            }
+            $lifecycleApproval['logo_asset_path'] = '/assets/payment-methods/phase7-test.png';
+            $lifecycleApproval['logo_alt_text'] = 'Verified Test Bank';
+            $lifecycleApproval['logo_asset_sha256'] = hash('sha256', $logoBytes);
+            $lifecycleApproval['logo_license_reference'] = 'brand-rights-vault://phase7/test';
             $lifecycleApprovalId = $service->recordApproval($sessionTokens[0], $lifecycleApproval, $now);
             $service->approveApproval($sessionTokens[1], $lifecycleApprovalId, $now);
+            $logoQuery = new PublicPaymentMethodLogoQuery($pdo, dirname(__DIR__, 2) . '/public');
+            $approvedMarks = $logoQuery->approved('NG', $input['legal_entity'], $input['activity_scope'], $now);
+            if (count($approvedMarks) !== 1 || $approvedMarks[0]['asset_url'] !== '/assets/payment-methods/phase7-test.png') {
+                throw new RuntimeException('Only independently approved, licensed and hash-verified payment marks may render publicly.');
+            }
 
             $clientId = $uuid();
             $clientEmail = 'phase7-client-' . bin2hex(random_bytes(6)) . '@example.test';
@@ -299,6 +319,9 @@ return [
                 $now + 1
             );
             $service->suspendApproval($sessionTokens[1], $lifecycleApprovalId, 'PROVIDER_APPROVAL_WITHDRAWN', $now + 2);
+            if ($logoQuery->approved('NG', $input['legal_entity'], $input['activity_scope'], $now + 2) !== []) {
+                throw new RuntimeException('Suspending provider approval must immediately remove its public payment mark.');
+            }
             if ($service->clientInstructionsList($clientToken, $now + 2) !== []) {
                 throw new RuntimeException('Suspending provider approval must revoke all active recipient instructions.');
             }
@@ -308,6 +331,8 @@ return [
                 throw new RuntimeException('Provider approval suspension must persist instruction revocation.');
             }
         } finally {
+            if (is_string($logoFile) && is_file($logoFile)) unlink($logoFile);
+            if (is_dir($logoDirectory)) @rmdir($logoDirectory);
             if (is_string($bookingId)) {
                 $pdo->prepare('DELETE FROM payment_notification_outbox WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
                 $pdo->prepare('DELETE FROM payment_coordination_audit WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
