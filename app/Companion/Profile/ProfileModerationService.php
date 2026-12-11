@@ -54,8 +54,10 @@ final class ProfileModerationService
              INNER JOIN companion_profiles p ON p.id=c.profile_id
              INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
              WHERE c.status IN ('OPEN', 'IN_REVIEW')
+               AND p.owner_user_id <> :reviewer_owner
              ORDER BY c.opened_at ASC LIMIT :limit"
         );
+        $query->bindValue('reviewer_owner', $reviewer->userId);
         $query->bindValue('limit', $limit, PDO::PARAM_INT);
         $query->execute();
         $items = [];
@@ -112,7 +114,8 @@ final class ProfileModerationService
         $query = $this->pdo->prepare(
             "SELECT u.id, u.email FROM users u
              WHERE u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
-               AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+               AND (EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+                    OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id=u.id AND w.revoked_at IS NULL))
                AND EXISTS (
                    SELECT 1 FROM user_roles ur
                    INNER JOIN roles r ON r.id=ur.role_id
@@ -252,10 +255,17 @@ final class ProfileModerationService
                 return false;
             }
 
-            $case = $this->pdo->prepare('SELECT id, profile_id, status, assigned_reviewer_id FROM profile_moderation_cases WHERE id=:id FOR UPDATE');
+            $case = $this->pdo->prepare(
+                'SELECT c.id, c.profile_id, c.status, c.assigned_reviewer_id, p.owner_user_id
+                 FROM profile_moderation_cases c
+                 INNER JOIN companion_profiles p ON p.id=c.profile_id
+                 WHERE c.id=:id FOR UPDATE'
+            );
             $case->execute(['id' => $caseId]);
             $caseRow = $case->fetch();
-            if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)) {
+            if (!is_array($caseRow) || !in_array($caseRow['status'], ['OPEN', 'IN_REVIEW'], true)
+                || hash_equals((string) $caseRow['owner_user_id'], $reviewerUserId)
+                || hash_equals((string) $caseRow['owner_user_id'], $admin->userId)) {
                 $this->pdo->rollBack();
                 return false;
             }
@@ -379,7 +389,7 @@ final class ProfileModerationService
 
             $query = $this->pdo->prepare(
                 'SELECT c.profile_id, c.revision_id, c.status, c.assigned_reviewer_id,
-                        p.lifecycle_state, r.content_hash, r.snapshot_json
+                        p.owner_user_id, p.lifecycle_state, r.content_hash, r.snapshot_json
                  FROM profile_moderation_cases c
                  INNER JOIN companion_profiles p ON p.id=c.profile_id
                  INNER JOIN companion_profile_revisions r ON r.id=c.revision_id
@@ -390,6 +400,7 @@ final class ProfileModerationService
             if (!is_array($row)
                 || !in_array($row['status'], ['OPEN', 'IN_REVIEW'], true)
                 || !in_array($row['lifecycle_state'], ['SUBMITTED', 'IN_REVIEW'], true)
+                || hash_equals((string) $row['owner_user_id'], $reviewer->userId)
                 || !is_string($row['snapshot_json'])
                 || !is_string($row['content_hash'])
                 || !hash_equals((string) $row['content_hash'], hash('sha256', (string) $row['snapshot_json']))
