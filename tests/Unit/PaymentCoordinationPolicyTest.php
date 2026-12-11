@@ -5,6 +5,18 @@ declare(strict_types=1);
 use Talyvane\Payments\PaymentCoordinationPolicy;
 
 return [
+    'remaining balance cannot be due before scheduled appointment and service completion' => static function (): void {
+        $policy = new PaymentCoordinationPolicy();
+        $policy->assertBalanceDueCondition('The remaining 50% is due after the scheduled appointment and completion of the agreed service.');
+        foreach (['Before the appointment', 'At booking confirmation', 'After the scheduled appointment only'] as $invalid) {
+            try {
+                $policy->assertBalanceDueCondition($invalid);
+            } catch (DomainException) {
+                continue;
+            }
+            throw new RuntimeException('An early or incomplete balance due condition was accepted.');
+        }
+    },
     'payment approval is fail closed without exact scope and written evidence' => static function (): void {
         $policy = new PaymentCoordinationPolicy();
         $valid = [
