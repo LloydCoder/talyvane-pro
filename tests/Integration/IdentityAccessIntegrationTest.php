@@ -310,6 +310,23 @@ return [
             try {
                 $roleAssignments->assign(
                     $adminActorSession->sessionToken,
+                    $thirdAdminId,
+                    'verification_reviewer',
+                    'global',
+                    null,
+                    $secondAdminSession->sessionToken,
+                    $now + 91
+                );
+                throw new RuntimeException('A global verification reviewer must have an active MFA factor before role assignment.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'active MFA')) {
+                    throw $exception;
+                }
+            }
+
+            try {
+                $roleAssignments->assign(
+                    $adminActorSession->sessionToken,
                     $otherUserId,
                     'verification_reviewer',
                     'case',
