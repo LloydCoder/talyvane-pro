@@ -60,12 +60,14 @@ final class MediaReviewService
                   AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
                   AND (g.expires_at IS NULL OR g.expires_at > UTC_TIMESTAMP())
                   AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
-                  AND a.scan_status IN ('PENDING', 'CLEAN')";
+                  AND a.scan_status IN ('PENDING', 'CLEAN')
+                  AND p.owner_user_id <> :reviewer_owner";
         if (!$global) {
             $sql .= " AND c.assigned_reviewer_id=:reviewer";
         }
         $sql .= " ORDER BY c.opened_at ASC, a.created_at ASC LIMIT :limit";
         $query = $this->pdo->prepare($sql);
+        $query->bindValue('reviewer_owner', $reviewer->userId);
         if (!$global) {
             $query->bindValue('reviewer', $reviewer->userId);
         }
@@ -121,9 +123,12 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $status = $asset->fetchColumn();
-            $caseId = $this->activeCaseForAsset($assetId, $now);
+            $case = $this->activeCaseForAsset($assetId, $now);
+            $caseId = is_array($case) ? (string) $case['id'] : null;
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
-            if ($status !== 'PENDING' || !is_string($caseId) || !$this->authorization->allows(
+            if ($status !== 'PENDING' || !is_string($caseId)
+                || hash_equals((string) $case['owner_user_id'], $reviewer->userId)
+                || !$this->authorization->allows(
                 $reviewer->userId,
                 'profile.media.review',
                 $resource,
@@ -179,9 +184,12 @@ final class MediaReviewService
             );
             $asset->execute(['id' => $assetId]);
             $row = $asset->fetch();
-            $caseId = $this->activeCaseForAsset($assetId, $now);
+            $case = $this->activeCaseForAsset($assetId, $now);
+            $caseId = is_array($case) ? (string) $case['id'] : null;
             $resource = is_string($caseId) ? ['case_id' => $caseId] : [];
-            if (!is_array($row) || !is_string($caseId) || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
+            if (!is_array($row) || !is_string($caseId)
+                || hash_equals((string) $case['owner_user_id'], $reviewer->userId)
+                || $row['scan_status'] !== 'CLEAN' || $row['moderation_status'] !== 'PENDING'
                 || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
                 $this->pdo->rollBack();
                 return false;
@@ -229,11 +237,13 @@ final class MediaReviewService
         }
     }
 
-    private function activeCaseForAsset(string $assetId, int $now): ?string
+    /** @return array{id:string,owner_user_id:string}|null */
+    private function activeCaseForAsset(string $assetId, int $now): ?array
     {
         $query = $this->pdo->prepare(
-            "SELECT c.id FROM profile_moderation_cases c
+            "SELECT c.id, p.owner_user_id FROM profile_moderation_cases c
              INNER JOIN companion_profile_media pm ON pm.revision_id=c.revision_id
+             INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
              WHERE pm.asset_id=:asset AND g.purpose='PROFILE_PUBLICATION'
                AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :now)
@@ -242,7 +252,9 @@ final class MediaReviewService
              ORDER BY opened_at DESC LIMIT 1"
         );
         $query->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
-        $caseId = $query->fetchColumn();
-        return is_string($caseId) ? $caseId : null;
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) && is_string($row['id']) && is_string($row['owner_user_id'])
+            ? ['id' => $row['id'], 'owner_user_id' => $row['owner_user_id']]
+            : null;
     }
 }
