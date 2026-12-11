@@ -101,7 +101,7 @@ final class WebAuthnService
             $existing
         );
         $options = PublicKeyCredentialCreationOptions::create(
-            PublicKeyCredentialRpEntity::create('', $this->configuration->rpId),
+            PublicKeyCredentialRpEntity::create('Maison Privé', $this->configuration->rpId),
             PublicKeyCredentialUserEntity::create($email, $userId, $email),
             $challenge,
             [
@@ -464,10 +464,9 @@ final class WebAuthnService
             );
 
             $currentCounter = $credential->response->authenticatorData->signCount;
-            $counterAnomaly = $previousCounter > 0 && $currentCounter > 0 && $currentCounter <= $previousCounter;
-            if ($currentCounter < $previousCounter) {
-                $record->counter = $previousCounter;
-            }
+            $counterDecision = AuthenticatorCounterPolicy::evaluate($previousCounter, $currentCounter);
+            $counterAnomaly = $counterDecision['anomaly'];
+            $record->counter = $counterDecision['stored_counter'];
 
             $updateCredential = $this->pdo->prepare(
                 'UPDATE webauthn_credentials
