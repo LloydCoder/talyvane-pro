@@ -60,6 +60,7 @@ return [
             throw new RuntimeException('Invalid payment instruction expiry was accepted.');
         }
         $policy->assertInstructionText('Please transfer using the approved private bank instructions.');
+        $policy->assertInstructionText('Use this IBAN for the bank transfer: GB82WEST12345698765432.');
         foreach ([
             'Use card security code CVV 123.',
             'Card number 4111 1111 1111 1111 should be used.',
