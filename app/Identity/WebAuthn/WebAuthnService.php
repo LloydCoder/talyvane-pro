@@ -325,9 +325,11 @@ final class WebAuthnService
         }
 
         $query = $this->pdo->prepare(
-            'SELECT id, user_id FROM auth_challenges
-             WHERE challenge_hash = :challenge_hash AND consumed_at IS NULL
-               AND expires_at > :now AND attempts < 5'
+            "SELECT a.id, a.user_id FROM auth_challenges a
+             INNER JOIN users u ON u.id = a.user_id
+             WHERE a.challenge_hash = :challenge_hash AND a.consumed_at IS NULL
+               AND a.expires_at > :now AND a.attempts < 5
+               AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL"
         );
         $query->execute([
             'challenge_hash' => TokenDigest::hash($challengeToken),
@@ -415,10 +417,12 @@ final class WebAuthnService
             }
 
             $authQuery = $this->pdo->prepare(
-                'SELECT id, user_id, attempts FROM auth_challenges
-                 WHERE id = :id AND challenge_hash = :challenge_hash
-                   AND consumed_at IS NULL AND expires_at > :now AND attempts < 5
-                 FOR UPDATE'
+                "SELECT a.id, a.user_id, a.attempts FROM auth_challenges a
+                 INNER JOIN users u ON u.id = a.user_id
+                 WHERE a.id = :id AND a.challenge_hash = :challenge_hash
+                   AND a.consumed_at IS NULL AND a.expires_at > :now AND a.attempts < 5
+                   AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                 FOR UPDATE"
             );
             $authQuery->execute([
                 'id' => $webauthnChallenge['auth_challenge_id'],
@@ -596,7 +600,7 @@ final class WebAuthnService
                 "SELECT s.id FROM auth_sessions s
                  INNER JOIN users u ON u.id = s.user_id
                  WHERE s.id = :session_id AND s.user_id = :user_id AND s.auth_level >= 2
-                   AND s.revoked_at IS NULL AND s.expires_at > :now AND s.created_at >= :recent AND u.status = 'ACTIVE'
+                   AND s.revoked_at IS NULL AND s.expires_at > :now AND s.created_at >= :recent AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
                  FOR UPDATE"
             );
             $session->execute([
