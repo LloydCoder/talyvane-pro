@@ -449,7 +449,7 @@ final class WebAuthnService
             }
 
             $credentialQuery = $this->pdo->prepare(
-                'SELECT id, credential_record_json, sign_count FROM webauthn_credentials
+                'SELECT id, credential_id_hash, credential_record_json, sign_count FROM webauthn_credentials
                  WHERE user_id = :user_id AND credential_id_hash = :credential_hash
                    AND revoked_at IS NULL FOR UPDATE'
             );
@@ -476,6 +476,10 @@ final class WebAuthnService
             );
             if (!$record instanceof CredentialRecord || !$options instanceof PublicKeyCredentialRequestOptions) {
                 throw new RuntimeException('Stored passkey authentication data is invalid.');
+            }
+            if (!hash_equals((string) $stored['credential_id_hash'], hash('sha256', $record->publicKeyCredentialId))
+                || !hash_equals($credential->rawId, $record->publicKeyCredentialId)) {
+                throw new RuntimeException('The stored passkey credential identifier does not match its indexed account binding.');
             }
             if ($credential->response->clientDataJSON->crossOrigin
                 || $credential->response->clientDataJSON->topOrigin !== null) {
@@ -676,14 +680,15 @@ final class WebAuthnService
     private function activeCredentialRecords(string $userId): array
     {
         $query = $this->pdo->prepare(
-            'SELECT credential_record_json FROM webauthn_credentials
+            'SELECT credential_id_hash, credential_record_json FROM webauthn_credentials
              WHERE user_id = :user_id AND revoked_at IS NULL ORDER BY created_at ASC'
         );
         $query->execute(['user_id' => $userId]);
         $records = [];
-        foreach ($query->fetchAll(PDO::FETCH_COLUMN) as $json) {
-            $record = $this->serializer->deserialize((string) $json, CredentialRecord::class, 'json');
-            if ($record instanceof CredentialRecord) {
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $record = $this->serializer->deserialize((string) $row['credential_record_json'], CredentialRecord::class, 'json');
+            if ($record instanceof CredentialRecord
+                && hash_equals((string) $row['credential_id_hash'], hash('sha256', $record->publicKeyCredentialId))) {
                 $records[] = $record;
             }
         }
