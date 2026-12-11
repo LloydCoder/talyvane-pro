@@ -68,7 +68,9 @@ final class MarketPolicyPayloadValidator
     /** @param array<string, mixed> $controls */
     private static function adultControls(array $controls): bool
     {
-        return ($controls['minimum_age'] ?? null) === 18
+        return is_int($controls['minimum_age'] ?? null)
+            && $controls['minimum_age'] >= 18
+            && $controls['minimum_age'] <= 100
             && ($controls['age_assurance_required'] ?? null) === true
             && self::nonEmptyReference($controls['safeguarding_review_reference'] ?? null);
     }
@@ -77,9 +79,17 @@ final class MarketPolicyPayloadValidator
     private static function ageAssuranceControls(array $controls): bool
     {
         $methods = $controls['verification_methods'] ?? null;
-        return is_int($controls['minimum_age'] ?? null)
-            && $controls['minimum_age'] >= 18
-            && is_array($methods) && $methods !== [] && !array_is_list($methods) === false;
+        if (!is_int($controls['minimum_age'] ?? null) || $controls['minimum_age'] < 18
+            || $controls['minimum_age'] > 100 || !is_array($methods) || !array_is_list($methods)
+            || $methods === [] || count($methods) > 8) {
+            return false;
+        }
+        foreach ($methods as $method) {
+            if (!is_string($method) || !in_array($method, ['GOVERNMENT_ID', 'TRUSTED_PROVIDER', 'IN_PERSON_CHECK', 'AGE_ESTIMATION'], true)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** @param array<string, mixed> $controls */
