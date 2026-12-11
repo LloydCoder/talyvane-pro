@@ -99,10 +99,10 @@ try {
     }
     $views = new ViewRenderer();
     $router = new Router();
-    $router->get('/', static function (Request $request) use ($views): Response {
+    $router->get('/', static function (Request $request) use ($views, $publicPaymentMethodLogos): Response {
         return Response::html($views->render('home', $publicPaymentMethodLogos));
     });
-    $router->get('/services', static function (Request $request) use ($views): Response {
+    $router->get('/services', static function (Request $request) use ($views, $publicPaymentMethodLogos): Response {
         return Response::html($views->render('services', $publicPaymentMethodLogos));
     });
 
@@ -318,7 +318,7 @@ try {
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {
-        $notFound = Response::html($views->render('not-found'), 404);
+        $notFound = Response::html($views->render('not-found', $publicPaymentMethodLogos), 404);
         $response = $request->method() === 'HEAD'
             ? new Response('', 404, $notFound->headers())
             : $notFound;
