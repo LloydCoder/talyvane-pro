@@ -50,7 +50,7 @@ return [
             'https://127.0.0.1',
         ] as $origin) {
             try {
-                WebAuthnConfiguration::fromValues(true, 'example.test', $origin, 'Maison Privé');
+                WebAuthnConfiguration::fromValues(true, 'example.test', $origin);
                 throw new RuntimeException('A non-origin URL or IP RP identifier was accepted.');
             } catch (InvalidArgumentException) {
                 // Expected.
