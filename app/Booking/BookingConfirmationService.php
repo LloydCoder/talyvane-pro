@@ -37,6 +37,8 @@ final class BookingConfirmationService
                 throw new DomainException('Booking request is not eligible for confirmation.');
             }
 
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
+
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
