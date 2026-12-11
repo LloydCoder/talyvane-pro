@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+$composerAutoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($composerAutoload)) {
+    require_once $composerAutoload;
+}
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
 $files = array_merge(

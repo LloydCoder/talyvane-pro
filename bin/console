@@ -21,6 +21,7 @@ use Talyvane\Core\Database\PdoConnectionFactory;
 use Talyvane\Core\Support\Preflight;
 use Talyvane\Identity\BootstrapAdminService;
 use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\WebAuthn\WebAuthnChallengeRetentionService;
 require dirname(__DIR__).'/app/Core/Autoload.php';
 Environment::load(dirname(__DIR__).'/.env');
 $command=$argv[1]??'help';$root=dirname(__DIR__);
@@ -110,6 +111,12 @@ try{
   fwrite(STDOUT,"Outbox pending: ".$stats['PENDING']."; processing: ".$stats['PROCESSING']."; failed: ".$stats['FAILED'].PHP_EOL);
   exit($stats['FAILED']>0?2:0);
  }
+ if($command==='identity:webauthn:challenges:prune'){
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $count=(new WebAuthnChallengeRetentionService($pdo))->pruneDue();
+  fwrite(STDOUT,"Expired or consumed WebAuthn challenges pruned: ".$count.PHP_EOL);
+  exit(0);
+ }
  if($command==='app:check'){$failed=false;foreach(Preflight::inspect($root.'/storage') as $name=>$check){printf("%s %s — %s\n",$check['ok']?'PASS':'FAIL',$name,$check['detail']);$failed=$failed||!$check['ok'];}exit($failed?1:0);}
  if(in_array($command,['db:check','db:migrate','db:migrate:status'],true)){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
@@ -118,5 +125,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, payment:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, payment:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch, identity:webauthn:challenges:prune\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}

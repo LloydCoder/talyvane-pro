@@ -41,6 +41,7 @@ final class BookingOfferService
             if (!is_array($booking) || $booking['status'] !== 'TRIAGED') {
                 throw new DomainException('Only a triaged request can receive an offer.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',

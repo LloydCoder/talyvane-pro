@@ -41,6 +41,25 @@ final class BookingParticipantEligibility
         }
     }
 
+    public function assertNotBookingParticipant(string $bookingId, string $actorUserId): void
+    {
+        $query = $this->pdo->prepare(
+            'SELECT b.client_user_id, p.owner_user_id
+             FROM booking_requests b
+             LEFT JOIN companion_profiles p ON p.id = b.companion_profile_id
+             WHERE b.id = :booking LIMIT 1 FOR UPDATE'
+        );
+        $query->execute(['booking' => $bookingId]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            throw new DomainException('Booking request was not found.');
+        }
+        if (hash_equals((string) $row['client_user_id'], $actorUserId)
+            || (is_string($row['owner_user_id']) && hash_equals($row['owner_user_id'], $actorUserId))) {
+            throw new DomainException('Booking participants cannot act as concierge for their own booking.');
+        }
+    }
+
     /** @param list<string> $approvedJurisdictions */
     public function assertJurisdiction(string $jurisdictionCode, array $approvedJurisdictions): void
     {

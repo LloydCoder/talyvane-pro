@@ -7,6 +7,7 @@ namespace Talyvane\Payments;
 use DomainException;
 use PDO;
 use Throwable;
+use Talyvane\Booking\BookingParticipantEligibility;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
 
@@ -191,6 +192,7 @@ final class PaymentCoordinationService
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.instructions.manage', $now);
         $booking = $this->booking($bookingId);
+        $this->assertIndependentBookingAdministrator($booking, $actor->userId);
         if (!in_array($booking['status'], ['CONFIRMED'], true)) {
             throw new DomainException('Payment terms can only be prepared for a confirmed booking.');
         }
@@ -320,6 +322,7 @@ final class PaymentCoordinationService
         $this->policy->assertInstructionText($instructionText);
         $this->policy->assertExpiry($expiresAt, $now);
         $booking = $this->booking($bookingId);
+        $this->assertIndependentBookingAdministrator($booking, $actor->userId);
         if ($booking['status'] !== 'CONFIRMED') {
             throw new DomainException('Payment instructions require a confirmed booking.');
         }
@@ -446,6 +449,17 @@ final class PaymentCoordinationService
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
             throw new DomainException('A valid revocation reason is required.');
         }
+        $context = $this->pdo->prepare(
+            'SELECT booking_id FROM private_payment_instructions
+             WHERE id = :id AND revoked_at IS NULL LIMIT 1 FOR UPDATE'
+        );
+        $context->execute(['id' => $instructionId]);
+        $bookingId = $context->fetchColumn();
+        if (!is_string($bookingId)) {
+            throw new DomainException('Active payment instruction was not found.');
+        }
+        $booking = $this->booking($bookingId);
+        $this->assertIndependentBookingAdministrator($booking, $actor->userId);
         $date = gmdate('Y-m-d H:i:s', $now);
         $update = $this->pdo->prepare(
             'UPDATE private_payment_instructions SET revoked_at = :date
@@ -525,11 +539,24 @@ final class PaymentCoordinationService
     {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
-        $query = $this->pdo->query(
-            "SELECT id, booking_id, instruction_id, amount_minor, currency_code, status, created_at
-             FROM payment_receipt_submissions WHERE status = 'SUBMITTED'
-             ORDER BY created_at ASC, id ASC LIMIT 100"
+        $query = $this->pdo->prepare(
+            "SELECT r.id, r.booking_id, r.instruction_id, r.amount_minor, r.currency_code, r.status, r.created_at
+             FROM payment_receipt_submissions r
+             INNER JOIN private_payment_instructions i ON i.id = r.instruction_id
+             INNER JOIN booking_requests b ON b.id = r.booking_id
+             LEFT JOIN companion_profiles p ON p.id = b.companion_profile_id
+             WHERE r.status = 'SUBMITTED' AND i.issued_by <> :issuer
+               AND b.client_user_id <> :client_actor
+               AND (p.owner_user_id IS NULL OR p.owner_user_id <> :companion_actor)
+               AND (b.assigned_concierge_user_id IS NULL OR b.assigned_concierge_user_id <> :concierge_actor)
+             ORDER BY r.created_at ASC, r.id ASC LIMIT 100"
         );
+        $query->execute([
+            'issuer' => $actor->userId,
+            'client_actor' => $actor->userId,
+            'companion_actor' => $actor->userId,
+            'concierge_actor' => $actor->userId,
+        ]);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
         $this->audit($actor->userId, null, null, 'RECEIPT_QUEUE_ACCESSED', ['count' => count($rows)], gmdate('Y-m-d H:i:s', $now));
         return $rows;
@@ -540,11 +567,25 @@ final class PaymentCoordinationService
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
         $query = $this->pdo->prepare(
-            'SELECT id, booking_id, instruction_id, amount_minor, currency_code,
-                    reference_ciphertext, key_version, status, created_at
-             FROM payment_receipt_submissions WHERE id = :id LIMIT 1'
+            'SELECT r.id, r.booking_id, r.instruction_id, r.amount_minor, r.currency_code,
+                    r.reference_ciphertext, r.key_version, r.status, r.created_at
+             FROM payment_receipt_submissions r
+             INNER JOIN private_payment_instructions i ON i.id = r.instruction_id
+             INNER JOIN booking_requests b ON b.id = r.booking_id
+             LEFT JOIN companion_profiles p ON p.id = b.companion_profile_id
+             WHERE r.id = :id AND i.issued_by <> :issuer
+               AND b.client_user_id <> :client_actor
+               AND (p.owner_user_id IS NULL OR p.owner_user_id <> :companion_actor)
+               AND (b.assigned_concierge_user_id IS NULL OR b.assigned_concierge_user_id <> :concierge_actor)
+             LIMIT 1'
         );
-        $query->execute(['id' => $receiptId]);
+        $query->execute([
+            'id' => $receiptId,
+            'issuer' => $actor->userId,
+            'client_actor' => $actor->userId,
+            'companion_actor' => $actor->userId,
+            'concierge_actor' => $actor->userId,
+        ]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             throw new DomainException('Receipt was not found.');
@@ -570,6 +611,19 @@ final class PaymentCoordinationService
         if (preg_match('/\A[A-Z0-9_]{3,64}\z/D', $reasonCode) !== 1) {
             throw new DomainException('A valid receipt decision reason is required.');
         }
+        $receiptContext = $this->pdo->prepare(
+            'SELECT r.booking_id, i.issued_by FROM payment_receipt_submissions r
+             INNER JOIN private_payment_instructions i ON i.id = r.instruction_id
+             WHERE r.id = :id AND r.status = \'SUBMITTED\' LIMIT 1 FOR UPDATE'
+        );
+        $receiptContext->execute(['id' => $receiptId]);
+        $receipt = $receiptContext->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($receipt) || hash_equals((string) $receipt['issued_by'], $actor->userId)) {
+            throw new DomainException('Independent review by an administrator other than the instruction issuer is required.');
+        }
+        $receiptBooking = $this->booking((string) $receipt['booking_id']);
+        $this->assertIndependentBookingAdministrator($receiptBooking, $actor->userId);
+
         $date = gmdate('Y-m-d H:i:s', $now);
         $update = $this->pdo->prepare(
             "UPDATE payment_receipt_submissions SET status = :status, reviewed_by = :actor,
@@ -617,6 +671,16 @@ final class PaymentCoordinationService
         }
     }
 
+    /** @param array<string, string|null> $booking */
+    private function assertIndependentBookingAdministrator(array $booking, string $userId): void
+    {
+        (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant((string) $booking['id'], $userId);
+        if (is_string($booking['assigned_concierge_user_id'])
+            && hash_equals($booking['assigned_concierge_user_id'], $userId)) {
+            throw new DomainException('The assigned concierge cannot administer payment instructions or receipt review for the same booking.');
+        }
+    }
+
     private function requireAdministrator(string $sessionToken, string $permission, int $now): \Talyvane\Identity\Session\SessionIdentity
     {
         $identity = $this->sessions->authenticate($sessionToken, $now);
@@ -627,10 +691,10 @@ final class PaymentCoordinationService
         return $identity;
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, string|null> */
     private function booking(string $bookingId): array
     {
-        $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status FROM booking_requests WHERE id = :id LIMIT 1 FOR UPDATE');
+        $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status, assigned_concierge_user_id FROM booking_requests WHERE id = :id LIMIT 1 FOR UPDATE');
         $query->execute(['id' => $bookingId]);
         $booking = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($booking)) {

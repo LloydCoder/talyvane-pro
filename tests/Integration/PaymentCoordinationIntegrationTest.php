@@ -301,7 +301,22 @@ return [
             } catch (DomainException $exception) {
                 if (!str_contains($exception->getMessage(), 'cannot exceed')) throw $exception;
             }
-            if (count($service->adminPendingReceipts($sessionTokens[0], $now)) !== 1
+            if ($service->adminPendingReceipts($sessionTokens[0], $now) !== []) {
+                throw new RuntimeException('The instruction issuer must not review their own payment receipt.');
+            }
+            try {
+                $service->adminReceiptDetail($sessionTokens[0], $receiptId, $now);
+                throw new RuntimeException('The instruction issuer must not decrypt their own payment receipt.');
+            } catch (DomainException) {
+                // Receipt review is separated from instruction issuance.
+            }
+            try {
+                $service->reviewReceipt($sessionTokens[0], $receiptId, true, 'SELF_REVIEW_BLOCKED', $now);
+                throw new RuntimeException('The instruction issuer must not verify their own receipt.');
+            } catch (DomainException) {
+                // Independent review is enforced.
+            }
+            if (count($service->adminPendingReceipts($sessionTokens[1], $now)) !== 1
                 || $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now)['reference'] !== 'BANK-REF-TEST-001') {
                 throw new RuntimeException('Only an MFA administrator may access the manual receipt review queue and decrypted reference.');
             }
@@ -373,6 +388,7 @@ return [
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
+                '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',
@@ -393,6 +409,7 @@ return [
             }
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',

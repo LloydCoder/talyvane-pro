@@ -173,7 +173,7 @@ return [
             }
             $authorization = new AuthorizationService($pdo);
             $verification = new VerificationService($pdo, $authorization, $sessions);
-            $caseId = $verification->createCase($userId, 'AGE', 'test-provider');
+            $caseId = $verification->createCase($otherUserId, 'AGE', 'test-provider');
 
             $adminIds = [];
             $bootstrap = new BootstrapAdminService($pdo, $hasher);
@@ -307,9 +307,71 @@ return [
                 }
             }
 
+            $globalReviewerMfaRejected = false;
+            try {
+                $roleAssignments->assign(
+                    $adminActorSession->sessionToken,
+                    $thirdAdminId,
+                    'verification_reviewer',
+                    'global',
+                    null,
+                    $secondAdminSession->sessionToken,
+                    $now + 91
+                );
+            } catch (RuntimeException $exception) {
+                if (str_contains($exception->getMessage(), 'Verification reviewers must have an active MFA factor')) {
+                    $globalReviewerMfaRejected = true;
+                } else {
+                    throw $exception;
+                }
+            }
+            if (!$globalReviewerMfaRejected) {
+                throw new RuntimeException('A global verification reviewer must have an active MFA factor before role assignment.');
+            }
+
+            try {
+                $roleAssignments->assign(
+                    $adminActorSession->sessionToken,
+                    $otherUserId,
+                    'verification_reviewer',
+                    'case',
+                    $caseId,
+                    $secondAdminSession->sessionToken,
+                    $now + 92
+                );
+                throw new RuntimeException('A verification case owner must not receive reviewer access to their own case.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'case owner')) {
+                    throw $exception;
+                }
+            }
             $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 92);
 
             $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            $pdo->prepare(
+                "UPDATE mfa_methods SET status = 'REVOKED' WHERE user_id = :user_id AND status = 'ACTIVE'"
+            )->execute(['user_id' => $userId]);
+            $passkeyRecordId = sprintf(
+                '%s-%s-%s-%s-%s',
+                bin2hex(random_bytes(4)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(6))
+            );
+            $pdo->prepare(
+                'INSERT INTO webauthn_credentials
+                 (id, user_id, credential_id_hash, credential_record_json, sign_count, created_at)
+                 VALUES (:id, :user_id, :credential_hash, :record, 0, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $passkeyRecordId,
+                'user_id' => $userId,
+                'credential_hash' => hash('sha256', random_bytes(32)),
+                'record' => '{}',
+            ]);
+            if (!$mfa->hasActiveMfa($userId)) {
+                throw new RuntimeException('A passkey-only reviewer must count as MFA-enrolled.');
+            }
             $assignmentRequest = $verificationQueue->requestAssignment(
                 $adminActorSession->sessionToken,
                 $caseId,
@@ -325,6 +387,10 @@ return [
             if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 95)) {
                 throw new RuntimeException('A distinct privileged administrator should approve the reviewer assignment.');
             }
+            $pdo->prepare("UPDATE mfa_methods SET status = 'ACTIVE' WHERE id = :id")
+                ->execute(['id' => $enrollment['method_id']]);
+            $pdo->prepare('UPDATE webauthn_credentials SET revoked_at = UTC_TIMESTAMP() WHERE id = :id')
+                ->execute(['id' => $passkeyRecordId]);
             $assignedReviewer = $pdo->prepare('SELECT assigned_reviewer_id FROM verification_cases WHERE id=:id');
             $assignedReviewer->execute(['id' => $caseId]);
             if ($assignedReviewer->fetchColumn() !== $userId) {
@@ -413,6 +479,39 @@ return [
                 throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
 
+            $selfCaseId = $verification->createCase($userId, 'IDENTITY', 'test-provider');
+            $reviewerRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='verification_reviewer' LIMIT 1");
+            $reviewerRole->execute();
+            $reviewerRoleId = $reviewerRole->fetchColumn();
+            if (!is_string($reviewerRoleId) && !is_int($reviewerRoleId)) {
+                throw new RuntimeException('The verification reviewer role fixture is unavailable.');
+            }
+            $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 VALUES (:user_id, :role_id, 'global', NULL)"
+            )->execute(['user_id' => $userId, 'role_id' => (int) $reviewerRoleId]);
+            if ($verification->recordManualDecision(
+                $selfCaseId,
+                $rotatedSession->sessionToken,
+                'FAILED',
+                'SELF_REVIEW_BLOCKED',
+                null,
+                $now + 97
+            )) {
+                throw new RuntimeException('A global reviewer must not decide their own verification case.');
+            }
+            $selfQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
+            if ($selfQueue !== null && array_filter(
+                $selfQueue['items'],
+                static fn (array $item): bool => $item['case_id'] === $selfCaseId
+            ) !== []) {
+                throw new RuntimeException('A reviewer must not see their own case as a reviewable queue item.');
+            }
+            $pdo->prepare(
+                "DELETE FROM user_roles WHERE user_id = :user_id AND role_id = :role_id
+                 AND scope_type = 'global' AND scope_id IS NULL"
+            )->execute(['user_id' => $userId, 'role_id' => (int) $reviewerRoleId]);
+
             $clientLowSession = $sessions->create($userId, now: $now + 96);
             $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
             if ($lowIdentity === null || $lowIdentity->authLevel !== 1) {
@@ -442,7 +541,7 @@ return [
             if ($mfa->disableTotp($clientLowSession->sessionToken, $enrollment['method_id'], $now + 99)) {
                 throw new RuntimeException('A low-assurance session must not remove an MFA factor.');
             }
-            if (!$verification->hasCurrentAgePass($userId)) {
+            if (!$verification->hasCurrentAgePass($otherUserId)) {
                 throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
 
@@ -470,10 +569,6 @@ return [
             if (!$lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::ACTIVE, 'REVIEW_CLEARED', $now + 102)
                 || $lifecycle->transition($adminActorSession->sessionToken, $userId, AccountStatus::PENDING_EMAIL, 'INVALID_TRANSITION', $now + 103)) {
                 throw new RuntimeException('Account lifecycle transition validation failed.');
-            }
-
-            if (!$verification->hasCurrentAgePass($userId)) {
-                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
 
             $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
@@ -512,6 +607,9 @@ return [
                 $timestamp
             )) {
                 throw new RuntimeException('A verified, unexpired provider result was not applied.');
+            }
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
             $reviewerGrant = $pdo->prepare("SELECT COUNT(*) FROM user_roles WHERE user_id=:user AND role_id=:role AND scope_type='case' AND scope_id=:case");
             $reviewerGrant->execute(['user' => $userId, 'role' => $reviewerRoleId, 'case' => $providerCase]);
@@ -590,10 +688,13 @@ return [
                     $deleteAdmins->execute(['id' => $adminId]);
                 }
             }
+            $webauthnMigration = require $migrationDirectory . '20261211080000_create_webauthn_credentials.php';
+            $webauthnMigration->down($pdo);
             $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',

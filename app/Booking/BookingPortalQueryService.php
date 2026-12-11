@@ -116,6 +116,7 @@ final class BookingPortalQueryService
             )) {
             throw new DomainException('Booking request was not found.');
         }
+        (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
         $payload = $this->decryptForAuthorizedRead($booking, $conciergeUserId, 'CONCIERGE');
         $holdQuery = $this->pdo->prepare(
             "SELECT id, status, starts_at_utc, ends_at_utc, expires_at

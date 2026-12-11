@@ -84,11 +84,17 @@ final class ProfileCategoryService
         $this->pdo->beginTransaction();
         try {
             $case = $this->pdo->prepare(
-                "SELECT id FROM profile_moderation_cases
-                 WHERE id=:case AND profile_id=:profile AND status IN ('OPEN', 'IN_REVIEW') FOR UPDATE"
+                "SELECT c.id, c.assigned_reviewer_id, p.owner_user_id
+                 FROM profile_moderation_cases c
+                 INNER JOIN companion_profiles p ON p.id=c.profile_id
+                 WHERE c.id=:case AND c.profile_id=:profile AND c.status IN ('OPEN', 'IN_REVIEW') FOR UPDATE"
             );
             $case->execute(['case' => $caseId, 'profile' => $profileId]);
-            if (!is_string($case->fetchColumn())) {
+            $caseRow = $case->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($caseRow)
+                || hash_equals((string) $caseRow['owner_user_id'], $reviewer->userId)
+                || (is_string($caseRow['assigned_reviewer_id'])
+                    && !hash_equals($caseRow['assigned_reviewer_id'], $reviewer->userId))) {
                 $this->pdo->rollBack();
                 return false;
             }

@@ -1,0 +1,47 @@
+name: Generate Composer lockfile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: composer-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lock:
+    name: Resolve and commit deterministic dependency lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+          extensions: json, openssl
+      - name: Validate manifest
+        run: composer validate --strict --no-check-publish
+      - name: Resolve exact dependency graph
+        run: composer update --no-interaction --prefer-dist --no-progress --no-scripts
+      - name: Audit locked dependencies
+        run: composer audit --locked --no-interaction
+      - name: Commit lockfile to selected branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-files --error-unmatch composer.lock >/dev/null 2>&1 && git diff --quiet -- composer.lock; then
+            echo "composer.lock is already current"
+            exit 0
+          fi
+          git add composer.lock
+          git commit -m "build(phase-3): commit deterministic Composer lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

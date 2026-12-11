@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 3 implementation candidate is on branch `phase-3/identity-access-complete` and tracked in PR #5. The kickoff architecture and initial credential/CSRF primitives merged in PR #4.
+The original Phase 3 identity/access implementation merged in PR #5; kickoff architecture and initial credential/CSRF primitives merged in PR #4. The deferred passkey and cross-phase authorization closure is implemented in PR #27 on `phase-3/webauthn-passkeys` (code/test head `7ed200ff2016efa215d84e4c1144123bfaca31d1`). Exact-head PHP CI run #48753760594 passed PHP 8.5 and PHP 8.6, including Composer validation/install/audit, lint, JavaScript syntax, unit and MySQL integration tests, preflight, DB connectivity and public-route/asset smoke checks. Exact-head security run #48753760606 passed Semgrep and full-history secret scanning. PR #27 remains the merge candidate; do not record the phase as merged until the merge is confirmed.
 
 ## Implemented code
 
@@ -57,9 +57,15 @@ Phase 3 implementation candidate is on branch `phase-3/identity-access-complete`
 - The MFA throttle regression fix passed the revised PHP 8.5/8.6 and security workflows. A subsequent forensic review also fixed the provider-webhook reviewer-revocation path: the locked verification case now supplies `assigned_reviewer_id` (rather than an undefined local), with integration coverage that confirms scoped reviewer access is revoked after provider finalization.
 - These results validate GitHub CI only, not the selected shared-cPanel host. The host, mail, TLS, Argon2id load, backup/restore and legal gates remain external.
 
-## Explicitly deferred / external gates
+## Passkey MFA and cross-phase authorization closure
 
-- WebAuthn/passkey ceremonies are not implemented. The latest web-auth/webauthn-lib 5.3.18 release fixes the recently reported security advisories and requires PHP 8.2+, ext-json and ext-openssl. Passkey integration is deferred until a deterministic Composer lockfile, dependency audit, ceremony tests and cPanel vendor packaging are completed. TOTP is the current MFA implementation.
+- Composer-managed `web-auth/webauthn-lib` 5.3.18 is locked in `composer.lock`; the resolved transitive packages are MIT-licensed and the exact lock is audited in CI.
+- Registration and assertion ceremonies use the pure-PHP library. The relying party is restricted to one exact HTTPS origin and exact RP ID; required user verification, resident credentials, `attestation: none`, challenge entropy, five-minute expiry, purpose/account/session binding, one-time consumption and credential ownership checks are enforced.
+- Passkeys are an additional second factor after password authentication, not a passwordless login path. Existing TOTP and recovery codes remain supported. Passkey registration and revocation require a fresh auth-level-2 session; account MFA throttling, final-factor protection and session revocation are enforced.
+- Counter regressions are risk signals, not proof of cloning; the stored counter remains monotonic. Backup eligibility/status and UV initialization metadata are persisted.
+- MySQL integration coverage includes registration/authentication, replay/expiry, wrong origin/RP ID, invalid signatures, wrong user handle, credential substitution, missing UV, cross-origin attempts, suspension, duplicate/over-limit credentials, revocation and challenge retention. HTTP integration coverage also verifies authenticated registration options require a valid session CSRF token and same origin, invalid CSRF cannot revoke a credential, and anonymous MFA options require anonymous CSRF.
+- PR #27 also closes the identified authorization gaps across booking participants, concierge operations, profile/media reviewers, verification reviewers and private payment coordination. The exact-head integration suite passes on PHP 8.5 and 8.6.
+- `WEBAUTHN_ENABLED=false` remains the default. The shared-host deployment must install the exact lockfile and deploy its matching `vendor/` tree; Composer is not required at runtime. A real cPanel PHP-extension/origin/browser/backup-restore test remains an external deployment gate.
 - No age/identity provider is selected or contracted. The provider boundary is implemented; provider-specific onboarding, DPIA, data transfer review and production credentials are not.
 - The actual cPanel host is not connected to this workflow. Argon2id performance, PHP handler, mail delivery, TLS, cookie behavior, database version, storage permissions and backup/restore must be tested there.
 - The CLI bootstrap command requires APP_BOOTSTRAP_ADMIN_EMAIL and APP_BOOTSTRAP_ADMIN_PASSWORD to be injected into the one-time CLI process environment. Do not place the bootstrap password in a committed file or persistent .env.

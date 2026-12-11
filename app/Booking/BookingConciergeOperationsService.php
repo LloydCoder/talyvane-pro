@@ -30,14 +30,23 @@ final class BookingConciergeOperationsService
             throw new DomainException('Concierge queue limit must be between 1 and 100.');
         }
         $query = $this->pdo->prepare(
-            "SELECT id, client_user_id, status, service_code, jurisdiction_code,
-                    assigned_concierge_user_id, created_at, updated_at
-             FROM booking_requests
-             WHERE status IN ('SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION', 'OFFERED', 'ACCEPTED', 'CONFIRMED', 'DISPUTED')
-               AND (assigned_concierge_user_id IS NULL OR assigned_concierge_user_id = :assignee)
-             ORDER BY created_at ASC, id ASC LIMIT {$limit}"
+            "SELECT b.id, b.client_user_id, b.status, b.service_code, b.jurisdiction_code,
+                    b.assigned_concierge_user_id, b.created_at, b.updated_at
+             FROM booking_requests b
+             WHERE b.status IN ('SUBMITTED', 'TRIAGED', 'NEEDS_INFORMATION', 'OFFERED', 'ACCEPTED', 'CONFIRMED', 'DISPUTED')
+               AND (b.assigned_concierge_user_id IS NULL OR b.assigned_concierge_user_id = :assignee)
+               AND b.client_user_id <> :client_actor
+               AND NOT EXISTS (
+                   SELECT 1 FROM companion_profiles cp
+                   WHERE cp.id = b.companion_profile_id AND cp.owner_user_id = :companion_actor
+               )
+             ORDER BY b.created_at ASC, b.id ASC LIMIT {$limit}"
         );
-        $query->execute(['assignee' => $conciergeUserId]);
+        $query->execute([
+            'assignee' => $conciergeUserId,
+            'client_actor' => $conciergeUserId,
+            'companion_actor' => $conciergeUserId,
+        ]);
         $items = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
             if (!$this->authorization->allows(
@@ -125,6 +134,7 @@ final class BookingConciergeOperationsService
             if ($target->fetchColumn() === false) {
                 throw new DomainException('Target concierge is not eligible for assignment.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $targetConciergeUserId);
             $now = gmdate('Y-m-d H:i:s');
             $update = $this->pdo->prepare(
                 'UPDATE booking_requests SET assigned_concierge_user_id = :assignee, updated_at = :updated
@@ -206,6 +216,10 @@ final class BookingConciergeOperationsService
         )) {
             throw new DomainException('Concierge is not authorized for this booking.');
         }
+        (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant(
+            (string) $booking['id'],
+            $userId
+        );
     }
 
     /** @param array<string, string> $context */

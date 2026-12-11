@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Identity\Authorization;
 
 use PDO;
+use Talyvane\Booking\BookingParticipantEligibility;
 use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Session\SessionService;
@@ -13,6 +14,7 @@ final class RoleAssignmentService
 {
     private const DUAL_CONTROL_ROLES = [
         'agency_manager',
+        'concierge_operator',
         'verification_reviewer',
         'safety_reviewer',
         'finance_operator',
@@ -63,6 +65,37 @@ final class RoleAssignmentService
                 throw new RuntimeException('Role assignment permission denied.');
             }
 
+            if ($scopeType === 'booking' && in_array($roleSlug, ['concierge_operator', 'safety_reviewer'], true)) {
+                (new BookingParticipantEligibility($this->pdo))
+                    ->assertNotBookingParticipant($scopeId, $targetUserId);
+            }
+            if ($scopeType === 'case' && $roleSlug === 'verification_reviewer') {
+                $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
+                $case->execute(['case_id' => $scopeId]);
+                $caseOwnerId = $case->fetchColumn();
+                if (!is_string($caseOwnerId)) {
+                    throw new RuntimeException('The verification case scope does not exist.');
+                }
+                if (hash_equals($caseOwnerId, $targetUserId)) {
+                    throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
+                }
+            }
+            if ($roleSlug === 'verification_reviewer') {
+                $targetMfa = $this->pdo->prepare(
+                    "SELECT u.id FROM users u
+                     WHERE u.id = :target AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                       AND (
+                         EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id = u.id AND m.status = 'ACTIVE')
+                         OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id AND w.revoked_at IS NULL)
+                       )
+                     LIMIT 1"
+                );
+                $targetMfa->execute(['target' => $targetUserId]);
+                if (!is_string($targetMfa->fetchColumn())) {
+                    throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
+                }
+            }
+
             $secondApproverId = null;
             $secondApprover = null;
             if ($secondApproverSessionToken !== null) {
@@ -84,7 +117,7 @@ final class RoleAssignmentService
             $statement = $this->pdo->prepare(
                 'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  SELECT :target_user_id, r.id, :scope_type, :scope_id FROM roles r
-                 INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active
+                 INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active AND u.email_verified_at IS NOT NULL
                  WHERE r.role_slug = :role_slug AND r.is_active = 1'
             );
             $statement->execute([

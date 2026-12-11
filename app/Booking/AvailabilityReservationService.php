@@ -53,6 +53,7 @@ final class AvailabilityReservationService
                 || !is_string($booking['companion_profile_id'])) {
                 throw new DomainException('Only an accepted request with a selected companion can reserve availability.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',
@@ -187,6 +188,7 @@ final class AvailabilityReservationService
             if (!is_array($booking) || !is_array($hold) || $hold['status'] !== 'HELD') {
                 throw new DomainException('Availability hold is not active.');
             }
+            (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!$this->authorization->allows(
                 $conciergeUserId,
                 'booking.manage',

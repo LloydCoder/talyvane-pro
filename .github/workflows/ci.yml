@@ -55,6 +55,12 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, fileinfo, mbstring, gd
           coverage: none
+      - name: Validate and install locked Composer dependencies
+        run: |
+          composer validate --strict --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress --no-scripts
+          composer check-platform-reqs
+          composer audit --locked --no-interaction
       - name: Verify Argon2id capability
         run: |
           php -r 'if (!defined("PASSWORD_ARGON2ID") || !in_array("argon2id", password_algos(), true)) { fwrite(STDERR, "Argon2id support is required.\\n"); exit(1); }'
@@ -63,7 +69,7 @@ jobs:
       - name: Lint PHP files
         run: make lint
       - name: Check browser JavaScript syntax
-        run: node --check public/assets/js/booking-portals.js && node --check public/assets/js/site.js
+        run: node --check public/assets/js/booking-portals.js && node --check public/assets/js/site.js && node --check public/assets/js/webauthn.js
       - name: Run unit and database integration tests
         shell: bash
         run: |
@@ -97,6 +103,10 @@ jobs:
           curl -s http://127.0.0.1:8090/robots.txt | grep -q 'Disallow: /'
           ! curl -s http://127.0.0.1:8090/sitemap.xml | grep -q '<loc>'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/csrf)" = "404"
+          test "$(curl -s -X POST -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/options)" = "404"
+          test "$(curl -s -X POST -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/register/options)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/credentials)" = "404"
+          test "$(curl -s -X POST -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/account/mfa/webauthn/revoke)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/submit)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/account/bookings/00000000-0000-4000-8000-000000000000/information)" = "404"
@@ -137,6 +147,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/site.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/css/discovery.css)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/webauthn.js)" = "200"
           test "$(curl -s -I -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/assets/js/site.js)" = "200"
           grep -q 'name="robots" content="noindex, nofollow"' /tmp/talyvane-home.html
           grep -q 'Customized Requests' <(curl -s http://127.0.0.1:8090/services)

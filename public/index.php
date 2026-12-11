@@ -65,12 +65,18 @@ use Talyvane\Identity\Http\IdentityHttpController;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\VerificationQueueService;
 use Talyvane\Identity\Verification\VerificationService;
+use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
+use Talyvane\Identity\WebAuthn\WebAuthnService;
 use Talyvane\Presentation\ViewRenderer;
 use Talyvane\Payments\PaymentCoordinationService;
 use Talyvane\Payments\PublicPaymentMethodLogoQuery;
 use Talyvane\Payments\PaymentPayloadCipher;
 use Talyvane\Payments\Http\PaymentCoordinationHttpController;
 
+$composerAutoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($composerAutoload)) {
+    require_once $composerAutoload;
+}
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
 Environment::load(dirname(__DIR__) . '/.env');
@@ -133,6 +139,24 @@ try {
             $sessions
         );
         $mfa = new MfaService($pdo, $applicationKey, $sessions);
+        $webauthn = null;
+        if (Config::bool('WEBAUTHN_ENABLED', false)) {
+            if (!class_exists('Webauthn\\Denormalizer\\WebauthnSerializerFactory')) {
+                throw new RuntimeException('Composer dependencies are required when WebAuthn is enabled.');
+            }
+            $webauthnConfiguration = WebAuthnConfiguration::fromValues(
+                true,
+                Config::string('WEBAUTHN_RP_ID'),
+                $applicationUrl
+            );
+            $webauthn = new WebAuthnService(
+                $pdo,
+                $webauthnConfiguration,
+                $sessions,
+                new MfaAttemptThrottle($pdo),
+                new SecurityEventRecorder($pdo, $applicationKey)
+            );
+        }
         $authentication = new AuthenticationService(
             $pdo,
             $accounts,
@@ -149,7 +173,8 @@ try {
             $sessions,
             $mfa,
             new LoginThrottle($pdo, hash('sha256', $applicationKey . '|public-actions'), 5, 3600, 900),
-            $applicationUrl
+            $applicationUrl,
+            $webauthn
         ))->register($router);
 
         $authorization = new AuthorizationService($pdo);

@@ -43,14 +43,27 @@ final class ProfileComplianceService
                 return false;
             }
             $query = $this->pdo->prepare(
-                'SELECT jurisdiction_status, lifecycle_state, current_revision_id
+                'SELECT jurisdiction_status, lifecycle_state, current_revision_id, owner_user_id
                  FROM companion_profiles WHERE id=:id FOR UPDATE'
             );
             $query->execute(['id' => $profileId]);
             $profile = $query->fetch();
-            if (!is_array($profile) || $profile['jurisdiction_status'] === 'REJECTED') {
+            if (!is_array($profile) || $profile['jurisdiction_status'] === 'REJECTED'
+                || hash_equals((string) $profile['owner_user_id'], $actor->userId)) {
                 $this->pdo->rollBack();
                 return false;
+            }
+            if (is_string($profile['current_revision_id'])) {
+                $assignment = $this->pdo->prepare(
+                    'SELECT assigned_reviewer_id FROM profile_moderation_cases
+                     WHERE revision_id=:revision ORDER BY opened_at DESC LIMIT 1 FOR UPDATE'
+                );
+                $assignment->execute(['revision' => $profile['current_revision_id']]);
+                $assignedReviewer = $assignment->fetchColumn();
+                if (is_string($assignedReviewer) && hash_equals($assignedReviewer, $actor->userId)) {
+                    $this->pdo->rollBack();
+                    return false;
+                }
             }
 
             $timestamp = gmdate('Y-m-d H:i:s', $now);
