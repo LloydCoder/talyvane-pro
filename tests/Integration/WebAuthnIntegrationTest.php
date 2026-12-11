@@ -278,6 +278,7 @@ return [
                 ?string $userHandle = null,
                 bool $crossOrigin = false,
                 ?string $topOrigin = null,
+                int $counter = 0,
             ): string {
                 $clientDataValues = [
                     'type' => 'webauthn.get',
@@ -291,7 +292,7 @@ return [
                 $clientData = json_encode($clientDataValues, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
                 $authenticatorData = hash('sha256', $rpId, true)
                     . ($userVerified ? chr(0x05) : chr(0x01))
-                    . pack('N', 0);
+                    . pack('N', $counter);
                 $signature = '';
                 if (!openssl_sign(
                     $authenticatorData . hash('sha256', $clientData, true),
@@ -321,7 +322,8 @@ return [
                 'https://example.test',
                 'example.test',
                 $credentialId,
-                $privateKey
+                $privateKey,
+                counter: 5
             );
             $passkeyGrant = $service->completeAuthentication($loginToken, $validAssertion, $now);
             if ($passkeyGrant === null) {
@@ -333,6 +335,41 @@ return [
             }
             if ($service->completeAuthentication($loginToken, $validAssertion, $now) !== null) {
                 throw new RuntimeException('A passkey MFA assertion challenge must not be replayable.');
+            }
+
+            $counterToken = TokenDigest::generate();
+            $insertChallenge->execute([
+                'id' => $uuid(),
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash($counterToken),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => null,
+                'verified' => null,
+                'created' => $date,
+            ]);
+            $counterOptions = $service->beginAuthentication($counterToken, $now);
+            if (!is_array($counterOptions)) {
+                throw new RuntimeException('A new passkey challenge should be available for authenticator counter policy testing.');
+            }
+            $regressedCounterAssertion = $buildAssertion(
+                $counterOptions['challenge'],
+                'https://example.test',
+                'example.test',
+                $credentialId,
+                $privateKey,
+                counter: 3
+            );
+            if ($service->completeAuthentication($counterToken, $regressedCounterAssertion, $now) === null) {
+                throw new RuntimeException('A non-monotonic authenticator counter must be recorded as a signal, not treated as proof of cloning.');
+            }
+            $counterState = $pdo->prepare(
+                'SELECT sign_count, counter_anomaly_at FROM webauthn_credentials WHERE id=:id'
+            );
+            $counterState->execute(['id' => $credentialRecordId]);
+            $counterRow = $counterState->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($counterRow) || (int) $counterRow['sign_count'] !== 5
+                || !is_string($counterRow['counter_anomaly_at'])) {
+                throw new RuntimeException('A regressed non-zero authenticator counter must preserve the stored maximum and record an anomaly.');
             }
 
             $suspendedToken = TokenDigest::generate();
