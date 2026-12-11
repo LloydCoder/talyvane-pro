@@ -307,6 +307,22 @@ return [
                 }
             }
 
+            try {
+                $roleAssignments->assign(
+                    $adminActorSession->sessionToken,
+                    $otherUserId,
+                    'verification_reviewer',
+                    'case',
+                    $caseId,
+                    $secondAdminSession->sessionToken,
+                    $now + 92
+                );
+                throw new RuntimeException('A verification case owner must not receive reviewer access to their own case.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'case owner')) {
+                    throw $exception;
+                }
+            }
             $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 92);
 
             $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
@@ -412,6 +428,39 @@ return [
             if ($reviewQueue === null || count($reviewQueue['items']) !== 1 || $reviewQueue['items'][0]['case_id'] !== $caseId) {
                 throw new RuntimeException('A case-scoped reviewer should only see their assigned verification case.');
             }
+
+            $selfCaseId = $verification->createCase($userId, 'IDENTITY', 'test-provider');
+            $reviewerRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='verification_reviewer' LIMIT 1");
+            $reviewerRole->execute();
+            $reviewerRoleId = $reviewerRole->fetchColumn();
+            if (!is_string($reviewerRoleId) && !is_int($reviewerRoleId)) {
+                throw new RuntimeException('The verification reviewer role fixture is unavailable.');
+            }
+            $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 VALUES (:user_id, :role_id, 'global', NULL)"
+            )->execute(['user_id' => $userId, 'role_id' => (int) $reviewerRoleId]);
+            if ($verification->recordManualDecision(
+                $selfCaseId,
+                $rotatedSession->sessionToken,
+                'FAILED',
+                'SELF_REVIEW_BLOCKED',
+                null,
+                $now + 97
+            )) {
+                throw new RuntimeException('A global reviewer must not decide their own verification case.');
+            }
+            $selfQueue = $verificationQueue->queue($rotatedSession->sessionToken, now: $now + 97);
+            if ($selfQueue !== null && array_filter(
+                $selfQueue['items'],
+                static fn (array $item): bool => $item['case_id'] === $selfCaseId
+            ) !== []) {
+                throw new RuntimeException('A reviewer must not see their own case as a reviewable queue item.');
+            }
+            $pdo->prepare(
+                "DELETE FROM user_roles WHERE user_id = :user_id AND role_id = :role_id
+                 AND scope_type = 'global' AND scope_id IS NULL"
+            )->execute(['user_id' => $userId, 'role_id' => (int) $reviewerRoleId]);
 
             $clientLowSession = $sessions->create($userId, now: $now + 96);
             $lowIdentity = $sessions->authenticate($clientLowSession->sessionToken, $now + 97);
