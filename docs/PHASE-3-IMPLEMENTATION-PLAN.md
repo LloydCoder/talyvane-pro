@@ -43,7 +43,7 @@ Deliver a complete, testable identity and access foundation before exposing comp
 - [x] Elevated sessions are issued only from a recent, single-use, database-recorded successful MFA challenge; session rotation cannot raise assurance.
 - [x] Privileged roles require MFA; MFA elevation rotates the session and issues auth level 2.
 - [x] Required-MFA users cannot remove their last active factor; factor removal revokes sessions.
-- [x] WebAuthn/passkey ceremonies implemented in PR #27 with locked `web-auth/webauthn-lib` 5.3.18, exact HTTPS origin/RP ID, required UV, one-time account/session-bound challenges, credential ownership/revocation, counter and backup-state handling, native browser helper, migration and negative MySQL integration tests. Exact-head PHP 8.5/8.6, Semgrep and secret scanning passed. Production remains disabled pending real cPanel vendor deployment/origin/browser/backup-restore verification.
+- [x] WebAuthn/passkey ceremonies implemented in PR #27 with locked `web-auth/webauthn-lib` 5.3.18, exact HTTPS origin/RP ID, required UV, one-time account/session-bound challenges, credential ownership/revocation, counter and backup-state handling, native browser helper, migration, negative MySQL integration tests and HTTP-level session-CSRF/origin/revocation tests. Exact-head PHP 8.5/8.6, Semgrep and secret scanning passed. Production remains disabled pending real cPanel vendor deployment/origin/browser/backup-restore verification.
 - [ ] Benchmark Argon2id and session behavior on the selected cPanel host.
 
 ### 3.4 — Authorization and access control
