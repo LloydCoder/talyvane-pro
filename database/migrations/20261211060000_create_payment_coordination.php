@@ -20,11 +20,13 @@ return new class implements Migration {
                 status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
                 effective_at DATETIME NOT NULL,
                 expires_at DATETIME NOT NULL,
+                created_by CHAR(36) NOT NULL,
                 reviewed_by CHAR(36) NULL,
                 reviewed_at DATETIME NULL,
                 created_at DATETIME NOT NULL,
                 updated_at DATETIME NOT NULL,
                 KEY idx_payment_approval_scope (method_code, jurisdiction_code, status, effective_at, expires_at),
+                CONSTRAINT fk_payment_approval_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_payment_approval_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE booking_payment_terms (
@@ -129,7 +131,8 @@ return new class implements Migration {
         }
 
         $permissions = [
-            ['payment.approval.manage', 'Record and suspend written payment-provider approvals'],
+            ['payment.approval.manage', 'Submit written payment-provider approval evidence for independent review'],
+            ['payment.approval.review', 'Independently approve or suspend written payment-provider approvals'],
             ['payment.instructions.manage', 'Issue and revoke private booking payment instructions'],
             ['payment.receipt.review', 'Review manually submitted payment receipts'],
         ];
@@ -139,7 +142,7 @@ return new class implements Migration {
         }
         $roles = [
             'finance_operator' => ['payment.approval.manage', 'payment.instructions.manage', 'payment.receipt.review'],
-            'super_admin' => ['payment.approval.manage', 'payment.instructions.manage', 'payment.receipt.review'],
+            'super_admin' => ['payment.approval.manage', 'payment.approval.review', 'payment.instructions.manage', 'payment.receipt.review'],
         ];
         $link = $pdo->prepare(
             'INSERT IGNORE INTO role_permissions (role_id, permission_id)
