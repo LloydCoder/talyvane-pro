@@ -31,6 +31,7 @@ return new class implements Migration {
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 client_user_id CHAR(36) NOT NULL,
+                legal_entity VARCHAR(190) NOT NULL,
                 currency_code CHAR(3) NOT NULL,
                 total_amount_minor BIGINT UNSIGNED NOT NULL,
                 deposit_amount_minor BIGINT UNSIGNED NOT NULL,
@@ -125,7 +126,7 @@ return new class implements Migration {
             ['payment.instructions.manage', 'Issue and revoke private booking payment instructions'],
             ['payment.receipt.review', 'Review manually submitted payment receipts'],
         ];
-        $insert = $pdo->prepare('INSERT INTO permissions (permission_key, description, requires_mfa) VALUES (:key, :description, 1)');
+        $insert = $pdo->prepare('INSERT IGNORE INTO permissions (permission_key, description, requires_mfa) VALUES (:key, :description, 1)');
         foreach ($permissions as [$key, $description]) {
             $insert->execute(['key' => $key, 'description' => $description]);
         }
@@ -134,7 +135,7 @@ return new class implements Migration {
             'super_admin' => ['payment.approval.manage', 'payment.instructions.manage', 'payment.receipt.review'],
         ];
         $link = $pdo->prepare(
-            'INSERT INTO role_permissions (role_id, permission_id)
+            'INSERT IGNORE INTO role_permissions (role_id, permission_id)
              SELECT r.id, p.id FROM roles r CROSS JOIN permissions p
              WHERE r.role_slug = :role AND p.permission_key = :permission'
         );
