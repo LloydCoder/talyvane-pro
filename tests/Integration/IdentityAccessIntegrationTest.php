@@ -549,10 +549,6 @@ return [
                 throw new RuntimeException('Account lifecycle transition validation failed.');
             }
 
-            if (!$verification->hasCurrentAgePass($userId)) {
-                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
-            }
-
             $providerCase = $verification->createCase($userId, 'AGE', 'test-provider');
             $reviewerRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='verification_reviewer'");
             $reviewerRole->execute();
@@ -589,6 +585,9 @@ return [
                 $timestamp
             )) {
                 throw new RuntimeException('A verified, unexpired provider result was not applied.');
+            }
+            if (!$verification->hasCurrentAgePass($userId)) {
+                throw new RuntimeException('A current passed age-assurance result should satisfy the policy.');
             }
             $reviewerGrant = $pdo->prepare("SELECT COUNT(*) FROM user_roles WHERE user_id=:user AND role_id=:role AND scope_type='case' AND scope_id=:case");
             $reviewerGrant->execute(['user' => $userId, 'role' => $reviewerRoleId, 'case' => $providerCase]);
