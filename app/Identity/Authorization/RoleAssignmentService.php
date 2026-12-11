@@ -13,6 +13,7 @@ final class RoleAssignmentService
 {
     private const DUAL_CONTROL_ROLES = [
         'agency_manager',
+        'concierge_operator',
         'verification_reviewer',
         'safety_reviewer',
         'finance_operator',
@@ -63,6 +64,19 @@ final class RoleAssignmentService
                 throw new RuntimeException('Role assignment permission denied.');
             }
 
+            if ($scopeType === 'case') {
+                $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
+                $case->execute(['case_id' => $scopeId]);
+                $caseOwnerId = $case->fetchColumn();
+                if (!is_string($caseOwnerId)) {
+                    throw new RuntimeException('The verification case scope does not exist.');
+                }
+                if (in_array($roleSlug, ['verification_reviewer', 'safety_reviewer'], true)
+                    && hash_equals($caseOwnerId, $targetUserId)) {
+                    throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
+                }
+            }
+
             $secondApproverId = null;
             $secondApprover = null;
             if ($secondApproverSessionToken !== null) {
@@ -84,7 +98,7 @@ final class RoleAssignmentService
             $statement = $this->pdo->prepare(
                 'INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  SELECT :target_user_id, r.id, :scope_type, :scope_id FROM roles r
-                 INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active
+                 INNER JOIN users u ON u.id = :target_user_id2 AND u.status = :active AND u.email_verified_at IS NOT NULL
                  WHERE r.role_slug = :role_slug AND r.is_active = 1'
             );
             $statement->execute([
