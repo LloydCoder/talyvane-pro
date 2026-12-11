@@ -201,7 +201,7 @@ final class ReferenceDataImporter
             foreach (array_slice($parts, 1) as $part) {
                 if (strlen($part) === 4) {
                     $script = $part;
-                } elseif (strlen($part) === 2) {
+                } elseif (strlen($part) === 2 || strlen($part) === 3) {
                     $region = $part;
                 }
             }
@@ -402,13 +402,13 @@ final class ReferenceDataImporter
     /** @param list<array<string, mixed>> $rows */
     private function upsertTimezones(array $rows, string $sourceId, string $importedAt, string $tzdbVersion): void
     {
-        $this->pdo->exec('UPDATE reference_time_zones SET is_alias = 1');
+        $this->pdo->exec('UPDATE reference_time_zones SET is_current = 0');
         $query = $this->pdo->prepare(
             'INSERT INTO reference_time_zones
-             (timezone_id, canonical_timezone_id, display_name, country_code, is_alias, tzdb_version, source_id, imported_at)
-             VALUES (:id, :canonical, :name, :country, 0, :tzdb, :source, :imported)
+             (timezone_id, canonical_timezone_id, display_name, country_code, is_alias, is_current, tzdb_version, source_id, imported_at)
+             VALUES (:id, :canonical, :name, :country, 0, 1, :tzdb, :source, :imported)
              ON DUPLICATE KEY UPDATE canonical_timezone_id = VALUES(canonical_timezone_id),
-                 display_name = VALUES(display_name), country_code = VALUES(country_code), is_alias = 0,
+                 display_name = VALUES(display_name), country_code = VALUES(country_code), is_alias = 0, is_current = 1,
                  tzdb_version = VALUES(tzdb_version), source_id = VALUES(source_id), imported_at = VALUES(imported_at)'
         );
         foreach ($rows as $row) {
