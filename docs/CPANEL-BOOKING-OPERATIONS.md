@@ -54,6 +54,8 @@ After all gates are approved, create separate cron entries using the actual PHP 
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:offers:expire >> /home/ACCOUNT/private/logs/booking-offers-expire.log 2>&1
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:availability:expire >> /home/ACCOUNT/private/logs/booking-availability-expire.log 2>&1
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:notifications:dispatch >> /home/ACCOUNT/private/logs/booking-notifications.log 2>&1
+# Add only after PAYMENT_COORDINATION_ENABLED=true and all Phase 7 release gates are signed off:
+* * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console payment:notifications:dispatch >> /home/ACCOUNT/private/logs/payment-notifications.log 2>&1
 15 2 * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:privacy:retention >> /home/ACCOUNT/private/logs/booking-retention.log 2>&1
 ```
 
