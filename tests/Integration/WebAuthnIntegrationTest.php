@@ -36,6 +36,8 @@ return [
         $now = time();
         $date = gmdate('Y-m-d H:i:s', $now);
         $email = 'webauthn-' . bin2hex(random_bytes(5)) . '@example.test';
+        $password = 'PasskeyTest-Long-Password-2026!';
+        $passwordHasher = new PasswordHasher();
 
         try {
             $insertUser = $pdo->prepare(
@@ -46,7 +48,7 @@ return [
                 'id' => $userId,
                 'email' => $email,
                 'normalized' => strtolower($email),
-                'password' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
+                'password' => $passwordHasher->hash($password),
                 'verified' => $date,
                 'created' => $date,
                 'updated' => $date,
@@ -117,6 +119,76 @@ return [
             }
             if ($service->completeRegistration($userId, $grant->sessionId, '{invalid-json', $now)) {
                 throw new RuntimeException('Malformed browser credential data must be rejected.');
+            }
+
+            $record = CredentialRecord::create(
+                random_bytes(32),
+                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+                [],
+                'none',
+                EmptyTrustPath::create(),
+                Uuid::v4(),
+                'test-public-key',
+                $userId,
+                0,
+                null,
+                false,
+                false,
+                true
+            );
+            $serializer = (new WebauthnSerializerFactory(new AttestationStatementSupportManager()))->create();
+            $credentialId = random_bytes(32);
+            $record = CredentialRecord::create(
+                $credentialId,
+                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+                [],
+                'none',
+                EmptyTrustPath::create(),
+                Uuid::v4(),
+                'test-public-key',
+                $userId,
+                0,
+                null,
+                false,
+                false,
+                true
+            );
+            $credentialRecordId = $uuid();
+            $pdo->prepare(
+                'INSERT INTO webauthn_credentials
+                 (id, user_id, credential_id_hash, credential_record_json, sign_count, created_at)
+                 VALUES (:id, :user_id, :hash, :record, 0, :created)'
+            )->execute([
+                'id' => $credentialRecordId,
+                'user_id' => $userId,
+                'hash' => hash('sha256', $credentialId),
+                'record' => $serializer->serialize($record, 'json'),
+                'created' => $date,
+            ]);
+
+            $passkeyOptions = $service->beginAuthentication($loginToken, $now);
+            if (!is_array($passkeyOptions)
+                || ($passkeyOptions['rpId'] ?? null) !== 'example.test'
+                || ($passkeyOptions['userVerification'] ?? null) !== 'required'
+                || count($passkeyOptions['allowCredentials'] ?? []) !== 1) {
+                throw new RuntimeException('An enrolled passkey must be offered as a required-verification MFA factor.');
+            }
+
+            $notifier = new class implements IdentityNotifier {
+                public function sendEmailVerification(string $email, string $token): void {}
+                public function sendPasswordReset(string $email, string $token): void {}
+            };
+            $accounts = new AccountService($pdo, $passwordHasher, $notifier, $sessions);
+            $attempt = $accounts->authenticate($email, $password);
+            if (!$attempt->authenticated || !$attempt->requiresMfa || !$attempt->mfaEnrolled) {
+                throw new RuntimeException('A passkey-only account must be recognized as enrolled in MFA.');
+            }
+
+            if (!$service->revokeCredential($userId, $grant->sessionId, $credentialRecordId, $now)) {
+                throw new RuntimeException('A non-privileged account must be able to revoke its passkey.');
+            }
+            if ($service->listCredentials($userId) !== []) {
+                throw new RuntimeException('A revoked passkey must disappear from the active credential inventory.');
             }
         } finally {
             $pdo->prepare('DELETE FROM users WHERE id = :id')->execute(['id' => $userId]);
