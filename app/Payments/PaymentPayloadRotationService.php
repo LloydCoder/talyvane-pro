@@ -7,7 +7,6 @@ namespace Talyvane\Payments;
 use DomainException;
 use PDO;
 use Throwable;
-use Talyvane\Payments\PaymentPayloadCipher;
 
 final class PaymentPayloadRotationService
 {
