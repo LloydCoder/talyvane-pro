@@ -72,7 +72,7 @@ return [
             $grant = $sessions->createFromMfaChallenge($userId, $authChallengeId, $now);
             $service = new WebAuthnService(
                 $pdo,
-                WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test', 'Maison Privé'),
+                WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test'),
                 $sessions,
                 new MfaAttemptThrottle($pdo)
             );
