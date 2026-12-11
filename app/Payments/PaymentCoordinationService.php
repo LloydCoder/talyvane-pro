@@ -538,7 +538,7 @@ final class PaymentCoordinationService
     {
         $now ??= time();
         $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
-        $query = $this->pdo->query(
+        $query = $this->pdo->prepare(
             "SELECT r.id, r.booking_id, r.instruction_id, r.amount_minor, r.currency_code, r.status, r.created_at
              FROM payment_receipt_submissions r
              INNER JOIN private_payment_instructions i ON i.id = r.instruction_id
