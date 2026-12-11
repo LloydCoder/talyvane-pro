@@ -37,7 +37,7 @@ jobs:
       - name: Validate manifest
         run: composer validate --strict --no-check-publish --no-check-lock
       - name: Resolve exact dependency graph
-        run: composer update giggsey/libphonenumber-for-php-lite symfony/intl --with-dependencies --no-interaction --prefer-dist --no-progress --no-scripts
+        run: composer update brick/math giggsey/libphonenumber-for-php-lite symfony/intl --with-dependencies --no-interaction --prefer-dist --no-progress --no-scripts
       - name: Validate resolved lockfile
         run: composer validate --strict --no-check-publish
       - name: Audit locked dependencies
