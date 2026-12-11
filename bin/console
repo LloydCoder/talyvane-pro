@@ -111,6 +111,13 @@ try{
   fwrite(STDOUT,"Outbox pending: ".$stats['PENDING']."; processing: ".$stats['PROCESSING']."; failed: ".$stats['FAILED'].PHP_EOL);
   exit($stats['FAILED']>0?2:0);
  }
+ if($command==='reference-data:sync'){
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $summary=(new ReferenceDataImporter($pdo))->sync(time());
+  foreach($summary as $name=>$value){fwrite(STDOUT,$name.': '.$value.PHP_EOL);}
+  fwrite(STDOUT,"Reference data imported. No market or service policy was activated.".PHP_EOL);
+  exit(0);
+ }
  if($command==='identity:webauthn:challenges:prune'){
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
   $count=(new WebAuthnChallengeRetentionService($pdo))->pruneDue();
@@ -125,5 +132,5 @@ try{
   if($command==='db:migrate:status'){foreach($runner->status() as $row)printf("%s %s\n",$row['name'],$row['applied_at']);exit(0);}
   $applied=$runner->migrate();fwrite(STDOUT,$applied===[]?"No pending migrations.\n":"Applied: ".implode(', ',$applied)."\n");exit(0);
  }
- fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, payment:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch, identity:webauthn:challenges:prune\n");
+ fwrite(STDOUT,"Talyvane Pro CLI\nCommands: app:check, app:key:generate, identity:bootstrap-admin, reference-data:sync, db:check, db:migrate:status, db:migrate, booking:offers:expire, booking:availability:expire, booking:privacy:retention, booking:payload:rotate, payment:payload:rotate, booking:notifications:dispatch, payment:notifications:dispatch, identity:webauthn:challenges:prune\n");
 }catch(Throwable $e){fwrite(STDERR,'Command failed: '.$e->getMessage().PHP_EOL);exit(1);}
