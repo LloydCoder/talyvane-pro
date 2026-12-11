@@ -372,6 +372,64 @@ return [
                 throw new RuntimeException('A regressed non-zero authenticator counter must preserve the stored maximum and record an anomaly.');
             }
 
+            $tamperToken = TokenDigest::generate();
+            $insertChallenge->execute([
+                'id' => $uuid(),
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash($tamperToken),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => null,
+                'verified' => null,
+                'created' => $date,
+            ]);
+            $tamperOptions = $service->beginAuthentication($tamperToken, $now);
+            if (!is_array($tamperOptions)) {
+                throw new RuntimeException('A new challenge should be available for stored credential binding tests.');
+            }
+            $storedRecordQuery = $pdo->prepare('SELECT credential_record_json FROM webauthn_credentials WHERE id=:id');
+            $storedRecordQuery->execute(['id' => $credentialRecordId]);
+            $originalRecordJson = $storedRecordQuery->fetchColumn();
+            if (!is_string($originalRecordJson)) {
+                throw new RuntimeException('The registered credential record could not be read for integrity testing.');
+            }
+            $tamperedRecord = CredentialRecord::create(
+                random_bytes(32),
+                PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+                [],
+                'none',
+                EmptyTrustPath::create(),
+                Uuid::v4(),
+                (string) $cosePublicKey,
+                $userId,
+                5,
+                null,
+                false,
+                false,
+                true
+            );
+            $credentialSerializer = (new WebauthnSerializerFactory(new AttestationStatementSupportManager()))->create();
+            try {
+                $pdo->prepare('UPDATE webauthn_credentials SET credential_record_json=:record WHERE id=:id')
+                    ->execute([
+                        'record' => $credentialSerializer->serialize($tamperedRecord, 'json'),
+                        'id' => $credentialRecordId,
+                    ]);
+                $tamperedAssertion = $buildAssertion(
+                    $tamperOptions['challenge'],
+                    'https://example.test',
+                    'example.test',
+                    $credentialId,
+                    $privateKey,
+                    counter: 5
+                );
+                if ($service->completeAuthentication($tamperToken, $tamperedAssertion, $now) !== null) {
+                    throw new RuntimeException('A stored credential record whose ID differs from its indexed digest must not authenticate.');
+                }
+            } finally {
+                $pdo->prepare('UPDATE webauthn_credentials SET credential_record_json=:record WHERE id=:id')
+                    ->execute(['record' => $originalRecordJson, 'id' => $credentialRecordId]);
+            }
+
             $suspendedToken = TokenDigest::generate();
             $insertChallenge->execute([
                 'id' => $uuid(),
