@@ -8,8 +8,11 @@ use PDO;
 
 final class MarketPolicyService
 {
-    public function __construct(private readonly PDO $pdo)
+    private readonly MarketPolicyAuditLedger $auditLedger;
+
+    public function __construct(private readonly PDO $pdo, ?string $auditHmacKey = null)
     {
+        $this->auditLedger = new MarketPolicyAuditLedger($pdo, $auditHmacKey);
     }
 
     public function isEnabled(string $jurisdictionCode, string $serviceCode, ?int $now = null): bool
@@ -43,7 +46,9 @@ final class MarketPolicyService
             'SELECT j.id AS jurisdiction_id, j.status AS jurisdiction_status,
                     s.is_active AS service_active, s.policy_schema_version,
                     c.state AS current_state, c.policy_version_id,
-                    v.id AS version_id, v.enabled, v.schema_version, v.policy_payload_json,
+                    v.id AS id, v.id AS version_id, v.service_code, v.version_number,
+                    v.enabled, v.schema_version, v.policy_payload_json,
+                    v.snapshot_hash, v.snapshot_hmac, v.created_at,
                     v.legal_evidence_reference, v.legal_reviewed_by, v.legal_reviewed_at,
                     v.legal_evidence_expires_at, v.effective_from, v.effective_until, v.created_by,
                     w.state AS workflow_state, w.approved_by, w.approved_at
@@ -108,6 +113,16 @@ final class MarketPolicyService
         if (!is_array($payload)
             || !MarketPolicyPayloadValidator::isValid($serviceCode, true, $payload, (int) $row['schema_version'])) {
             return MarketPolicyDecision::deny('INVALID_POLICY_PAYLOAD');
+        }
+
+        if (!$this->auditLedger->isConfigured()) {
+            return MarketPolicyDecision::deny('AUDIT_KEY_UNCONFIGURED');
+        }
+        if (!$this->auditLedger->verifyPolicySnapshot($row)) {
+            return MarketPolicyDecision::deny('POLICY_SNAPSHOT_INVALID');
+        }
+        if (!$this->auditLedger->verifyScope((string) $row['jurisdiction_id'], $serviceCode)) {
+            return MarketPolicyDecision::deny('AUDIT_CHAIN_INVALID');
         }
 
         return MarketPolicyDecision::allow((string) $row['version_id'], $payload);
