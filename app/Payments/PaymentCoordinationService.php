@@ -322,7 +322,7 @@ final class PaymentCoordinationService
         $this->policy->assertInstructionText($instructionText);
         $this->policy->assertExpiry($expiresAt, $now);
         $booking = $this->booking($bookingId);
-        $this->assertNotBookingParticipant($bookingId, $actor->userId);
+        $this->assertIndependentBookingAdministrator($booking, $actor->userId);
         if ($booking['status'] !== 'CONFIRMED') {
             throw new DomainException('Payment instructions require a confirmed booking.');
         }
