@@ -217,9 +217,14 @@ return [
              WHERE id = :id"
         )->execute(['id' => $firstId]);
         $retention = new BookingPrivacyRetentionService($pdo, 1);
+        $pdo->beginTransaction();
         if ($retention->purgeDue(10) !== 1) {
             throw new RuntimeException('Retention worker must purge only payloads beyond the configured retention period.');
         }
+        if (!$pdo->inTransaction()) {
+            throw new RuntimeException('Retention worker must preserve a caller-owned transaction.');
+        }
+        $pdo->commit();
         $purged = $pdo->prepare(
             'SELECT private_payload_ciphertext, private_payload_key_version, private_payload_purged_at
              FROM booking_requests WHERE id = :id'
@@ -239,9 +244,14 @@ return [
             "UPDATE booking_requests SET status = 'CANCELLED', private_payload_ciphertext = 'erase-ciphertext',
              private_payload_key_version = 'v1' WHERE id = :id"
         )->execute(['id' => $secondBookingId]);
+        $pdo->beginTransaction();
         if ($retention->purgeForUser($clientId) !== 1) {
             throw new RuntimeException('Erasure must purge eligible private payloads while preserving records under legal hold.');
         }
+        if (!$pdo->inTransaction()) {
+            throw new RuntimeException('Erasure purge must preserve a caller-owned transaction.');
+        }
+        $pdo->commit();
         $holdPayload = $pdo->prepare('SELECT private_payload_ciphertext FROM booking_requests WHERE id = :id');
         $holdPayload->execute(['id' => $thirdBookingId]);
         if ($holdPayload->fetchColumn() !== 'hold-ciphertext') {
