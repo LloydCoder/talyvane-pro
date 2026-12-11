@@ -490,6 +490,112 @@ final class WebAuthnService
         }
     }
 
+    /** @return list<array{id: string, display_name: ?string, created_at: string, last_used_at: ?string, backup_eligible: ?bool, backup_status: ?bool, counter_anomaly_at: ?string}> */
+    public function listCredentials(string $userId): array
+    {
+        $query = $this->pdo->prepare(
+            'SELECT id, display_name, created_at, last_used_at, backup_eligible, backup_status, counter_anomaly_at
+             FROM webauthn_credentials WHERE user_id = :user_id AND revoked_at IS NULL
+             ORDER BY created_at ASC'
+        );
+        $query->execute(['user_id' => $userId]);
+        $items = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $items[] = [
+                'id' => (string) $row['id'],
+                'display_name' => is_string($row['display_name']) ? $row['display_name'] : null,
+                'created_at' => (string) $row['created_at'],
+                'last_used_at' => is_string($row['last_used_at']) ? $row['last_used_at'] : null,
+                'backup_eligible' => $row['backup_eligible'] === null ? null : (bool) $row['backup_eligible'],
+                'backup_status' => $row['backup_status'] === null ? null : (bool) $row['backup_status'],
+                'counter_anomaly_at' => is_string($row['counter_anomaly_at']) ? $row['counter_anomaly_at'] : null,
+            ];
+        }
+        return $items;
+    }
+
+    public function revokeCredential(
+        string $userId,
+        string $sessionId,
+        string $credentialRecordId,
+        ?int $now = null
+    ): bool {
+        $now ??= time();
+        if (preg_match('/\\A[0-9a-f-]{36}\\z/iD', $credentialRecordId) !== 1) {
+            return false;
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $session = $this->pdo->prepare(
+                "SELECT s.id FROM auth_sessions s
+                 INNER JOIN users u ON u.id = s.user_id
+                 WHERE s.id = :session_id AND s.user_id = :user_id AND s.auth_level >= 2
+                   AND s.revoked_at IS NULL AND s.expires_at > :now AND u.status = 'ACTIVE'
+                 FOR UPDATE"
+            );
+            $session->execute([
+                'session_id' => $sessionId,
+                'user_id' => $userId,
+                'now' => gmdate('Y-m-d H:i:s', $now),
+            ]);
+            if (!is_string($session->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $userLock = $this->pdo->prepare('SELECT id FROM users WHERE id = :user_id FOR UPDATE');
+            $userLock->execute(['user_id' => $userId]);
+            if (!is_string($userLock->fetchColumn())) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $required = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM user_roles ur
+                 INNER JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = :user_id AND r.mfa_required = 1'
+            );
+            $required->execute(['user_id' => $userId]);
+            $activeFactors = $this->pdo->prepare(
+                "SELECT
+                    (SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE')
+                    + (SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = :user_id2 AND revoked_at IS NULL)"
+            );
+            $activeFactors->execute(['user_id' => $userId, 'user_id2' => $userId]);
+            if ((int) $required->fetchColumn() > 0 && (int) $activeFactors->fetchColumn() <= 1) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $date = gmdate('Y-m-d H:i:s', $now);
+            $revoke = $this->pdo->prepare(
+                'UPDATE webauthn_credentials SET revoked_at = :revoked_at, credential_record_json = :empty_record
+                 WHERE id = :id AND user_id = :user_id AND revoked_at IS NULL'
+            );
+            $revoke->execute([
+                'revoked_at' => $date,
+                'empty_record' => '{}',
+                'id' => $credentialRecordId,
+                'user_id' => $userId,
+            ]);
+            if ($revoke->rowCount() !== 1) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $this->sessions->revokeAllForUser($userId, $now);
+            $this->recordEvent($userId, 'WEBAUTHN_CREDENTIAL_REVOKED', $now);
+            $this->pdo->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     /** @return list<CredentialRecord> */
     private function activeCredentialRecords(string $userId): array
     {
