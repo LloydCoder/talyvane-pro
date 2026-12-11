@@ -37,6 +37,15 @@ final class PaymentNotificationOutboxDispatcher
                    AND (u.id IS NULL OR u.status <> 'ACTIVE' OR u.email_verified_at IS NULL)"
             );
             $suppress->execute();
+            $exhausted = $this->pdo->prepare(
+                "UPDATE payment_notification_outbox
+                 SET status = 'FAILED', last_error_code = 'LEASE_ATTEMPTS_EXHAUSTED',
+                     failed_at = UTC_TIMESTAMP(), claim_token = NULL, claimed_at = NULL
+                 WHERE status = 'PROCESSING'
+                   AND claimed_at < UTC_TIMESTAMP() - INTERVAL 5 MINUTE
+                   AND attempts >= :max_attempts"
+            );
+            $exhausted->execute(['max_attempts' => $this->maxAttempts]);
             $query = $this->pdo->query(
                 "SELECT o.id, o.attempts, o.claim_token, u.email
                  FROM payment_notification_outbox o
