@@ -20,6 +20,12 @@ use Talyvane\Identity\Security\TokenDigest;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
 use Talyvane\Identity\WebAuthn\WebAuthnService;
+use Webauthn\AttestationStatement\AttestationStatementSupportManager;
+use Webauthn\CredentialRecord;
+use Webauthn\Denormalizer\WebauthnSerializerFactory;
+use Webauthn\PublicKeyCredentialDescriptor;
+use Webauthn\TrustPath\EmptyTrustPath;
+use Symfony\Component\Uid\Uuid;
 use Talyvane\Identity\WebAuthn\WebAuthnChallengeRetentionService;
 
 if (getenv('DB_HOST') === false) {
@@ -353,6 +359,83 @@ return [
                 if ((int) $failedAuthQuery->fetchColumn() !== 1) {
                     throw new RuntimeException('A rejected assertion must count against the persistent MFA attempt limit: ' . $caseName);
                 }
+            }
+
+            // A registration started below the limit must still be rejected if other requests fill the account
+            // before the browser returns its attestation response.
+            $pendingRegistrationOptions = $service->beginRegistration($userId, $sessionId, $now);
+            $credentialSerializer = (new WebauthnSerializerFactory(new AttestationStatementSupportManager()))->create();
+            $extraCredentialIds = [];
+            for ($index = 0; $index < 4; ++$index) {
+                $extraCredentialId = random_bytes(32);
+                $extraCredentialIds[] = $extraCredentialId;
+                $extraRecord = CredentialRecord::create(
+                    $extraCredentialId,
+                    PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY,
+                    [],
+                    'none',
+                    EmptyTrustPath::create(),
+                    Uuid::v4(),
+                    (string) $cosePublicKey,
+                    $userId,
+                    0
+                );
+                $pdo->prepare(
+                    'INSERT INTO webauthn_credentials
+                     (id, user_id, credential_id_hash, credential_record_json, sign_count, created_at)
+                     VALUES (:id, :user_id, :hash, :record, 0, :created)'
+                )->execute([
+                    'id' => $uuid(),
+                    'user_id' => $userId,
+                    'hash' => hash('sha256', $extraCredentialId),
+                    'record' => $credentialSerializer->serialize($extraRecord, 'json'),
+                    'created' => $date,
+                ]);
+            }
+            $secondCredentialId = random_bytes(32);
+            $secondAuthData = hash('sha256', 'example.test', true)
+                . chr(0x45)
+                . pack('N', 0)
+                . str_repeat("\0", 16)
+                . pack('n', strlen($secondCredentialId))
+                . $secondCredentialId
+                . (string) $cosePublicKey;
+            $secondAttestationObject = MapObject::create()
+                ->add(TextStringObject::create('fmt'), TextStringObject::create('none'))
+                ->add(TextStringObject::create('attStmt'), MapObject::create())
+                ->add(TextStringObject::create('authData'), ByteStringObject::create($secondAuthData));
+            $secondClientData = json_encode([
+                'type' => 'webauthn.create',
+                'challenge' => $pendingRegistrationOptions['challenge'],
+                'origin' => 'https://example.test',
+                'crossOrigin' => false,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $secondRegistration = json_encode([
+                'id' => Base64UrlSafe::encodeUnpadded($secondCredentialId),
+                'rawId' => Base64UrlSafe::encodeUnpadded($secondCredentialId),
+                'type' => 'public-key',
+                'response' => [
+                    'clientDataJSON' => Base64UrlSafe::encodeUnpadded($secondClientData),
+                    'attestationObject' => Base64UrlSafe::encodeUnpadded((string) $secondAttestationObject),
+                ],
+            ], JSON_THROW_ON_ERROR);
+            if ($service->completeRegistration($userId, $sessionId, $secondRegistration, $now)) {
+                throw new RuntimeException('A concurrent registration must not exceed the five-active-passkey account limit.');
+            }
+            $activeCount = $pdo->prepare(
+                'SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = :user_id AND revoked_at IS NULL'
+            );
+            $activeCount->execute(['user_id' => $userId]);
+            if ((int) $activeCount->fetchColumn() !== 5) {
+                throw new RuntimeException('A rejected over-limit registration must not create an additional active credential.');
+            }
+            foreach ($extraCredentialIds as $extraCredentialId) {
+                $pdo->prepare(
+                    'DELETE FROM webauthn_credentials WHERE user_id = :user_id AND credential_id_hash = :hash'
+                )->execute([
+                    'user_id' => $userId,
+                    'hash' => hash('sha256', $extraCredentialId),
+                ]);
             }
 
             $notifier = new class implements IdentityNotifier {
