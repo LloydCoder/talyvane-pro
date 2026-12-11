@@ -46,7 +46,35 @@ cd /home/ACCOUNT/private/talyvane-pro
 
 The deployment path above is illustrative. Replace it with the actual private application path. Do not run migrations from a public document root.
 
-## 4. cPanel Cron schedule
+## 4. Composer dependency and passkey deployment
+
+Talyvane Pro now uses Composer for the maintained WebAuthn server library. Composer is a build/deployment-time tool; it is not required to run the application after the matching `vendor/` tree has been deployed.
+
+1. Build on a controlled machine or CI runner using PHP 8.5+ and Composer 2. Use the exact repository commit and committed `composer.lock`; never run `composer update` against production.
+2. From the private application root, run:
+
+```sh
+composer validate --strict --no-check-publish
+composer install --no-dev --prefer-dist --no-interaction --no-progress --classmap-authoritative
+composer check-platform-reqs --no-dev
+composer audit --locked --no-interaction
+```
+
+3. Deploy the application code, `composer.json`, `composer.lock` and the matching `vendor/` directory as one release. Keep the application root, `vendor/`, `.env`, keys, logs and private storage outside the web document root. The domain document root must resolve only to the application's `public/` directory. Do not expose `vendor/` or the application root through a public alias.
+4. Use the domain's actual PHP CLI binary to verify the deployed runtime and library autoloader:
+
+```sh
+/path/to/php -v
+/path/to/php -m
+/path/to/php -r 'require "/home/ACCOUNT/private/talyvane-pro/vendor/autoload.php"; if (!class_exists(\\Webauthn\\PublicKeyCredential::class)) { fwrite(STDERR, "WebAuthn dependency autoload failed\\n"); exit(1); }'
+```
+
+5. Confirm PHP 8.5+, `ext-json`, `ext-openssl`, PDO MySQL, Sodium, Fileinfo and Argon2id are available to the same PHP handler used by the domain. Run the application's preflight and database checks after deployment.
+6. Keep `WEBAUTHN_ENABLED=false` until the exact HTTPS origin and RP ID are confirmed, the vendor tree is restored from backup, browser registration/assertion succeeds on the real domain, and session revocation/credential recovery are tested. A successful GitHub build does not certify a particular cPanel account.
+
+Do not upload Composer credentials, `.env`, development dependencies or a vendor directory built from a different lockfile. If the host cannot provide PHP 8.5+ and the required extensions, do not enable passkeys or attempt to downgrade the package outside a separately reviewed compatibility change.
+
+## 5. cPanel Cron schedule
 
 After all gates are approved, create separate cron entries using the actual PHP binary and absolute application path. The schedule below is a starting point; tune it to host limits and observed queue volume.
 
@@ -66,7 +94,7 @@ After all gates are approved, create separate cron entries using the actual PHP 
 
 The cron entries above are templates only. They have not been installed on a live cPanel account.
 
-## 5. Logs, alerts and failure handling
+## 6. Logs, alerts and failure handling
 
 - Keep logs outside the web root with owner-only permissions. Rotate logs and define a maximum size/retention policy.
 - Configure cPanel cron email to a monitored operations mailbox, or use the host's supported alerting mechanism. Do not put private booking payloads, addresses, phone numbers, verification data or case details in log messages or alerts.
@@ -75,13 +103,13 @@ The cron entries above are templates only. They have not been installed on a liv
 - A stuck `PROCESSING` row should be investigated using its lease timestamp and claim token before recovery. Never manually edit the payload or expose recipient data in tickets.
 - Restore drills must verify database, private storage, environment secrets and old payload keys together.
 
-## 6. Privacy holds and erasure
+## 7. Privacy holds and erasure
 
 Privacy holds are placed/released through the MFA-gated `/privacy/bookings/{booking_id}/hold` and `/release` endpoints by users with the `booking.privacy.manage` permission. Both actions append an audit event and a security event. A held booking payload is excluded from retention/erasure purges.
 
 The retention worker clears only the encrypted private booking payload and key-version reference for eligible terminal bookings. It does not delete user accounts, identity verification records, immutable booking events, safeguarding records or unrelated personal data. A complete account-erasure workflow requires the separate privacy/retention phase, dependency review, legal-hold checks and a documented exception process.
 
-## 7. Key rotation
+## 8. Key rotation
 
 1. Generate a new independent 32-byte payload encryption key.
 2. Add it to `BOOKING_PAYLOAD_KEYRING` while retaining the old version.
@@ -93,6 +121,6 @@ The retention worker clears only the encrypted private booking payload and key-v
 
 Never rotate the fingerprint key while idempotency records that depend on it remain live.
 
-## 8. Operational acceptance evidence
+## 9. Operational acceptance evidence
 
 Before production activation, record the host, PHP binary/version, extensions, MySQL version, migration status, cron schedule, mail authentication results, backup/restore drill, retention approval, legal-hold test, key-rotation test, safeguarding reviewer coverage, alert recipient and sign-off owner. No production-readiness or legal-compliance claim should be made without this evidence.
