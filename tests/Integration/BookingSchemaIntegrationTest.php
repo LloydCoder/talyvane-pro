@@ -69,6 +69,19 @@ return [
             }
         }
 
+        $holdRequestIndex = $pdo->prepare(
+            "SELECT 1 FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'booking_availability_holds'
+               AND INDEX_NAME = 'idx_booking_hold_request'
+               AND COLUMN_NAME = 'booking_id'
+               AND SEQ_IN_INDEX = 1"
+        );
+        $holdRequestIndex->execute();
+        if ($holdRequestIndex->fetchColumn() === false) {
+            throw new RuntimeException('The booking hold request foreign key must retain a supporting leading-column index.');
+        }
+
         $columns = $pdo->query('SHOW COLUMNS FROM booking_requests')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['private_payload_ciphertext', 'private_payload_key_version', 'private_payload_purged_at', 'privacy_hold_at', 'client_user_id', 'status'] as $column) {
             if (!in_array($column, $columns, true)) {
