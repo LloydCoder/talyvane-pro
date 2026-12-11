@@ -54,6 +54,8 @@ final class IdentityHttpController
             $router->post('/account/mfa/webauthn/complete', fn (Request $request): Response => $this->completeWebAuthnAuthentication());
             $router->post('/account/mfa/webauthn/register/options', fn (Request $request): Response => $this->beginWebAuthnRegistration());
             $router->post('/account/mfa/webauthn/register/complete', fn (Request $request): Response => $this->completeWebAuthnRegistration());
+            $router->get('/account/mfa/webauthn/credentials', fn (Request $request): Response => $this->listWebAuthnCredentials());
+            $router->post('/account/mfa/webauthn/revoke', fn (Request $request): Response => $this->revokeWebAuthnCredential());
         }
     }
 
@@ -366,6 +368,44 @@ final class IdentityHttpController
             'csrf_token' => $grant->csrfToken,
         ], 200, [
             'Set-Cookie' => SessionCookie::issue($grant->sessionToken, $this->https),
+        ]);
+    }
+
+    private function listWebAuthnCredentials(): Response
+    {
+        $identity = $this->sessions->authenticate($this->sessionToken());
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        return $this->json([
+            'status' => 'PASSKEY_CREDENTIALS',
+            'credentials' => $this->webauthn?->listCredentials($identity->userId) ?? [],
+        ]);
+    }
+
+    private function revokeWebAuthnCredential(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($identity->authLevel < 2) {
+            return $this->json(['status' => 'STEP_UP_AUTHENTICATION_REQUIRED'], 403);
+        }
+        $credentialId = $this->postString('credential_id');
+        if ($credentialId === null) {
+            return $this->json(['status' => 'PASSKEY_REVOCATION_FAILED'], 400);
+        }
+        $revoked = $this->webauthn?->revokeCredential(
+            $identity->userId,
+            $identity->sessionId,
+            $credentialId
+        ) ?? false;
+        if (!$revoked) {
+            return $this->json(['status' => 'PASSKEY_REVOCATION_FAILED'], 409);
+        }
+        return $this->json(['status' => 'PASSKEY_REVOKED', 'reauthentication_required' => true], 200, [
+            'Set-Cookie' => SessionCookie::clear($this->https),
         ]);
     }
 
