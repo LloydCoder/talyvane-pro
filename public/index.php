@@ -66,6 +66,9 @@ use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\VerificationQueueService;
 use Talyvane\Identity\Verification\VerificationService;
 use Talyvane\Presentation\ViewRenderer;
+use Talyvane\Payments\PaymentCoordinationService;
+use Talyvane\Payments\PaymentPayloadCipher;
+use Talyvane\Payments\Http\PaymentCoordinationHttpController;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
