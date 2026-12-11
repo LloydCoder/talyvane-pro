@@ -78,12 +78,13 @@ final class WebAuthnService
 
         $sessionQuery = $this->pdo->prepare(
             'SELECT id FROM auth_sessions WHERE id = :session_id AND user_id = :user_id
-             AND auth_level >= 2 AND revoked_at IS NULL AND expires_at > :now'
+             AND auth_level >= 2 AND revoked_at IS NULL AND expires_at > :now AND created_at >= :recent'
         );
         $sessionQuery->execute([
             'session_id' => $sessionId,
             'user_id' => $userId,
             'now' => gmdate('Y-m-d H:i:s', $now),
+            'recent' => gmdate('Y-m-d H:i:s', $now - 300),
         ]);
         if (!is_string($sessionQuery->fetchColumn())) {
             throw new RuntimeException('Recent MFA authentication is required to register a passkey.');
@@ -150,7 +151,7 @@ final class WebAuthnService
                 "SELECT s.id FROM auth_sessions s
                  INNER JOIN users u ON u.id = s.user_id
                  WHERE s.id = :session_id AND s.user_id = :user_id AND s.auth_level >= 2
-                   AND s.revoked_at IS NULL AND s.expires_at > :now
+                   AND s.revoked_at IS NULL AND s.expires_at > :now AND s.created_at >= :recent
                    AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
                  FOR UPDATE"
             );
@@ -158,6 +159,7 @@ final class WebAuthnService
                 'session_id' => $sessionId,
                 'user_id' => $userId,
                 'now' => gmdate('Y-m-d H:i:s', $now),
+                'recent' => gmdate('Y-m-d H:i:s', $now - 300),
             ]);
             if (!is_string($sessionQuery->fetchColumn())) {
                 $this->pdo->rollBack();
@@ -536,13 +538,14 @@ final class WebAuthnService
                 "SELECT s.id FROM auth_sessions s
                  INNER JOIN users u ON u.id = s.user_id
                  WHERE s.id = :session_id AND s.user_id = :user_id AND s.auth_level >= 2
-                   AND s.revoked_at IS NULL AND s.expires_at > :now AND u.status = 'ACTIVE'
+                   AND s.revoked_at IS NULL AND s.expires_at > :now AND s.created_at >= :recent AND u.status = 'ACTIVE'
                  FOR UPDATE"
             );
             $session->execute([
                 'session_id' => $sessionId,
                 'user_id' => $userId,
                 'now' => gmdate('Y-m-d H:i:s', $now),
+                'recent' => gmdate('Y-m-d H:i:s', $now - 300),
             ]);
             if (!is_string($session->fetchColumn())) {
                 $this->pdo->rollBack();
