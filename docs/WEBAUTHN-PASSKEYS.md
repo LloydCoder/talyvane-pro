@@ -65,4 +65,4 @@ Before enabling in production:
 5. Exercise registration, successful MFA, invalid signature, wrong origin, wrong RP ID, expired/replayed challenge, duplicate credential, account suspension, session revocation and final-factor protection.
 6. Confirm cPanel PHP version and required extensions (`json`, `openssl`) and test backup/restore of the credential database.
 
-Keep `WEBAUTHN_ENABLED=false` until these host-specific checks are complete.
+Schedule `php bin/console identity:webauthn:challenges:prune` daily on cPanel. It removes expired or consumed challenge payloads after the 24-hour retention window. Challenge issuance also performs bounded opportunistic cleanup.\n\nKeep `WEBAUTHN_ENABLED=false` until these host-specific checks are complete.
