@@ -102,16 +102,17 @@ return [
             }
 
             $loginChallengeId = $uuid();
+            $loginToken = TokenDigest::generate();
             $insertChallenge->execute([
                 'id' => $loginChallengeId,
                 'user_id' => $userId,
-                'hash' => TokenDigest::hash(TokenDigest::generate()),
+                'hash' => TokenDigest::hash($loginToken),
                 'expires' => gmdate('Y-m-d H:i:s', $now + 300),
                 'consumed' => null,
                 'verified' => null,
                 'created' => $date,
             ]);
-            if ($service->beginAuthentication((string) $authToken, $now) !== null) {
+            if ($service->beginAuthentication($loginToken, $now) !== null) {
                 throw new RuntimeException('A user without an enrolled passkey must not receive WebAuthn MFA options.');
             }
             if ($service->completeRegistration($userId, $grant->sessionId, '{invalid-json', $now)) {
