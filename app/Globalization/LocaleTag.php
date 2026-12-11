@@ -12,8 +12,8 @@ final class LocaleTag
 {
     /**
      * Supports the application locale profile: language[-Script][-REGION].
-     * BCP 47 extensions, private-use subtags and numeric M.49 regions are
-     * intentionally rejected until the full IANA registry importer is enabled.
+     * BCP 47 extensions and private-use subtags are intentionally rejected.
+     * Registered numeric M.49 regions are accepted when present in CLDR.
      */
     public static function canonicalize(string $tag): ?string
     {
@@ -43,6 +43,16 @@ final class LocaleTag
             $region = strtoupper($parts[$index]);
             if (preg_match('/^[A-Z]{2}$/D', $region)) {
                 if (!Countries::exists($region)) {
+                    return null;
+                }
+                try {
+                    $numeric = (string) Countries::getNumericCode($region);
+                    $alpha3 = Countries::getAlpha3Code($region);
+                } catch (\\Throwable) {
+                    return null;
+                }
+                if (!preg_match('/^[0-9]{3}$/D', $numeric) || $numeric === '999'
+                    || !preg_match('/^[A-Z]{3}$/D', $alpha3)) {
                     return null;
                 }
             } elseif (preg_match('/^[0-9]{3}$/D', $region)) {
