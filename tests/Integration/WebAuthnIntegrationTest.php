@@ -282,14 +282,35 @@ return [
                 throw new RuntimeException('A passkey MFA assertion challenge must not be replayable.');
             }
 
+            $expiredToken = TokenDigest::generate();
+            $insertChallenge->execute([
+                'id' => $uuid(),
+                'user_id' => $userId,
+                'hash' => TokenDigest::hash($expiredToken),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 300),
+                'consumed' => null,
+                'verified' => null,
+                'created' => $date,
+            ]);
+            $expiredOptions = $service->beginAuthentication($expiredToken, $now);
+            if (!is_array($expiredOptions)
+                || $service->completeAuthentication(
+                    $expiredToken,
+                    $buildAssertion($expiredOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey),
+                    $now + 301
+                ) !== null) {
+                throw new RuntimeException('An expired passkey challenge must not authenticate an account.');
+            }
+
             $failureCases = [
-                'wrong origin' => $buildAssertion($passkeyOptions['challenge'], 'https://evil.example', 'example.test', $credentialId, $privateKey),
-                'wrong RP ID' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'evil.example', $credentialId, $privateKey),
-                'invalid signature' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, true, true),
-                'wrong user handle' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, true, false, Base64UrlSafe::encodeUnpadded('another-account')),
-                'missing user verification' => $buildAssertion($passkeyOptions['challenge'], 'https://example.test', 'example.test', $credentialId, $privateKey, false),
+                'wrong origin',
+                'wrong RP ID',
+                'invalid signature',
+                'wrong user handle',
+                'missing user verification',
+                'credential substitution',
             ];
-            foreach ($failureCases as $caseName => $badAssertion) {
+            foreach ($failureCases as $caseName) {
                 $failedToken = TokenDigest::generate();
                 $insertChallenge->execute([
                     'id' => $uuid(),
