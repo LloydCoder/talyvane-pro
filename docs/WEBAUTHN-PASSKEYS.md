@@ -4,7 +4,7 @@
 
 The WebAuthn implementation is optional and disabled by default. TOTP remains available as the existing MFA method. Passkeys are a second factor after password authentication; this implementation does not create a passwordless login path.
 
-Composer dependencies are locked in `composer.lock`. The reviewed `web-auth/webauthn-lib` dependency is constrained to the 5.3 patch line beginning at 5.3.18. Run `composer install --locked --no-interaction --prefer-dist` in the release build environment and deploy the resulting `vendor/` directory with the application. Runtime Composer is not required on shared cPanel hosting.
+Composer dependencies are locked in `composer.lock`. The reviewed `web-auth/webauthn-lib` dependency is constrained to the 5.3 patch line beginning at 5.3.18. Run `composer install --no-interaction --prefer-dist` in the release build environment and deploy the resulting `vendor/` directory with the application. Runtime Composer is not required on shared cPanel hosting.
 
 Configure only after the application is served through its final HTTPS origin:
 
