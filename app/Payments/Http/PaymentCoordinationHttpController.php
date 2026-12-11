@@ -30,12 +30,15 @@ final class PaymentCoordinationHttpController
         $router->post('/admin/payments/approvals', fn (Request $request): Response => $this->recordApproval());
         $router->post('/admin/payments/approvals/{approval_id}/suspend', fn (Request $request): Response => $this->suspendApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/bookings/{booking_id}/terms', fn (Request $request): Response => $this->createTerms($request->routeParameter('booking_id') ?? ''));
+        $router->get('/account/payment/terms', fn (Request $request): Response => $this->clientPaymentTermsList());
         $router->get('/account/payment/terms/{terms_id}', fn (Request $request): Response => $this->clientPaymentTerms($request->routeParameter('terms_id') ?? ''));
         $router->post('/account/payment/terms/{terms_id}/acknowledge', fn (Request $request): Response => $this->acknowledgeTerms($request->routeParameter('terms_id') ?? ''));
         $router->post('/admin/payments/bookings/{booking_id}/instructions', fn (Request $request): Response => $this->issueInstructions($request->routeParameter('booking_id') ?? ''));
+        $router->get('/account/payment/instructions', fn (Request $request): Response => $this->clientInstructionsList());
         $router->get('/account/payment/instructions/{instruction_id}', fn (Request $request): Response => $this->clientInstructions($request->routeParameter('instruction_id') ?? ''));
         $router->post('/account/payment/instructions/{instruction_id}/receipt', fn (Request $request): Response => $this->submitReceipt($request->routeParameter('instruction_id') ?? ''));
         $router->post('/admin/payments/instructions/{instruction_id}/revoke', fn (Request $request): Response => $this->revokeInstructions($request->routeParameter('instruction_id') ?? ''));
+        $router->get('/admin/payments/receipts', fn (Request $request): Response => $this->adminPendingReceipts());
         $router->get('/admin/payments/receipts/{receipt_id}', fn (Request $request): Response => $this->adminReceiptDetail($request->routeParameter('receipt_id') ?? ''));
         $router->post('/admin/payments/receipts/{receipt_id}/review', fn (Request $request): Response => $this->reviewReceipt($request->routeParameter('receipt_id') ?? ''));
     }
@@ -94,6 +97,15 @@ final class PaymentCoordinationHttpController
         }
     }
 
+    private function clientPaymentTermsList(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'terms' => $this->payments->clientPaymentTermsList($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+    }
+
     private function clientPaymentTerms(string $termsId): Response
     {
         try {
@@ -125,6 +137,15 @@ final class PaymentCoordinationHttpController
             return $this->json(['status' => 'PRIVATE_INSTRUCTIONS_ISSUED', 'instruction_id' => $id], 201);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function clientInstructionsList(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'instructions' => $this->payments->clientInstructionsList($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
         }
     }
 
@@ -160,6 +181,15 @@ final class PaymentCoordinationHttpController
             return $this->json(['status' => 'INSTRUCTIONS_REVOKED']);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function adminPendingReceipts(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'receipts' => $this->payments->adminPendingReceipts($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 403);
         }
     }
 
