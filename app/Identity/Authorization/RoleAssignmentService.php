@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Identity\Authorization;
 
 use PDO;
+use Talyvane\Booking\BookingParticipantEligibility;
 use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Session\SessionService;
@@ -65,7 +66,7 @@ final class RoleAssignmentService
             }
 
             if ($scopeType === 'booking' && $roleSlug === 'concierge_operator') {
-                (new \\Talyvane\\Booking\\BookingParticipantEligibility($this->pdo))
+                (new BookingParticipantEligibility($this->pdo))
                     ->assertNotBookingParticipant($scopeId, $targetUserId);
             }
             if ($scopeType === 'case') {
