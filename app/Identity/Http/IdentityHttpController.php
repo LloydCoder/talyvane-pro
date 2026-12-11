@@ -14,6 +14,7 @@ use Talyvane\Identity\Mfa\MfaService;
 use Talyvane\Identity\LoginThrottle;
 use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Identity\WebAuthn\WebAuthnService;
 
 final class IdentityHttpController
 {
@@ -297,7 +298,7 @@ final class IdentityHttpController
 
         try {
             $options = $this->webauthn?->beginRegistration($identity->userId, $identity->sessionId);
-        } catch (\\RuntimeException) {
+        } catch (\RuntimeException) {
             return $this->json(['status' => 'PASSKEY_REGISTRATION_UNAVAILABLE'], 409);
         }
         return $this->json(['status' => 'PASSKEY_REGISTRATION_OPTIONS', 'publicKey' => $options]);
