@@ -152,7 +152,8 @@ final class VerificationQueueService
         $reviewer = $this->pdo->prepare(
             "SELECT u.id FROM users u
              WHERE u.id=:id AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
-               AND EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')"
+               AND (EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id=u.id AND m.status='ACTIVE')
+                    OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id=u.id AND w.revoked_at IS NULL))"
         );
         $reviewer->execute(['id' => $targetReviewerId]);
         if (!is_string($reviewer->fetchColumn())) {
