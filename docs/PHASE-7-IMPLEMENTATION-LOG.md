@@ -1,6 +1,6 @@
 # Phase 7 — Implementation Log
 
-**Status:** Implementation delivered on PR #18; merge and external release approval remain separate.
+**Status:** Phase 7 implementation complete and merged as `d62c7e163673963c7f757446c9d403b993185227`. External production approval remains separate.
 
 ## Merged
 
@@ -12,7 +12,7 @@
 
 ## Implemented on the Phase 7 branch
 
-PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
+PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18 — merged as `d62c7e163673963c7f757446c9d403b993185227`.
 
 - Approval registry is scoped to method, provider, legal entity, jurisdiction, exact service/activity, written evidence reference, policy version and effective/expiry dates.
 - Optional public brand marks require local PNG/WebP assets, SHA-256 integrity, alt text and written licence evidence. Public display rechecks the exact approved scope, approval validity, local asset path, MIME type and hash; pending, expired, suspended, mismatched, missing or tampered assets are omitted.
@@ -29,7 +29,7 @@ PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 - Adds the client workspace for viewing/acknowledging terms, viewing private instructions and submitting receipts.
 - Forms use same-origin CSRF tokens; private workspaces are no-store and noindex. Feature flag `PAYMENT_COORDINATION_ENABLED` defaults to false.
 - Regression coverage includes migration/schema constraints, dual-control approval, exact scope publication, licensed/hash-verified public marks, tamper rejection, client recipient isolation, instruction revocation, deposit caps, receipt verification and workspace output safety.
-- Latest successful CI on final implementation commit `854e48b67ec7cab77cf103df88da90f5ade1d9f8`: PHP 8.5 and PHP 8.6 each report 143 passed / 0 failed; Semgrep and secret scanning passed. The suite includes the full terms-to-receipt lifecycle, licensed/hash-verified public mark checks, asset tamper rejection, and approval suspension.
+- Final pre-merge CI on exact PR head `057e6b521ee7afe1d88a8e47c707255245102665`: PHP 8.5 and PHP 8.6 each report 143 passed / 0 failed; Semgrep and secret scanning passed. The suite includes the full terms-to-receipt lifecycle, licensed/hash-verified public mark checks, asset tamper rejection, and approval suspension.
 - Corrects the prior media-rights time-boundary regression in discovery, public profile and media delivery queries so future-dated revocation timestamps are evaluated against the requested time.
 
 ## Verification boundary
@@ -44,7 +44,7 @@ PR #18 must pass PHP 8.5 and PHP 8.6 CI, secret scanning and Semgrep on its fina
 
 ## Remaining merge and release gates
 
-- PR #18 has passed PHP 8.5/8.6 CI, Semgrep and secret scanning on its current head; merge remains pending.
+- PR #18 is merged. No Phase 7 implementation work remains open in issue #15.
 - No provider method or logo is currently enabled. Public logos remain absent until written provider, legal, jurisdiction/activity and brand-licence approvals are actually recorded.
 - Verify the notification worker and migrations against the target shared-host MySQL version; configure cron only after all release gates are signed off.
 - Review database privileges so audit ledgers are append-only to application roles; validate encryption-key provisioning, backup and rotation.
@@ -52,4 +52,4 @@ PR #18 must pass PHP 8.5 and PHP 8.6 CI, secret scanning and Semgrep on its fina
 
 ## Phase 6 and earlier phase boundary
 
-Phase 6 implementation is merged and documented as complete, but production activation remains gated. Phase 3 WebAuthn/passkey authentication was deferred, and Phase 0 foundation-template/IP provenance was not conclusively established by a full source and chain-of-title audit. These are not silently reclassified as complete by Phase 7.
+Phase 6 implementation is merged and documented as complete, but production activation remains gated. Phase 3 WebAuthn/passkey authentication was deferred; Phase 0 foundation-template/IP provenance was not conclusively established by a full source and chain-of-title audit. They remain explicit prerequisites tracked by issues #24 and #25. Phase 8 must not begin until those earlier-phase prerequisites are closed.
