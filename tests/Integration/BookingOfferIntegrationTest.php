@@ -323,7 +323,7 @@ return [
             throw new RuntimeException('A companion must not read another client booking detail.');
         }
 
-        $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $profileId, $offers, $operations, $pdo): array {
+        $runOffer = static function (string $idempotency) use ($repository, $clientId, $conciergeId, $companionId, $profileId, $offers, $operations, $pdo): array {
             $bookingId = $repository->createDraft($clientId, 'DINNER', 'NG', 'Africa/Lagos', $idempotency);
             $repository->transition($bookingId, $clientId, 'CLIENT', 'SUBMITTED');
             $participantEligibility = new BookingParticipantEligibility($pdo);
