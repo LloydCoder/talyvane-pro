@@ -26,6 +26,7 @@ final class IdentityHttpController
         private readonly MfaService $mfa,
         private readonly LoginThrottle $actionThrottle,
         private readonly string $applicationUrl,
+        private readonly ?WebAuthnService $webauthn = null,
     ) {
         $parts = parse_url($applicationUrl);
         $this->https = is_array($parts) && strtolower((string) ($parts['scheme'] ?? '')) === 'https';
@@ -47,6 +48,12 @@ final class IdentityHttpController
         $router->post('/account/mfa/confirm', fn (Request $request): Response => $this->confirmMfaEnrollment());
         $router->post('/account/logout', fn (Request $request): Response => $this->logout());
         $router->post('/account/session/refresh-csrf', fn (Request $request): Response => $this->refreshSessionCsrf());
+        if ($this->webauthn !== null) {
+            $router->post('/account/mfa/webauthn/options', fn (Request $request): Response => $this->beginWebAuthnAuthentication());
+            $router->post('/account/mfa/webauthn/complete', fn (Request $request): Response => $this->completeWebAuthnAuthentication());
+            $router->post('/account/mfa/webauthn/register/options', fn (Request $request): Response => $this->beginWebAuthnRegistration());
+            $router->post('/account/mfa/webauthn/register/complete', fn (Request $request): Response => $this->completeWebAuthnRegistration());
+        }
     }
 
     private function issueAnonymousCsrf(): Response
@@ -278,6 +285,89 @@ final class IdentityHttpController
         ]);
     }
 
+    private function beginWebAuthnRegistration(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($identity->authLevel < 2) {
+            return $this->json(['status' => 'STEP_UP_AUTHENTICATION_REQUIRED'], 403);
+        }
+
+        try {
+            $options = $this->webauthn?->beginRegistration($identity->userId, $identity->sessionId);
+        } catch (\\RuntimeException) {
+            return $this->json(['status' => 'PASSKEY_REGISTRATION_UNAVAILABLE'], 409);
+        }
+        return $this->json(['status' => 'PASSKEY_REGISTRATION_OPTIONS', 'publicKey' => $options]);
+    }
+
+    private function completeWebAuthnRegistration(): Response
+    {
+        $identity = $this->authenticatedSession();
+        if ($identity === null) {
+            return $this->json(['status' => 'AUTHENTICATION_REQUIRED'], 401);
+        }
+        if ($identity->authLevel < 2) {
+            return $this->json(['status' => 'STEP_UP_AUTHENTICATION_REQUIRED'], 403);
+        }
+
+        $credential = $this->postCredentialJson();
+        if ($credential === null) {
+            return $this->json(['status' => 'PASSKEY_REGISTRATION_FAILED'], 400);
+        }
+        $registered = $this->webauthn?->completeRegistration(
+            $identity->userId,
+            $identity->sessionId,
+            $credential
+        ) ?? false;
+        return $this->json(
+            ['status' => $registered ? 'PASSKEY_REGISTERED' : 'PASSKEY_REGISTRATION_FAILED'],
+            $registered ? 200 : 400
+        );
+    }
+
+    private function beginWebAuthnAuthentication(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $challengeToken = $this->postString('challenge_token');
+        if ($challengeToken === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+        $options = $this->webauthn?->beginAuthentication($challengeToken);
+        if ($options === null) {
+            return $this->json(['status' => 'MFA_METHOD_UNAVAILABLE'], 404);
+        }
+        return $this->json(['status' => 'WEBAUTHN_OPTIONS', 'publicKey' => $options]);
+    }
+
+    private function completeWebAuthnAuthentication(): Response
+    {
+        if (!$this->validAnonymousCsrf()) {
+            return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        }
+        $challengeToken = $this->postString('challenge_token');
+        $credential = $this->postCredentialJson();
+        if ($challengeToken === null || $credential === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        $grant = $this->webauthn?->completeAuthentication($challengeToken, $credential);
+        if ($grant === null) {
+            return $this->json(['status' => 'AUTHENTICATION_FAILED'], 401);
+        }
+
+        return $this->json([
+            'status' => 'AUTHENTICATED',
+            'csrf_token' => $grant->csrfToken,
+        ], 200, [
+            'Set-Cookie' => SessionCookie::issue($grant->sessionToken, $this->https),
+        ]);
+    }
+
     private function refreshSessionCsrf(): Response
     {
         $oldToken = $this->sessionToken();
@@ -419,6 +509,12 @@ final class IdentityHttpController
     {
         $token = $_COOKIE[SessionCookie::name($this->https)] ?? '';
         return is_string($token) ? $token : '';
+    }
+
+    private function postCredentialJson(): ?string
+    {
+        $value = $_POST['credential'] ?? null;
+        return is_string($value) && $value !== '' && strlen($value) <= 32768 ? $value : null;
     }
 
     private function postString(string $key): ?string
