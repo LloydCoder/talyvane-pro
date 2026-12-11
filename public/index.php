@@ -67,6 +67,7 @@ use Talyvane\Identity\Verification\VerificationQueueService;
 use Talyvane\Identity\Verification\VerificationService;
 use Talyvane\Presentation\ViewRenderer;
 use Talyvane\Payments\PaymentCoordinationService;
+use Talyvane\Payments\PublicPaymentMethodLogoQuery;
 use Talyvane\Payments\PaymentPayloadCipher;
 use Talyvane\Payments\Http\PaymentCoordinationHttpController;
 
@@ -80,13 +81,29 @@ SecurityHeaders::apply();
 
 try {
     $request = Request::fromGlobals();
+    $publicPaymentMethodLogos = [];
+    $sharedPdo = null;
+    $paymentDisplayEnabled = Config::bool('PAYMENT_COORDINATION_ENABLED', false)
+        && Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)
+        && Config::bool('BOOKING_WORKFLOWS_ENABLED', false)
+        && Config::bool('CONCIERGE_OPERATIONS_ENABLED', false);
+    $paymentJurisdiction = strtoupper(trim(Config::string('PAYMENT_PUBLIC_JURISDICTION', '')));
+    $paymentLegalEntity = trim(Config::string('PAYMENT_PUBLIC_LEGAL_ENTITY', ''));
+    $paymentActivityScope = trim(Config::string('PAYMENT_PUBLIC_ACTIVITY_SCOPE', ''));
+    if ($paymentDisplayEnabled && $paymentJurisdiction !== '' && $paymentLegalEntity !== '' && $paymentActivityScope !== '') {
+        $sharedPdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $publicPaymentMethodQuery = new PublicPaymentMethodLogoQuery($sharedPdo, dirname(__DIR__) . '/public');
+        $publicPaymentMethodLogos = $publicPaymentMethodQuery->approved(
+            $paymentJurisdiction, $paymentLegalEntity, $paymentActivityScope
+        );
+    }
     $views = new ViewRenderer();
     $router = new Router();
     $router->get('/', static function (Request $request) use ($views): Response {
-        return Response::html($views->render('home'));
+        return Response::html($views->render('home', $publicPaymentMethodLogos));
     });
     $router->get('/services', static function (Request $request) use ($views): Response {
-        return Response::html($views->render('services'));
+        return Response::html($views->render('services', $publicPaymentMethodLogos));
     });
 
     if (Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)) {
@@ -100,7 +117,7 @@ try {
         ) {
             throw new RuntimeException('Public identity endpoints require an HTTPS application URL in production.');
         }
-        $pdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $pdo = $sharedPdo ?? PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
         $sessions = new SessionService($pdo);
         $notifier = new IdentityLinkNotifier(
             new NativePhpMailTransport(
