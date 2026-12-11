@@ -9,6 +9,7 @@ use Talyvane\Core\Http\Request;
 use Talyvane\Core\Http\Response;
 use Talyvane\Core\Http\Router;
 use Talyvane\Identity\Session\SessionCookie;
+use Talyvane\Identity\Session\SessionService;
 use Talyvane\Payments\PaymentCoordinationService;
 
 final class PaymentCoordinationHttpController
@@ -17,6 +18,7 @@ final class PaymentCoordinationHttpController
 
     public function __construct(
         private readonly PaymentCoordinationService $payments,
+        private readonly SessionService $sessions,
         private readonly string $applicationUrl,
     ) {
         $parts = parse_url($applicationUrl);
@@ -182,14 +184,7 @@ final class PaymentCoordinationHttpController
             || strtolower($expected['host']) !== strtolower($actual['host']) || $expectedPort !== $actualPort) {
             return false;
         }
-        return $this->sessionsForCsrf($token, $csrf);
-    }
-
-    private function sessionsForCsrf(string $token, string $csrf): bool
-    {
-        // Session and CSRF verification is performed by the payment service's injected session service.
-        return $token !== '' && preg_match('/\A[a-f0-9]{64}\z/D', $csrf) === 1
-            && isset($_COOKIE[SessionCookie::name($this->https)]);
+        return $this->sessions->verifyCsrf($token, $csrf);
     }
 
     private function sessionToken(): string
