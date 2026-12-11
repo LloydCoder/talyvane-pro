@@ -160,6 +160,11 @@ final class PaymentCoordinationService
             'refund' => trim($terms['refund_terms']), 'version' => trim($terms['policy_version']),
             'actor' => $actor->userId, 'created' => $date, 'updated' => $date,
         ]);
+        $notify = $this->pdo->prepare(
+            "INSERT INTO payment_notification_outbox (recipient_user_id, booking_id, event_code, status, available_at, created_at)
+             VALUES (:recipient, :booking, 'PAYMENT_TERMS_READY', 'PENDING', :available, :created)"
+        );
+        $notify->execute(['recipient' => $booking['client_user_id'], 'booking' => $bookingId, 'available' => $date, 'created' => $date]);
         $this->audit($actor->userId, $bookingId, null, 'TERMS_PREPARED', ['terms_id' => $id, 'policy_version' => $terms['policy_version']], $date);
         return $id;
     }
