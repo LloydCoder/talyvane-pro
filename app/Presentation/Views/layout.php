@@ -88,6 +88,13 @@ $isServices = $name === 'services';
                 <h2 class="footer-label" id="payment-policy-title">Payment Methods &amp; Policy</h2>
                 <p>Payment arrangements and instructions are provided privately by our administration team. Please confirm the payment method before initiating a transaction and retain your payment confirmation or transaction receipt.</p>
                 <p class="footer-payment-note">Payment options depend on jurisdiction and are offered only where the relevant method and provider have been approved. Never rely on payment details that have not been verified through our official communication channels.</p>
+                <?php if ($paymentMethodLogos !== []): ?>
+                    <div class="footer-payment-logos" aria-label="Approved payment methods">
+                        <?php foreach ($paymentMethodLogos as $paymentMethod): ?>
+                            <img src="<?= $escape($paymentMethod['asset_url']) ?>" alt="<?= $escape($paymentMethod['alt_text']) ?>" loading="lazy" decoding="async">
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </section>
         </div>
 
