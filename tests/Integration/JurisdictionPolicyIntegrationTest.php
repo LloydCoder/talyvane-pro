@@ -94,6 +94,11 @@ return [
                 throw new RuntimeException('A subdivision approval must never authorize its parent country.');
             }
 
+            $policyIds[] = $makePolicy('NZ', 'SUBDIVISION', 'APPROVED', $creator, $approver, $future);
+            if ($service->evaluate('NZ', 'BOOKING', $now)['allowed'] !== false) {
+                throw new RuntimeException('A country code mislabeled as a subdivision must fail closed.');
+            }
+
             $policyIds[] = $makePolicy('DE', 'COUNTRY', 'APPROVED', $creator, $creator, $future);
             if ($service->evaluate('DE', 'BOOKING', $now)['allowed'] !== false) {
                 throw new RuntimeException('Self-approval must fail closed.');
