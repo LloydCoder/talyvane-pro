@@ -98,7 +98,9 @@ final class VerificationQueueService
         $items = [];
         foreach ($rows as $row) {
             $ownsCase = hash_equals($actor->userId, (string) $row['user_id']);
-            $canReview = !$ownsCase && ($globalReview || $this->authorization->allows(
+            $assignedToOther = is_string($row['assigned_reviewer_id'])
+                && !hash_equals($row['assigned_reviewer_id'], $actor->userId);
+            $canReview = !$ownsCase && !$assignedToOther && ($globalReview || $this->authorization->allows(
                 $actor->userId,
                 'verification.review',
                 ['case_id' => (string) $row['id']],
