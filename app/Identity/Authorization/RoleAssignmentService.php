@@ -19,6 +19,10 @@ final class RoleAssignmentService
         'safety_reviewer',
         'finance_operator',
         'security_administrator',
+        'market_policy_manager',
+        'market_policy_approver',
+        'market_policy_auditor',
+        'market_price_manager',
         'super_admin',
     ];
 
@@ -80,7 +84,13 @@ final class RoleAssignmentService
                     throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
                 }
             }
-            if ($roleSlug === 'verification_reviewer') {
+            if (in_array($roleSlug, [
+                'verification_reviewer',
+                'market_policy_manager',
+                'market_policy_approver',
+                'market_policy_auditor',
+                'market_price_manager',
+            ], true)) {
                 $targetMfa = $this->pdo->prepare(
                     "SELECT u.id FROM users u
                      WHERE u.id = :target AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
@@ -92,7 +102,7 @@ final class RoleAssignmentService
                 );
                 $targetMfa->execute(['target' => $targetUserId]);
                 if (!is_string($targetMfa->fetchColumn())) {
-                    throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
+                    throw new RuntimeException('Privileged reviewers and market operators must have an active MFA factor before assignment.');
                 }
             }
 
