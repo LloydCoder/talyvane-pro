@@ -11,7 +11,7 @@ return [
                 throw new RuntimeException('A valid jurisdiction identifier was rejected: ' . $code);
             }
         }
-        foreach (['ng', 'USA', 'US-CA-LA', '*', 'US/CA', ''] as $code) {
+        foreach (['ng', 'USA', 'US-CA-LA', 'US-ABCD', '*', 'US/CA', ''] as $code) {
             if (JurisdictionPolicyService::validJurisdictionCode($code)) {
                 throw new RuntimeException('An invalid or non-canonical jurisdiction identifier was accepted: ' . $code);
             }
