@@ -45,7 +45,7 @@ final class MarketPolicyService
                     v.id AS version_id, v.enabled, v.schema_version, v.policy_payload_json,
                     v.legal_evidence_reference, v.legal_reviewed_by, v.legal_reviewed_at,
                     v.legal_evidence_expires_at, v.effective_from, v.effective_until, v.created_by,
-                    w.state AS workflow_state, w.submitted_by, w.approved_by, w.approved_at
+                    w.state AS workflow_state, w.approved_by, w.approved_at
              FROM jurisdictions j
              INNER JOIN market_service_catalog s ON s.service_code = :service
              LEFT JOIN market_service_policy_current c
@@ -74,7 +74,6 @@ final class MarketPolicyService
         }
         if (!is_string($row['version_id']) || !is_string($row['approved_by'])
             || !is_string($row['created_by']) || hash_equals($row['created_by'], $row['approved_by'])
-            || !is_string($row['submitted_by']) || hash_equals($row['submitted_by'], $row['approved_by'])
             || $row['approved_at'] === null || (string) $row['approved_at'] > gmdate('Y-m-d H:i:s', $now ?? time())) {
             return MarketPolicyDecision::deny('POLICY_APPROVAL_INVALID');
         }
@@ -85,7 +84,10 @@ final class MarketPolicyService
             || !is_string($row['legal_reviewed_by']) || trim($row['legal_reviewed_by']) === ''
             || $row['legal_reviewed_at'] === null || $row['legal_evidence_expires_at'] === null
             || (string) $row['legal_reviewed_at'] > gmdate('Y-m-d H:i:s', $now ?? time())
-            || (string) $row['legal_reviewed_at'] > (string) $row['effective_from']) {
+            || (string) $row['legal_reviewed_at'] > (string) $row['effective_from']
+            || (string) $row['legal_evidence_expires_at'] <= (string) $row['effective_from']
+            || ($row['effective_until'] !== null
+                && (string) $row['legal_evidence_expires_at'] < (string) $row['effective_until'])) {
             return MarketPolicyDecision::deny('LEGAL_EVIDENCE_MISSING');
         }
 
