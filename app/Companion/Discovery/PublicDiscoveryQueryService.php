@@ -52,7 +52,7 @@ final class PublicDiscoveryQueryService
                        AND pm.approved_at IS NOT NULL AND a.scan_status='CLEAN'
                        AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                        AND a.uploader_user_id=p.owner_user_id AND g.subject_user_id=p.owner_user_id
-                       AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+                       AND g.purpose='PROFILE_PUBLICATION' AND (g.revoked_at IS NULL OR g.revoked_at > :cover_revoked_now)
                        AND (g.expires_at IS NULL OR g.expires_at > :cover_rights_now)
                        AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                      ORDER BY pm.is_cover DESC, pm.sort_order ASC, pm.id ASC LIMIT 1) AS cover_rendition_id,
@@ -65,7 +65,7 @@ final class PublicDiscoveryQueryService
                        AND pm.approved_at IS NOT NULL AND a.scan_status='CLEAN'
                        AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                        AND a.uploader_user_id=p.owner_user_id AND g.subject_user_id=p.owner_user_id
-                       AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+                       AND g.purpose='PROFILE_PUBLICATION' AND (g.revoked_at IS NULL OR g.revoked_at > :cover_alt_revoked_now)
                        AND (g.expires_at IS NULL OR g.expires_at > :cover_alt_rights_now)
                        AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                      ORDER BY pm.is_cover DESC, pm.sort_order ASC, pm.id ASC LIMIT 1) AS cover_alt_text
@@ -78,7 +78,9 @@ final class PublicDiscoveryQueryService
         );
         $itemsParameters = $parameters + [
             'cover_rights_now' => gmdate('Y-m-d H:i:s', $now),
+            'cover_revoked_now' => gmdate('Y-m-d H:i:s', $now),
             'cover_alt_rights_now' => gmdate('Y-m-d H:i:s', $now),
+            'cover_alt_revoked_now' => gmdate('Y-m-d H:i:s', $now),
         ];
         foreach ($itemsParameters as $key => $value) {
             $items->bindValue(':' . $key, $value);
@@ -190,7 +192,7 @@ final class PublicDiscoveryQueryService
                   AND NOT (pm.approved_at IS NOT NULL AND a.scan_status='CLEAN'
                     AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                     AND a.uploader_user_id=p.owner_user_id AND g.subject_user_id=p.owner_user_id
-                    AND g.purpose='PROFILE_PUBLICATION' AND g.revoked_at IS NULL
+                    AND g.purpose='PROFILE_PUBLICATION' AND (g.revoked_at IS NULL OR g.revoked_at > :rights_now)
                     AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
                     AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                     AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id
