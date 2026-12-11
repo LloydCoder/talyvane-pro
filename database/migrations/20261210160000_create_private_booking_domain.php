@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\Migration;
 
-return new class implements Migration {
+return new class implements ResumableMigration {
     public function up(PDO $pdo): void
     {
         $statements = [
