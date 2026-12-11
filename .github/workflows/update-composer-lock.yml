@@ -1,6 +1,11 @@
 name: Generate Composer lockfile
 
 on:
+  push:
+    branches:
+      - phase-8/globalization-jurisdiction-activation
+    paths:
+      - composer.json
   workflow_dispatch:
 
 permissions:
@@ -43,5 +48,5 @@ jobs:
             exit 0
           fi
           git add composer.lock
-          git commit -m "build(phase-3): commit deterministic Composer lockfile"
+          git commit -m "build(phase-8): commit deterministic Composer lockfile"
           git push origin "HEAD:${GITHUB_REF_NAME}"
