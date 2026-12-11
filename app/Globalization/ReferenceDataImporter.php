@@ -95,6 +95,18 @@ final class ReferenceDataImporter
             $this->upsertLocales($locales, $localeSource, $importedAt);
             $this->upsertTimezones($timezones, $timezoneSource, $importedAt, $tzdbVersion);
             $this->upsertPhoneRegions($phoneRegions, $phoneSource, $importedAt);
+            $this->pdo->exec(
+                'UPDATE reference_countries c
+                 LEFT JOIN reference_phone_regions p ON p.region_code = c.country_code
+                 SET c.calling_code = p.calling_code'
+            );
+            $deprecateCountries = $this->pdo->prepare(
+                "UPDATE jurisdictions j
+                 INNER JOIN reference_countries c ON c.country_code = j.country_code
+                 SET j.status = 'DEPRECATED', j.updated_at = :updated
+                 WHERE j.jurisdiction_type = 'COUNTRY' AND c.is_current = 0"
+            );
+            $deprecateCountries->execute(['updated' => $importedAt]);
             $this->upsertCountryJurisdictions($countries, $importedAt);
             $this->pdo->commit();
         } catch (Throwable $exception) {
