@@ -354,12 +354,19 @@ final class PaymentCoordinationService
         $identity = $this->sessions->authenticate($sessionToken, $now);
         if ($identity === null) throw new DomainException('Authentication is required.');
         $query = $this->pdo->prepare(
-            'SELECT id, booking_id, expires_at, created_at
-             FROM private_payment_instructions
-             WHERE recipient_user_id = :recipient AND revoked_at IS NULL AND expires_at > :now
-             ORDER BY created_at DESC, id DESC LIMIT 50'
+            "SELECT i.id, i.booking_id, i.expires_at, i.created_at
+             FROM private_payment_instructions i
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
+             WHERE i.recipient_user_id = :recipient AND i.revoked_at IS NULL AND i.expires_at > :now
+               AND a.status = 'APPROVED' AND a.effective_at <= :approval_effective
+               AND a.expires_at > :approval_expiry
+             ORDER BY i.created_at DESC, i.id DESC LIMIT 50"
         );
-        $query->execute(['recipient' => $identity->userId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        $timestamp = gmdate('Y-m-d H:i:s', $now);
+        $query->execute([
+            'recipient' => $identity->userId, 'now' => $timestamp,
+            'approval_effective' => $timestamp, 'approval_expiry' => $timestamp,
+        ]);
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -371,14 +378,17 @@ final class PaymentCoordinationService
             throw new DomainException('Authentication is required.');
         }
         $query = $this->pdo->prepare(
-            "SELECT id, booking_id, instruction_ciphertext, key_version, expires_at
-             FROM private_payment_instructions
-             WHERE id = :id AND recipient_user_id = :recipient AND revoked_at IS NULL
-               AND expires_at > :now LIMIT 1"
+            "SELECT i.id, i.booking_id, i.instruction_ciphertext, i.key_version, i.expires_at
+             FROM private_payment_instructions i
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
+             WHERE i.id = :id AND i.recipient_user_id = :recipient AND i.revoked_at IS NULL
+               AND i.expires_at > :now AND a.status = 'APPROVED'
+               AND a.effective_at <= :approval_effective AND a.expires_at > :approval_expiry LIMIT 1"
         );
+        $timestamp = gmdate('Y-m-d H:i:s', $now);
         $query->execute([
             'id' => $instructionId, 'recipient' => $identity->userId,
-            'now' => gmdate('Y-m-d H:i:s', $now),
+            'now' => $timestamp, 'approval_effective' => $timestamp, 'approval_expiry' => $timestamp,
         ]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
