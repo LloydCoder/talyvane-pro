@@ -21,6 +21,7 @@ use Talyvane\Core\Database\PdoConnectionFactory;
 use Talyvane\Core\Support\Preflight;
 use Talyvane\Identity\BootstrapAdminService;
 use Talyvane\Identity\Security\PasswordHasher;
+use Talyvane\Identity\WebAuthn\WebAuthnChallengeRetentionService;
 require dirname(__DIR__).'/app/Core/Autoload.php';
 Environment::load(dirname(__DIR__).'/.env');
 $command=$argv[1]??'help';$root=dirname(__DIR__);
