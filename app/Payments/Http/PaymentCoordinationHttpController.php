@@ -30,11 +30,13 @@ final class PaymentCoordinationHttpController
         $router->post('/admin/payments/approvals', fn (Request $request): Response => $this->recordApproval());
         $router->post('/admin/payments/approvals/{approval_id}/suspend', fn (Request $request): Response => $this->suspendApproval($request->routeParameter('approval_id') ?? ''));
         $router->post('/admin/payments/bookings/{booking_id}/terms', fn (Request $request): Response => $this->createTerms($request->routeParameter('booking_id') ?? ''));
+        $router->get('/account/payment/terms/{terms_id}', fn (Request $request): Response => $this->clientPaymentTerms($request->routeParameter('terms_id') ?? ''));
         $router->post('/account/payment/terms/{terms_id}/acknowledge', fn (Request $request): Response => $this->acknowledgeTerms($request->routeParameter('terms_id') ?? ''));
         $router->post('/admin/payments/bookings/{booking_id}/instructions', fn (Request $request): Response => $this->issueInstructions($request->routeParameter('booking_id') ?? ''));
         $router->get('/account/payment/instructions/{instruction_id}', fn (Request $request): Response => $this->clientInstructions($request->routeParameter('instruction_id') ?? ''));
         $router->post('/account/payment/instructions/{instruction_id}/receipt', fn (Request $request): Response => $this->submitReceipt($request->routeParameter('instruction_id') ?? ''));
         $router->post('/admin/payments/instructions/{instruction_id}/revoke', fn (Request $request): Response => $this->revokeInstructions($request->routeParameter('instruction_id') ?? ''));
+        $router->get('/admin/payments/receipts/{receipt_id}', fn (Request $request): Response => $this->adminReceiptDetail($request->routeParameter('receipt_id') ?? ''));
         $router->post('/admin/payments/receipts/{receipt_id}/review', fn (Request $request): Response => $this->reviewReceipt($request->routeParameter('receipt_id') ?? ''));
     }
 
@@ -89,6 +91,15 @@ final class PaymentCoordinationHttpController
             return $this->json(['status' => 'TERMS_PREPARED', 'terms_id' => $id], 201);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function clientPaymentTerms(string $termsId): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'terms' => $this->payments->clientPaymentTerms($this->sessionToken(), $termsId)]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 404);
         }
     }
 
@@ -149,6 +160,15 @@ final class PaymentCoordinationHttpController
             return $this->json(['status' => 'INSTRUCTIONS_REVOKED']);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function adminReceiptDetail(string $receiptId): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'receipt' => $this->payments->adminReceiptDetail($this->sessionToken(), $receiptId)]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 404);
         }
     }
 
