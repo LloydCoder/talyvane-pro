@@ -40,7 +40,7 @@ Deliver a private, auditable booking-request and concierge workflow on the cPane
 
 ## Verification baseline
 
-Code tree 4c54d6189efdb49163fcf9411f6a46d4f6ce847a:
+Merged main code tree 37decaf4de13db72cee5317203092c04f408031f (PR #12 plus forensic corrections in PR #13):
 - PHP 8.5: 133 passed, 0 failed.
 - PHP 8.6: 133 passed, 0 failed.
 - PHP lint and browser JavaScript syntax checks passed.
@@ -67,4 +67,4 @@ Phase 0 is a discovery/specification phase, not an application-code phase. Phase
 
 ## Phase transition
 
-Phase 6 implementation is merged to main by PR #12. A follow-up forensic review identified six correctness gaps; fixes and regression coverage are in follow-up PR #13. Phase 6 is not certified complete until PR #13 and its fresh CI/security runs pass. Phase 7 has not started. No Phase 7 charter or previously approved Phase 7 scope is present in this repository; do not infer a payments or other workstream without an approved scope.
+Phase 6 implementation and all six post-merge forensic corrections are merged to main (PR #12 and PR #13). Exact PR #13 head 1c333840d0babdcbae31bba485ca3f6fe912334e passed PHP 8.5 and 8.6 (133 tests each, zero failures), PHP lint, JavaScript syntax, preflight, database connectivity, route/asset smoke tests and Security Analysis. Post-merge main commit 37decaf4de13db72cee5317203092c04f408031f passed the same PHP 8.5/8.6 and Security Analysis workflows. Phase 6 code implementation is closed. Production activation remains blocked on the human/operational gates listed above. Phase 7 may begin with a charter based on the founder's previously supplied manual payment-coordination requirements; no processor integration, checkout, payment capture or provider logo may be enabled without the specific written legal/provider approvals.
