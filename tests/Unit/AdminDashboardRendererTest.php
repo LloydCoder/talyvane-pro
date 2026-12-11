@@ -34,4 +34,13 @@ return [
             throw new RuntimeException('Unknown status keys must never be rendered as markup.');
         }
     },
+    'payment coordination navigation follows the feature flag' => static function (): void {
+        $renderer = new AdminDashboardRenderer();
+        $disabled = $renderer->render([]);
+        $enabled = $renderer->render([], true);
+        if (str_contains($disabled, 'href="/admin/payments"')
+            || !str_contains($enabled, 'href="/admin/payments"')) {
+            throw new RuntimeException('Payment navigation must be visible only when its workflow dependencies are enabled.');
+        }
+    },
 ];
