@@ -186,12 +186,13 @@ return [
             if (!is_dir($logoDirectory) && !mkdir($logoDirectory, 0755, true) && !is_dir($logoDirectory)) {
                 throw new RuntimeException('Unable to create temporary payment mark test directory.');
             }
-            $logoFile = $logoDirectory . '/phase7-test.png';
+            $logoFileName = 'phase7-test-' . bin2hex(random_bytes(4)) . '.png';
+            $logoFile = $logoDirectory . '/' . $logoFileName;
             $logoBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/kXcAAAAASUVORK5CYII=', true);
             if (!is_string($logoBytes) || file_put_contents($logoFile, $logoBytes) !== strlen($logoBytes)) {
                 throw new RuntimeException('Unable to write temporary payment mark test asset.');
             }
-            $lifecycleApproval['logo_asset_path'] = '/assets/payment-methods/phase7-test.png';
+            $lifecycleApproval['logo_asset_path'] = '/assets/payment-methods/' . $logoFileName;
             $lifecycleApproval['logo_alt_text'] = 'Verified Test Bank';
             $lifecycleApproval['logo_asset_sha256'] = hash('sha256', $logoBytes);
             $lifecycleApproval['logo_license_reference'] = 'brand-rights-vault://phase7/test';
@@ -199,7 +200,7 @@ return [
             $service->approveApproval($sessionTokens[1], $lifecycleApprovalId, $now);
             $logoQuery = new PublicPaymentMethodLogoQuery($pdo, dirname(__DIR__, 2) . '/public');
             $approvedMarks = $logoQuery->approved('NG', $input['legal_entity'], $input['activity_scope'], $now);
-            if (count($approvedMarks) !== 1 || $approvedMarks[0]['asset_url'] !== '/assets/payment-methods/phase7-test.png') {
+            if (count($approvedMarks) !== 1 || $approvedMarks[0]['asset_url'] !== $lifecycleApproval['logo_asset_path']) {
                 throw new RuntimeException('Only independently approved, licensed and hash-verified payment marks may render publicly.');
             }
             file_put_contents($logoFile, 'tampered asset bytes');
