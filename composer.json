@@ -3,6 +3,7 @@
   "description": "Independent PHP application for Talyvane Pro.",
   "type": "project",
   "license": "proprietary",
+  "keywords": ["php", "globalisation", "jurisdiction"],
   "require": {
     "php": "^8.5",
     "ext-json": "*",
