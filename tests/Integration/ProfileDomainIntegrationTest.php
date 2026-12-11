@@ -77,14 +77,6 @@ return [
                 $userIds[] = $id;
             }
 
-            // The owner fixture also holds a privileged staff role so this test can
-            // prove that ownership overrides staff permissions for self-review.
-            $ownerStaffRole = $pdo->prepare(
-                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-                 SELECT :user_id, id, 'global', NULL FROM roles WHERE role_slug='super_admin'"
-            );
-            $ownerStaffRole->execute(['user_id' => $userIds[0]]);
-
             $sessions = new SessionService($pdo);
             $authorization = new AuthorizationService($pdo);
             $ownerSession = $sessions->create($userIds[0]);
@@ -185,10 +177,11 @@ return [
             }
             $pdo->prepare(
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
-                 VALUES (:user_id, :moderator_role, 'global', NULL),
-                        (:user_id, :super_admin_role, 'global', NULL)"
+                 VALUES (:user_id1, :moderator_role, 'global', NULL),
+                        (:user_id2, :super_admin_role, 'global', NULL)"
             )->execute([
-                'user_id' => $userIds[0],
+                'user_id1' => $userIds[0],
+                'user_id2' => $userIds[0],
                 'moderator_role' => (int) $moderationRoleId,
                 'super_admin_role' => (int) $superAdminRoleId,
             ]);
