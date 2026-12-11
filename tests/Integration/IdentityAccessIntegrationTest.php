@@ -326,6 +326,30 @@ return [
             $roleAssignments->assign($adminActorSession->sessionToken, $userId, 'verification_reviewer', 'case', $caseId, $secondAdminSession->sessionToken, $now + 92);
 
             $verificationQueue = new VerificationQueueService($pdo, $sessions, $authorization);
+            $pdo->prepare(
+                "UPDATE mfa_methods SET status = 'REVOKED' WHERE user_id = :user_id AND status = 'ACTIVE'"
+            )->execute(['user_id' => $userId]);
+            $passkeyRecordId = sprintf(
+                '%s-%s-%s-%s-%s',
+                bin2hex(random_bytes(4)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(2)),
+                bin2hex(random_bytes(6))
+            );
+            $pdo->prepare(
+                'INSERT INTO webauthn_credentials
+                 (id, user_id, credential_id_hash, credential_record_json, sign_count, created_at)
+                 VALUES (:id, :user_id, :credential_hash, :record, 0, UTC_TIMESTAMP())'
+            )->execute([
+                'id' => $passkeyRecordId,
+                'user_id' => $userId,
+                'credential_hash' => hash('sha256', random_bytes(32)),
+                'record' => '{}',
+            ]);
+            if (!$mfa->hasActiveMfa($userId)) {
+                throw new RuntimeException('A passkey-only reviewer must count as MFA-enrolled.');
+            }
             $assignmentRequest = $verificationQueue->requestAssignment(
                 $adminActorSession->sessionToken,
                 $caseId,
@@ -341,6 +365,10 @@ return [
             if (!$verificationQueue->approveAssignment($secondAdminSession->sessionToken, $assignmentRequest, $now + 95)) {
                 throw new RuntimeException('A distinct privileged administrator should approve the reviewer assignment.');
             }
+            $pdo->prepare("UPDATE mfa_methods SET status = 'ACTIVE' WHERE id = :id")
+                ->execute(['id' => $enrollment['method_id']]);
+            $pdo->prepare('UPDATE webauthn_credentials SET revoked_at = UTC_TIMESTAMP() WHERE id = :id')
+                ->execute(['id' => $passkeyRecordId]);
             $assignedReviewer = $pdo->prepare('SELECT assigned_reviewer_id FROM verification_cases WHERE id=:id');
             $assignedReviewer->execute(['id' => $caseId]);
             if ($assignedReviewer->fetchColumn() !== $userId) {
