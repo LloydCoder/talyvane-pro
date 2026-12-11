@@ -289,6 +289,24 @@ return [
             } catch (DomainException) {
                 // Revocation is enforced on every retrieval.
             }
+
+            $secondInstructionId = $service->issueInstructions(
+                $sessionTokens[0],
+                $bookingId,
+                $lifecycleApprovalId,
+                'Use only the verified business payment details supplied in this private booking instruction. Confirm the method with administration before paying.',
+                $now + 3600,
+                $now + 1
+            );
+            $service->suspendApproval($sessionTokens[1], $lifecycleApprovalId, 'PROVIDER_APPROVAL_WITHDRAWN', $now + 2);
+            if ($service->clientInstructionsList($clientToken, $now + 2) !== []) {
+                throw new RuntimeException('Suspending provider approval must revoke all active recipient instructions.');
+            }
+            $revoked = $pdo->prepare('SELECT revoked_at FROM private_payment_instructions WHERE id=:id');
+            $revoked->execute(['id' => $secondInstructionId]);
+            if ($revoked->fetchColumn() === null) {
+                throw new RuntimeException('Provider approval suspension must persist instruction revocation.');
+            }
         } finally {
             if (is_string($bookingId)) {
                 $pdo->prepare('DELETE FROM payment_notification_outbox WHERE booking_id=:booking')->execute(['booking' => $bookingId]);
