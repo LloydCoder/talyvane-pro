@@ -8,7 +8,7 @@ return new class implements Migration {
     public function up(PDO $pdo): void
     {
         $statements = [
-            "CREATE TABLE booking_requests (
+            "CREATE TABLE IF NOT EXISTS booking_requests (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 client_user_id CHAR(36) NOT NULL,
                 companion_profile_id CHAR(36) NULL,
@@ -35,7 +35,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_profile FOREIGN KEY (companion_profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_concierge FOREIGN KEY (assigned_concierge_user_id) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_events (
+            "CREATE TABLE IF NOT EXISTS booking_events (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 sequence_number INT UNSIGNED NOT NULL,
@@ -51,7 +51,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_event_booking FOREIGN KEY (booking_id) REFERENCES booking_requests(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_idempotency (
+            "CREATE TABLE IF NOT EXISTS booking_idempotency (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 actor_user_id CHAR(36) NOT NULL,
                 operation_key CHAR(64) NOT NULL,
@@ -63,7 +63,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_idempotency_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_idempotency_resource FOREIGN KEY (resource_id) REFERENCES booking_requests(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_availability_windows (
+            "CREATE TABLE IF NOT EXISTS booking_availability_windows (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 companion_profile_id CHAR(36) NOT NULL,
                 starts_at_utc DATETIME NOT NULL,
@@ -74,7 +74,7 @@ return new class implements Migration {
                 KEY idx_booking_availability_lookup (companion_profile_id, status, starts_at_utc, ends_at_utc),
                 CONSTRAINT fk_booking_availability_profile FOREIGN KEY (companion_profile_id) REFERENCES companion_profiles(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_availability_holds (
+            "CREATE TABLE IF NOT EXISTS booking_availability_holds (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 availability_window_id CHAR(36) NOT NULL,
@@ -89,7 +89,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_hold_request FOREIGN KEY (booking_id) REFERENCES booking_requests(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_hold_window FOREIGN KEY (availability_window_id) REFERENCES booking_availability_windows(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_policy_acknowledgements (
+            "CREATE TABLE IF NOT EXISTS booking_policy_acknowledgements (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 user_id CHAR(36) NOT NULL,
@@ -102,7 +102,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_policy_request FOREIGN KEY (booking_id) REFERENCES booking_requests(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_policy_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_safeguarding_reviews (
+            "CREATE TABLE IF NOT EXISTS booking_safeguarding_reviews (
                 id CHAR(36) NOT NULL PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 reviewer_user_id CHAR(36) NOT NULL,
@@ -114,7 +114,7 @@ return new class implements Migration {
                 CONSTRAINT fk_booking_safeguarding_request FOREIGN KEY (booking_id) REFERENCES booking_requests(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_booking_safeguarding_reviewer FOREIGN KEY (reviewer_user_id) REFERENCES users(id) ON DELETE RESTRICT
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE booking_notification_outbox (
+            "CREATE TABLE IF NOT EXISTS booking_notification_outbox (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 booking_id CHAR(36) NOT NULL,
                 event_sequence INT UNSIGNED NOT NULL,
