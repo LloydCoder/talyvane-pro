@@ -100,6 +100,23 @@ final class PaymentCoordinationService
         if ($update->rowCount() !== 1) {
             throw new DomainException('Approved payment method was not found.');
         }
+        // Suspending provider approval invalidates every still-live instruction issued under it.
+        $issued = $this->pdo->prepare(
+            'SELECT id, booking_id FROM private_payment_instructions
+             WHERE approval_id = :approval AND revoked_at IS NULL FOR UPDATE'
+        );
+        $issued->execute(['approval' => $approvalId]);
+        $revoke = $this->pdo->prepare(
+            'UPDATE private_payment_instructions SET revoked_at = :revoked
+             WHERE id = :id AND revoked_at IS NULL'
+        );
+        foreach ($issued->fetchAll(PDO::FETCH_ASSOC) as $instruction) {
+            $revoke->execute(['revoked' => $date, 'id' => $instruction['id']]);
+            if ($revoke->rowCount() === 1) {
+                $this->audit($actor->userId, (string) $instruction['booking_id'], (string) $instruction['id'],
+                    'INSTRUCTIONS_REVOKED_APPROVAL_SUSPENDED', ['approval_id' => $approvalId, 'reason_code' => $reasonCode], $date);
+            }
+        }
         $this->audit($actor->userId, null, null, 'APPROVAL_SUSPENDED', ['approval_id' => $approvalId, 'reason_code' => $reasonCode], $date);
     }
 
@@ -312,12 +329,14 @@ final class PaymentCoordinationService
         $identity = $this->sessions->authenticate($sessionToken, $now);
         if ($identity === null) throw new DomainException('Authentication is required.');
         $query = $this->pdo->prepare(
-            'SELECT id, booking_id, expires_at, created_at
-             FROM private_payment_instructions
-             WHERE recipient_user_id = :recipient AND revoked_at IS NULL AND expires_at > :now
-             ORDER BY created_at DESC, id DESC LIMIT 50'
+            "SELECT i.id, i.booking_id, i.expires_at, i.created_at
+             FROM private_payment_instructions i
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
+             WHERE i.recipient_user_id = :recipient AND i.revoked_at IS NULL AND i.expires_at > :now
+               AND a.status = 'APPROVED' AND a.effective_at <= :effective_now AND a.expires_at > :approval_expires_now
+             ORDER BY i.created_at DESC, i.id DESC LIMIT 50"
         );
-        $query->execute(['recipient' => $identity->userId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
+        $query->execute(['recipient' => $identity->userId, 'now' => gmdate('Y-m-d H:i:s', $now), 'effective_now' => gmdate('Y-m-d H:i:s', $now), 'approval_expires_now' => gmdate('Y-m-d H:i:s', $now)]);
         return $query->fetchAll(PDO::FETCH_ASSOC);
     }
 
@@ -329,14 +348,18 @@ final class PaymentCoordinationService
             throw new DomainException('Authentication is required.');
         }
         $query = $this->pdo->prepare(
-            "SELECT id, booking_id, instruction_ciphertext, key_version, expires_at
-             FROM private_payment_instructions
-             WHERE id = :id AND recipient_user_id = :recipient AND revoked_at IS NULL
-               AND expires_at > :now LIMIT 1"
+            "SELECT i.id, i.booking_id, i.instruction_ciphertext, i.key_version, i.expires_at
+             FROM private_payment_instructions i
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
+             WHERE i.id = :id AND i.recipient_user_id = :recipient AND i.revoked_at IS NULL
+               AND i.expires_at > :now AND a.status = 'APPROVED'
+               AND a.effective_at <= :effective_now AND a.expires_at > :approval_expires_now LIMIT 1"
         );
         $query->execute([
             'id' => $instructionId, 'recipient' => $identity->userId,
             'now' => gmdate('Y-m-d H:i:s', $now),
+            'effective_now' => gmdate('Y-m-d H:i:s', $now),
+            'approval_expires_now' => gmdate('Y-m-d H:i:s', $now),
         ]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
@@ -392,13 +415,19 @@ final class PaymentCoordinationService
             throw new DomainException('Receipt submission is invalid.');
         }
         $query = $this->pdo->prepare(
-            "SELECT i.booking_id, i.expires_at, i.revoked_at, t.currency_code, t.deposit_amount_minor, t.client_user_id
-             FROM private_payment_instructions i INNER JOIN booking_payment_terms t ON t.id = i.terms_id
+            "SELECT i.booking_id, i.expires_at, i.revoked_at, t.currency_code, t.deposit_amount_minor, t.client_user_id,
+                    a.status AS approval_status, a.effective_at AS approval_effective_at, a.expires_at AS approval_expires_at
+             FROM private_payment_instructions i
+             INNER JOIN booking_payment_terms t ON t.id = i.terms_id
+             INNER JOIN payment_method_approvals a ON a.id = i.approval_id
              WHERE i.id = :id AND i.recipient_user_id = :recipient LIMIT 1"
         );
         $query->execute(['id' => $instructionId, 'recipient' => $identity->userId]);
         $row = $query->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['revoked_at'] !== null || strtotime((string) $row['expires_at'] . ' UTC') <= $now
+            || $row['approval_status'] !== 'APPROVED'
+            || strtotime((string) $row['approval_effective_at'] . ' UTC') > $now
+            || strtotime((string) $row['approval_expires_at'] . ' UTC') <= $now
             || $row['currency_code'] !== $currencyCode || $amountMinor > (int) $row['deposit_amount_minor']) {
             throw new DomainException('Receipt submission is unavailable for this instruction.');
         }
