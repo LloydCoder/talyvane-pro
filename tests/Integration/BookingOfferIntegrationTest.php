@@ -419,14 +419,7 @@ return [
         if (!$wrongActorRejected) {
             throw new RuntimeException('A non-owner must not respond to a companion offer.');
         }
-        $expireClientAge = $pdo->prepare(
-            "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
-             WHERE user_id = :user AND verification_type = 'AGE'"
-        );
-        $expireClientAge->execute(['user' => $clientId]);
-        $staleClientRejected = false;
-        try {
-            $pdo->prepare(
+        $pdo->prepare(
             'UPDATE companion_profiles SET publication_consent_revoked_at = UTC_TIMESTAMP() WHERE id = :id'
         )->execute(['id' => $profileId]);
         $withdrawnProfileRejected = false;
@@ -441,7 +434,15 @@ return [
         $pdo->prepare(
             'UPDATE companion_profiles SET publication_consent_revoked_at = NULL WHERE id = :id'
         )->execute(['id' => $profileId]);
-        $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
+
+        $expireClientAge = $pdo->prepare(
+            "UPDATE verification_cases SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)
+             WHERE user_id = :user AND verification_type = 'AGE'"
+        );
+        $expireClientAge->execute(['user' => $clientId]);
+        $staleClientRejected = false;
+        try {
+            $offers->respond($acceptedOfferId, $companionId, 'ACCEPT');
         } catch (DomainException) {
             $staleClientRejected = true;
         }
