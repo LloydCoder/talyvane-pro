@@ -51,7 +51,11 @@ final readonly class WebAuthnConfiguration
             throw new InvalidArgumentException('The WebAuthn relying-party name must contain 1 to 64 bytes.');
         }
 
-        $port = isset($parts['port']) ? ':' . (int) $parts['port'] : '';
+        $portNumber = isset($parts['port']) ? (int) $parts['port'] : null;
+        if ($portNumber !== null && ($portNumber < 1 || $portNumber > 65535)) {
+            throw new InvalidArgumentException('The WebAuthn origin port is invalid.');
+        }
+        $port = $portNumber !== null && $portNumber !== 443 ? ':' . $portNumber : '';
         $canonicalOrigin = 'https://' . $host . $port;
         $suppliedOrigin = rtrim($origin, '/');
         if (!hash_equals($canonicalOrigin, $suppliedOrigin)) {
