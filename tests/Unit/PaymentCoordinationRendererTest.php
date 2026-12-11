@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Talyvane\Payments\Presentation\PaymentCoordinationRenderer;
+use Talyvane\Presentation\ViewRenderer;
 
 return [
     'payment workspaces are private and escape session CSRF tokens' => static function (): void {
@@ -26,6 +27,22 @@ return [
         if (str_contains($client, 'wallet address') || str_contains($client, 'bank account number')
             || str_contains($client, 'QR code') || str_contains($client, 'payment link')) {
             throw new RuntimeException('Client workspace must not publish generic payment credentials or payment links.');
+        }
+        $public = (new ViewRenderer())->render('home', [[
+            'method_code' => 'BANK_TRANSFER',
+            'provider_name' => 'Approved Test Bank',
+            'asset_url' => '/assets/payment-methods/test-bank.png',
+            'alt_text' => 'Approved Test Bank mark',
+        ], [
+            'method_code' => 'CARD',
+            'provider_name' => 'Unverified',
+            'asset_url' => '/assets/payment-methods/../../private.txt',
+            'alt_text' => 'Unverified',
+        ]]);
+        if (!str_contains($public, 'src="/assets/payment-methods/test-bank.png"')
+            || !str_contains($public, 'alt="Approved Test Bank mark"')
+            || str_contains($public, 'private.txt')) {
+            throw new RuntimeException('Public footer must render only path-validated approved marks.');
         }
     },
 ];
