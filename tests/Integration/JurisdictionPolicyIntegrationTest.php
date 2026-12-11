@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Database\\MigrationRunner;
-use Talyvane\\Jurisdiction\\JurisdictionPolicyService;
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 if (getenv('DB_HOST') === false) {
     return [];
