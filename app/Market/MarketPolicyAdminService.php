@@ -227,9 +227,8 @@ final class MarketPolicyAdminService
             if (!is_array($row) || $row['workflow_state'] !== 'REVIEW_PENDING') {
                 throw new DomainException('Only a submitted policy can be approved.');
             }
-            if (hash_equals((string) $row['created_by'], $actor->userId)
-                || (is_string($row['submitted_by']) && hash_equals($row['submitted_by'], $actor->userId))) {
-                throw new DomainException('A policy creator or submitter cannot approve the same policy.');
+            if (hash_equals((string) $row['created_by'], $actor->userId)) {
+                throw new DomainException('A policy creator cannot approve their own policy.');
             }
             if (!is_string($row['legal_evidence_reference']) || trim($row['legal_evidence_reference']) === ''
                 || !is_string($row['legal_reviewed_by']) || trim($row['legal_reviewed_by']) === ''
@@ -240,7 +239,10 @@ final class MarketPolicyAdminService
             if ($row['legal_reviewed_at'] === null
                 || (string) $row['legal_reviewed_at'] > gmdate('Y-m-d H:i:s', $now)
                 || (string) $row['legal_reviewed_at'] > (string) $row['effective_from']
-                || ($row['effective_until'] !== null && (string) $row['effective_until'] <= gmdate('Y-m-d H:i:s', $now))) {
+                || (string) $row['legal_evidence_expires_at'] <= (string) $row['effective_from']
+                || ($row['effective_until'] !== null
+                    && ((string) $row['effective_until'] <= gmdate('Y-m-d H:i:s', $now)
+                        || (string) $row['legal_evidence_expires_at'] < (string) $row['effective_until']))) {
                 throw new DomainException('The policy effective window or legal review timestamp is not valid for approval.');
             }
             $payload = json_decode((string) $row['policy_payload_json'], true);
