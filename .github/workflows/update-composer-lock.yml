@@ -1,6 +1,8 @@
 name: Generate Composer lockfile
 
 on:
+  push:
+    branches: [phase-3/webauthn-passkeys]
   workflow_dispatch:
 
 permissions:
