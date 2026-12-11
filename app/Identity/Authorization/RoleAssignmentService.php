@@ -69,6 +69,21 @@ final class RoleAssignmentService
                 (new BookingParticipantEligibility($this->pdo))
                     ->assertNotBookingParticipant($scopeId, $targetUserId);
             }
+            if ($roleSlug === 'verification_reviewer') {
+                $targetMfa = $this->pdo->prepare(
+                    "SELECT u.id FROM users u
+                     WHERE u.id = :target AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                       AND (
+                         EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id = u.id AND m.status = 'ACTIVE')
+                         OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id AND w.revoked_at IS NULL)
+                       )
+                     LIMIT 1"
+                );
+                $targetMfa->execute(['target' => $targetUserId]);
+                if (!is_string($targetMfa->fetchColumn())) {
+                    throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
+                }
+            }
             if ($scopeType === 'case' && $roleSlug === 'verification_reviewer') {
                 $case = $this->pdo->prepare('SELECT user_id FROM verification_cases WHERE id = :case_id LIMIT 1 FOR UPDATE');
                 $case->execute(['case_id' => $scopeId]);
@@ -76,24 +91,8 @@ final class RoleAssignmentService
                 if (!is_string($caseOwnerId)) {
                     throw new RuntimeException('The verification case scope does not exist.');
                 }
-                if (in_array($roleSlug, ['verification_reviewer', 'safety_reviewer'], true)
-                    && hash_equals($caseOwnerId, $targetUserId)) {
+                if (hash_equals($caseOwnerId, $targetUserId)) {
                     throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
-                }
-                if ($roleSlug === 'verification_reviewer') {
-                    $targetMfa = $this->pdo->prepare(
-                        "SELECT u.id FROM users u
-                         WHERE u.id = :target AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
-                           AND (
-                             EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id = u.id AND m.status = 'ACTIVE')
-                             OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id AND w.revoked_at IS NULL)
-                           )
-                         LIMIT 1"
-                    );
-                    $targetMfa->execute(['target' => $targetUserId]);
-                    if (!is_string($targetMfa->fetchColumn())) {
-                        throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
-                    }
                 }
             }
 
