@@ -97,12 +97,13 @@ final class VerificationQueueService
 
         $items = [];
         foreach ($rows as $row) {
-            $canReview = $globalReview || $this->authorization->allows(
+            $ownsCase = hash_equals($actor->userId, (string) $row['user_id']);
+            $canReview = !$ownsCase && ($globalReview || $this->authorization->allows(
                 $actor->userId,
                 'verification.review',
                 ['case_id' => (string) $row['id']],
                 $actor->authLevel
-            );
+            ));
             if (!$globalAssign && !$canReview) {
                 continue;
             }
@@ -163,11 +164,13 @@ final class VerificationQueueService
         $this->pdo->beginTransaction();
         try {
             $case = $this->pdo->prepare(
-                'SELECT status, assigned_reviewer_id FROM verification_cases WHERE id=:id FOR UPDATE'
+                'SELECT user_id, status, assigned_reviewer_id FROM verification_cases WHERE id=:id FOR UPDATE'
             );
             $case->execute(['id' => $caseId]);
             $caseRow = $case->fetch();
             if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)
+                || hash_equals((string) $caseRow['user_id'], $targetReviewerId)
+                || hash_equals((string) $caseRow['user_id'], $admin->userId)
                 || $caseRow['assigned_reviewer_id'] === $targetReviewerId) {
                 $this->pdo->rollBack();
                 return null;
@@ -236,11 +239,13 @@ final class VerificationQueueService
             }
 
             $case = $this->pdo->prepare(
-                'SELECT status, assigned_reviewer_id FROM verification_cases WHERE id=:id FOR UPDATE'
+                'SELECT user_id, status, assigned_reviewer_id FROM verification_cases WHERE id=:id FOR UPDATE'
             );
             $case->execute(['id' => $row['case_id']]);
             $caseRow = $case->fetch();
-            if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)) {
+            if (!is_array($caseRow) || !in_array($caseRow['status'], ['PENDING', 'NEEDS_REVIEW'], true)
+                || hash_equals((string) $caseRow['user_id'], $admin->userId)
+                || hash_equals((string) $caseRow['user_id'], (string) $row['target_reviewer_id'])) {
                 $this->pdo->rollBack();
                 return false;
             }
