@@ -93,7 +93,7 @@ return [
                 $pdo,
                 WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test'),
                 $sessions,
-                new MfaAttemptThrottle($pdo)
+                new MfaAttemptThrottle($pdo, 10)
             );
 
             $options = $service->beginRegistration($userId, $sessionId, $now);
@@ -337,6 +337,21 @@ return [
                 );
                 if ($service->completeAuthentication($failedToken, $badAssertion, $now) !== null) {
                     throw new RuntimeException('The WebAuthn verifier accepted a negative case: ' . $caseName);
+                }
+                $failedChallengeBytes = Base64UrlSafe::decodeNoPadding($failedOptions['challenge']);
+                $failedChallengeQuery = $pdo->prepare(
+                    'SELECT consumed_at FROM webauthn_challenges WHERE challenge_hash = :hash'
+                );
+                $failedChallengeQuery->execute(['hash' => hash('sha256', $failedChallengeBytes)]);
+                if (!is_string($failedChallengeQuery->fetchColumn())) {
+                    throw new RuntimeException('A rejected assertion must consume its WebAuthn challenge: ' . $caseName);
+                }
+                $failedAuthQuery = $pdo->prepare(
+                    'SELECT attempts FROM auth_challenges WHERE challenge_hash = :hash'
+                );
+                $failedAuthQuery->execute(['hash' => TokenDigest::hash($failedToken)]);
+                if ((int) $failedAuthQuery->fetchColumn() !== 1) {
+                    throw new RuntimeException('A rejected assertion must count against the persistent MFA attempt limit: ' . $caseName);
                 }
             }
 
