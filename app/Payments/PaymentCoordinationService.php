@@ -131,7 +131,8 @@ final class PaymentCoordinationService
             || trim($terms['balance_due_condition'] ?? '') === ''
             || trim($terms['cancellation_terms'] ?? '') === ''
             || trim($terms['reschedule_terms'] ?? '') === ''
-            || trim($terms['refund_terms'] ?? '') === '') {
+            || trim($terms['refund_terms'] ?? '') === ''
+            || stripos($terms['balance_due_condition'], 'after the scheduled appointment and completion of the agreed service') === false) {
             throw new DomainException('Agreed payment terms are incomplete.');
         }
         $this->policy->assertDeposit((int) $terms['total_amount_minor'], (int) $terms['deposit_amount_minor']);
@@ -240,7 +241,7 @@ final class PaymentCoordinationService
         $approvalQuery = $this->pdo->prepare(
             "SELECT * FROM payment_method_approvals WHERE id = :id AND status = 'APPROVED'
              AND jurisdiction_code = :jurisdiction AND legal_entity = :entity
-             AND activity_scope = :scope AND effective_at <= :now AND expires_at > :now LIMIT 1"
+             AND activity_scope = :scope AND effective_at <= :now AND expires_at > :now LIMIT 1 FOR UPDATE"
         );
         $date = gmdate('Y-m-d H:i:s', $now);
         $approvalQuery->execute([
