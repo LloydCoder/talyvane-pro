@@ -28,7 +28,8 @@ final class ViewRenderer
         ],
     ];
 
-    public function render(string $name): string
+    /** @param list<array{method_code:string,provider_name:string,asset_url:string,alt_text:string}> $paymentMethodLogos */
+    public function render(string $name, array $paymentMethodLogos = []): string
     {
         if (!array_key_exists($name, self::PAGES)) {
             throw new InvalidArgumentException('Unknown presentation view.');
@@ -37,6 +38,10 @@ final class ViewRenderer
         $pageTitle = self::PAGES[$name]['title'];
         $pageDescription = self::PAGES[$name]['description'];
         $currentYear = date('Y');
+        $paymentMethodLogos = array_values(array_filter($paymentMethodLogos, static fn (mixed $item): bool => is_array($item)
+            && isset($item['asset_url'], $item['alt_text'])
+            && is_string($item['asset_url']) && is_string($item['alt_text'])
+            && preg_match('/\\A\\/assets\\/payment-methods\\/[a-z0-9][a-z0-9._-]{0,127}\\.(?:png|webp)\\z/D', $item['asset_url']) === 1));
         $bufferLevel = ob_get_level();
 
         ob_start();
