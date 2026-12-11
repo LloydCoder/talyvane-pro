@@ -146,6 +146,27 @@ final class PaymentCoordinationService
         return $id;
     }
 
+    public function clientPaymentTerms(string $sessionToken, string $termsId, ?int $now = null): array
+    {
+        $now ??= time();
+        $identity = $this->sessions->authenticate($sessionToken, $now);
+        if ($identity === null) {
+            throw new DomainException('Authentication is required.');
+        }
+        $query = $this->pdo->prepare(
+            'SELECT id, booking_id, currency_code, total_amount_minor, deposit_amount_minor,
+                    deposit_due_at, balance_due_condition, cancellation_terms, reschedule_terms,
+                    refund_terms, policy_version, acknowledged_at
+             FROM booking_payment_terms WHERE id = :id AND client_user_id = :client LIMIT 1'
+        );
+        $query->execute(['id' => $termsId, 'client' => $identity->userId]);
+        $terms = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($terms)) {
+            throw new DomainException('Payment terms are unavailable.');
+        }
+        return $terms;
+    }
+
     public function acknowledgeTerms(string $sessionToken, string $termsId, ?int $now = null): void
     {
         $now ??= time();
@@ -320,6 +341,27 @@ final class PaymentCoordinationService
         ]);
         $this->audit($identity->userId, (string) $row['booking_id'], $instructionId, 'RECEIPT_SUBMITTED', ['receipt_id' => $id, 'amount_minor' => $amountMinor, 'currency' => $currencyCode], $date);
         return $id;
+    }
+
+    public function adminReceiptDetail(string $sessionToken, string $receiptId, ?int $now = null): array
+    {
+        $now ??= time();
+        $actor = $this->requireAdministrator($sessionToken, 'payment.receipt.review', $now);
+        $query = $this->pdo->prepare(
+            'SELECT id, booking_id, instruction_id, amount_minor, currency_code,
+                    reference_ciphertext, key_version, status, created_at
+             FROM payment_receipt_submissions WHERE id = :id LIMIT 1'
+        );
+        $query->execute(['id' => $receiptId]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            throw new DomainException('Receipt was not found.');
+        }
+        $reference = $this->cipher->decrypt((string) $row['reference_ciphertext'], (string) $row['key_version'], (string) $row['booking_id']);
+        $this->audit($actor->userId, (string) $row['booking_id'], (string) $row['instruction_id'], 'RECEIPT_ACCESSED_FOR_REVIEW', ['receipt_id' => $receiptId], gmdate('Y-m-d H:i:s', $now));
+        unset($row['reference_ciphertext'], $row['key_version']);
+        $row['reference'] = $reference;
+        return $row;
     }
 
     public function reviewReceipt(string $sessionToken, string $receiptId, bool $verified, string $reasonCode, ?int $now = null): void
