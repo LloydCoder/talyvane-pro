@@ -28,6 +28,7 @@ final class MarketPolicyService
 
     public function decision(string $jurisdictionCode, string $serviceCode, ?int $now = null): MarketPolicyDecision
     {
+        $now ??= time();
         if ($jurisdictionCode === '' || $jurisdictionCode !== trim($jurisdictionCode)
             || strlen($jurisdictionCode) > 32
             || !preg_match('/^[A-Z0-9-]+$/D', $jurisdictionCode)) {
@@ -74,7 +75,7 @@ final class MarketPolicyService
         }
         if (!is_string($row['version_id']) || !is_string($row['approved_by'])
             || !is_string($row['created_by']) || hash_equals($row['created_by'], $row['approved_by'])
-            || $row['approved_at'] === null || (string) $row['approved_at'] > gmdate('Y-m-d H:i:s', $now ?? time())) {
+            || $row['approved_at'] === null || (string) $row['approved_at'] > gmdate('Y-m-d H:i:s', $now)) {
             return MarketPolicyDecision::deny('POLICY_APPROVAL_INVALID');
         }
         if ((int) $row['enabled'] !== 1) {
@@ -83,7 +84,7 @@ final class MarketPolicyService
         if (!is_string($row['legal_evidence_reference']) || trim($row['legal_evidence_reference']) === ''
             || !is_string($row['legal_reviewed_by']) || trim($row['legal_reviewed_by']) === ''
             || $row['legal_reviewed_at'] === null || $row['legal_evidence_expires_at'] === null
-            || (string) $row['legal_reviewed_at'] > gmdate('Y-m-d H:i:s', $now ?? time())
+            || (string) $row['legal_reviewed_at'] > gmdate('Y-m-d H:i:s', $now)
             || (string) $row['legal_reviewed_at'] > (string) $row['effective_from']
             || (string) $row['legal_evidence_expires_at'] <= (string) $row['effective_from']
             || ($row['effective_until'] !== null
@@ -91,7 +92,7 @@ final class MarketPolicyService
             return MarketPolicyDecision::deny('LEGAL_EVIDENCE_MISSING');
         }
 
-        $nowDate = gmdate('Y-m-d H:i:s', $now ?? time());
+        $nowDate = gmdate('Y-m-d H:i:s', $now);
         if ((string) $row['effective_from'] > $nowDate
             || ($row['effective_until'] !== null && (string) $row['effective_until'] <= $nowDate)) {
             return MarketPolicyDecision::deny('POLICY_OUTSIDE_EFFECTIVE_WINDOW');
