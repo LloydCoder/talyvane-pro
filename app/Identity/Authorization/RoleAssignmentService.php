@@ -80,6 +80,21 @@ final class RoleAssignmentService
                     && hash_equals($caseOwnerId, $targetUserId)) {
                     throw new RuntimeException('A verification case owner cannot receive a reviewer role for their own case.');
                 }
+                if ($roleSlug === 'verification_reviewer') {
+                    $targetMfa = $this->pdo->prepare(
+                        "SELECT u.id FROM users u
+                         WHERE u.id = :target AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+                           AND (
+                             EXISTS (SELECT 1 FROM mfa_methods m WHERE m.user_id = u.id AND m.status = 'ACTIVE')
+                             OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id AND w.revoked_at IS NULL)
+                           )
+                         LIMIT 1"
+                    );
+                    $targetMfa->execute(['target' => $targetUserId]);
+                    if (!is_string($targetMfa->fetchColumn())) {
+                        throw new RuntimeException('Verification reviewers must have an active MFA factor before assignment.');
+                    }
+                }
             }
 
             $secondApproverId = null;
