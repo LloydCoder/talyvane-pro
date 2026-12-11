@@ -194,7 +194,8 @@ try {
                 $applicationUrl
             ))->register($router);
             if (Config::bool('PAYMENT_COORDINATION_ENABLED', false)) {
-                $payments = new PaymentCoordinationService($pdo, $sessions, $authorization, $payloadCipher);
+                $paymentPayloadCipher = new PaymentPayloadCipher($payloadKeyring, Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''));
+                $payments = new PaymentCoordinationService($pdo, $sessions, $authorization, $paymentPayloadCipher);
                 (new PaymentCoordinationHttpController($payments, $sessions, $applicationUrl))->register($router);
             }
         }
