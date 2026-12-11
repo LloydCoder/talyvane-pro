@@ -97,6 +97,15 @@ return [
                 throw new RuntimeException('Passkey creation options must require UV, discoverable credentials and none attestation.');
             }
 
+            try {
+                $service->beginRegistration($userId, $grant->sessionId, $now + 301);
+                throw new RuntimeException('A stale auth-level-2 session was allowed to add a passkey.');
+            } catch (RuntimeException $exception) {
+                if (!str_contains($exception->getMessage(), 'Recent MFA authentication')) {
+                    throw $exception;
+                }
+            }
+
             $challengeBytes = Base64UrlSafe::decodeNoPadding($options['challenge']);
             $storedChallenge = $pdo->prepare(
                 "SELECT session_id, purpose, challenge_hash, expires_at FROM webauthn_challenges
