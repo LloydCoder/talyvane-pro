@@ -35,6 +35,13 @@ final class PaymentCoordinationPolicy
         }
     }
 
+    public function assertIndependentApproval(string $submitterUserId, string $approverUserId): void
+    {
+        if ($submitterUserId === '' || $approverUserId === '' || hash_equals($submitterUserId, $approverUserId)) {
+            throw new DomainException('A different MFA-authenticated administrator must approve the submitted provider evidence.');
+        }
+    }
+
     public function assertDeposit(int $totalMinor, int $depositMinor): void
     {
         if ($totalMinor < 1 || $totalMinor > 9000000000000000

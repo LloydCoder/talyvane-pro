@@ -45,6 +45,18 @@ return [
             throw new RuntimeException('An incomplete, mismatched or expired approval was accepted.');
         }
     },
+    'provider approval activation requires a different administrator from the submitter' => static function (): void {
+        $policy = new PaymentCoordinationPolicy();
+        $policy->assertIndependentApproval('admin-submitter', 'admin-reviewer');
+        foreach ([['admin-same', 'admin-same'], ['', 'admin-reviewer'], ['admin-submitter', '']] as [$submitter, $reviewer]) {
+            try {
+                $policy->assertIndependentApproval($submitter, $reviewer);
+            } catch (DomainException) {
+                continue;
+            }
+            throw new RuntimeException('Provider approval was accepted without an independent reviewer.');
+        }
+    },
     'eligible advance booking deposit must be at least fifty percent using integer minor units' => static function (): void {
         $policy = new PaymentCoordinationPolicy();
         foreach ([[10000, 5000], [10001, 5001], [1, 1]] as [$total, $deposit]) {

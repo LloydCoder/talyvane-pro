@@ -16,6 +16,7 @@ return new class implements Migration {
                 legal_entity VARCHAR(190) NOT NULL,
                 activity_scope VARCHAR(500) NOT NULL,
                 evidence_reference VARCHAR(512) NOT NULL,
+                submitted_by CHAR(36) NOT NULL,
                 policy_version VARCHAR(32) NOT NULL,
                 status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
                 effective_at DATETIME NOT NULL,
@@ -25,6 +26,8 @@ return new class implements Migration {
                 created_at DATETIME NOT NULL,
                 updated_at DATETIME NOT NULL,
                 KEY idx_payment_approval_scope (method_code, jurisdiction_code, status, effective_at, expires_at),
+                KEY idx_payment_approval_submitter (submitted_by, status),
+                CONSTRAINT fk_payment_approval_submitter FOREIGN KEY (submitted_by) REFERENCES users(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_payment_approval_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
             "CREATE TABLE booking_payment_terms (

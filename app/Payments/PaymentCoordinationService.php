@@ -60,21 +60,58 @@ final class PaymentCoordinationService
         $insert = $this->pdo->prepare(
             "INSERT INTO payment_method_approvals
              (id, method_code, provider_name, jurisdiction_code, legal_entity, activity_scope,
-              evidence_reference, policy_version, status, effective_at, expires_at, reviewed_by,
-              reviewed_at, created_at, updated_at)
+              evidence_reference, submitted_by, policy_version, status, effective_at, expires_at,
+              reviewed_by, reviewed_at, created_at, updated_at)
              VALUES (:id, :method, :provider, :jurisdiction, :entity, :scope, :evidence,
-              :version, 'APPROVED', :effective, :expires, :reviewer, :reviewed, :created, :updated)"
+              :submitter, :version, 'PENDING', :effective, :expires, NULL, NULL, :created, :updated)"
         );
         $insert->execute([
             'id' => $id, 'method' => $input['method_code'], 'provider' => $provider,
             'jurisdiction' => $input['jurisdiction_code'], 'entity' => trim($input['legal_entity']),
             'scope' => trim($input['activity_scope']), 'evidence' => trim($input['evidence_reference']),
-            'version' => trim($input['policy_version']), 'effective' => $input['effective_at'],
-            'expires' => $input['expires_at'], 'reviewer' => $actor->userId,
-            'reviewed' => $date, 'created' => $date, 'updated' => $date,
+            'submitter' => $actor->userId, 'version' => trim($input['policy_version']),
+            'effective' => $input['effective_at'], 'expires' => $input['expires_at'],
+            'created' => $date, 'updated' => $date,
         ]);
         $this->audit($actor->userId, null, null, 'APPROVAL_RECORDED', ['approval_id' => $id, 'method_code' => $input['method_code'], 'jurisdiction' => $input['jurisdiction_code']], $date);
         return $id;
+    }
+
+    public function approveApproval(string $sessionToken, string $approvalId, ?int $now = null): void
+    {
+        $this->withinTransaction(function () use ($sessionToken, $approvalId, $now): void {
+            $now ??= time();
+            $actor = $this->requireAdministrator($sessionToken, 'payment.approval.manage', $now);
+            $query = $this->pdo->prepare(
+                "SELECT submitted_by, status, method_code, jurisdiction_code, legal_entity, activity_scope,
+                        evidence_reference, policy_version, effective_at, expires_at
+                 FROM payment_method_approvals WHERE id = :id LIMIT 1 FOR UPDATE"
+            );
+            $query->execute(['id' => $approvalId]);
+            $approval = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($approval) || $approval['status'] !== 'PENDING') {
+                throw new DomainException('Pending payment approval was not found.');
+            }
+            $this->policy->assertIndependentApproval((string) $approval['submitted_by'], $actor->userId);
+            $this->policy->assertApproval($approval, $now);
+            $date = gmdate('Y-m-d H:i:s', $now);
+            $update = $this->pdo->prepare(
+                "UPDATE payment_method_approvals
+                 SET status = 'APPROVED', reviewed_by = :reviewer, reviewed_at = :reviewed, updated_at = :updated
+                 WHERE id = :id AND status = 'PENDING' AND submitted_by <> :reviewer"
+            );
+            $update->execute(['reviewer' => $actor->userId, 'reviewed' => $date, 'updated' => $date, 'id' => $approvalId]);
+            if ($update->rowCount() !== 1) {
+                throw new DomainException('Independent payment approval could not be recorded.');
+            }
+            $this->audit($actor->userId, null, null, 'APPROVAL_ACTIVATED', [
+                'approval_id' => $approvalId,
+                'method_code' => $approval['method_code'],
+                'jurisdiction' => $approval['jurisdiction_code'],
+                'submitted_by' => $approval['submitted_by'],
+                'evidence_reference' => $approval['evidence_reference'],
+            ], $date);
+        });
     }
 
     public function suspendApproval(string $sessionToken, string $approvalId, string $reasonCode, ?int $now = null): void

@@ -40,6 +40,11 @@ return [
             }
         }
 
+        $approvalColumns = $pdo->query('SHOW COLUMNS FROM payment_method_approvals')->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('submitted_by', $approvalColumns, true)) {
+            throw new RuntimeException('Payment approvals must record the submitting administrator for independent review.');
+        }
+
         $instructionColumns = $pdo->query('SHOW COLUMNS FROM private_payment_instructions')->fetchAll(PDO::FETCH_COLUMN);
         foreach (['instruction_ciphertext', 'key_version', 'recipient_user_id', 'expires_at', 'revoked_at', 'approval_id'] as $column) {
             if (!in_array($column, $instructionColumns, true)) {
