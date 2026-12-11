@@ -246,7 +246,7 @@ try {
 
         if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
             $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
-            (new AdminHttpController($dashboard, $applicationUrl))->register($router);
+            (new AdminHttpController($dashboard, $applicationUrl, paymentCoordinationEnabled: $paymentDisplayEnabled))->register($router);
 
             $moderation = new ProfileModerationService($pdo, $sessions, $authorization);
             $publication = new ProfilePublicationService($pdo, $sessions, $authorization);
