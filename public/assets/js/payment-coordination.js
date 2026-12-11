@@ -69,6 +69,25 @@
     }
   };
 
+  const loadActiveApprovals = async () => {
+    const target = document.querySelector('[data-payment-active-approvals]');
+    if (!target) return;
+    try {
+      const result = await request('/admin/payments/approvals/active');
+      target.replaceChildren();
+      if (!result.approvals.length) target.append(node('p', 'No currently effective provider approvals.'));
+      for (const approval of result.approvals) {
+        const card = node('article', undefined, 'payment-list-card');
+        card.append(node('h3', approval.provider_name + ' · ' + approval.method_code));
+        card.append(node('p', approval.legal_entity + ' · ' + approval.jurisdiction_code));
+        card.append(node('p', approval.activity_scope));
+        card.append(node('p', 'Expires: ' + approval.expires_at + ' UTC'));
+        addButton(card, 'Suspend approval', 'suspend-approval', approval.id);
+        target.append(card);
+      }
+    } catch (error) { target.replaceChildren(node('p', error.message)); }
+  };
+
   const loadReceipts = async () => {
     const target = document.querySelector('[data-payment-receipts]');
     if (!target) return;
@@ -238,6 +257,7 @@
     if (!button) return;
     if (button.dataset.paymentRefresh) {
       if (button.dataset.paymentRefresh === 'approvals') await loadApprovals();
+      if (button.dataset.paymentRefresh === 'active-approvals') await loadActiveApprovals();
       if (button.dataset.paymentRefresh === 'receipts') await loadReceipts();
       if (button.dataset.paymentRefresh === 'terms') await loadClientTerms();
       if (button.dataset.paymentRefresh === 'instructions') await loadClientInstructions();
@@ -249,6 +269,12 @@
         const data = new FormData(); data.set('review_reason', 'INDEPENDENT_WRITTEN_APPROVAL_REVIEW');
         await post('/admin/payments/approvals/' + encodeURIComponent(id) + '/approve', data);
         setFeedback('Approval independently recorded.'); await loadApprovals();
+      }
+      if (button.dataset.action === 'suspend-approval') {
+        const data = new FormData(); data.set('reason_code', 'ADMIN_REQUESTED_SUSPENSION');
+        await post('/admin/payments/approvals/' + encodeURIComponent(id) + '/suspend', data);
+        setFeedback('Approval suspended and its active instructions revoked.');
+        await loadActiveApprovals();
       }
       if (button.dataset.action === 'open-receipt') await openReceipt(id);
       if (button.dataset.action === 'open-terms') await openTerms(id);
@@ -267,6 +293,7 @@
   });
 
   loadApprovals();
+  loadActiveApprovals();
   loadReceipts();
   loadClientTerms();
   loadClientInstructions();
