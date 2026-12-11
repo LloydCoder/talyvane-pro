@@ -20,7 +20,18 @@ final class MigrationRunner {
    $name=basename($file,'.php'); if(preg_match('/^\d{14}_[a-z0-9_]+$/D',$name)!==1)throw new RuntimeException('Invalid migration filename: '.$name);
    $checksum=hash_file('sha256',$file); if(!is_string($checksum))throw new RuntimeException('Unable to checksum migration: '.$name);
    $q=$this->pdo->prepare('SELECT checksum FROM '.self::LEDGER.' WHERE migration=:name');$q->execute(['name'=>$name]);$stored=$q->fetchColumn();
-   if(is_string($stored)){if(!hash_equals($stored,$checksum))throw new RuntimeException('Applied migration checksum changed: '.$name);continue;}
+   if(is_string($stored)){
+    if(hash_equals($stored,$checksum))continue;
+    $migration=require $file;
+    if(!$migration instanceof ResumableMigration)throw new RuntimeException('Applied migration checksum changed: '.$name);
+    try{
+     $migration->up($this->pdo);
+     $update=$this->pdo->prepare('UPDATE '.self::LEDGER.' SET checksum=:checksum WHERE migration=:name');
+     $update->execute(['checksum'=>$checksum,'name'=>$name]);
+     $done[]=$name;
+     continue;
+    }catch(Throwable $e){throw new RuntimeException('Resumable migration repair failed: '.$name.'. Cause: '.$e->getMessage(),0,$e);}
+   }
    $migration=require $file;if(!$migration instanceof Migration)throw new RuntimeException('Migration must return Migration: '.$name);
    $start=hrtime(true);$transactional=$migration->isTransactional();if($transactional)$this->pdo->beginTransaction();
    try{$migration->up($this->pdo);$insert=$this->pdo->prepare('INSERT INTO '.self::LEDGER.' (migration,checksum,batch,execution_ms) VALUES (:name,:checksum,:batch,:duration)');
