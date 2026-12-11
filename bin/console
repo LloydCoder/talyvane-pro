@@ -71,6 +71,15 @@ try{
   $count=(new BookingOfferService($pdo,new AuthorizationService($pdo)))->expireDue(50);
   fwrite(STDOUT,"Expired offers processed: ".$count.PHP_EOL);exit(0);
  }
+ if($command==='payment:notifications:dispatch'){
+  if(!Config::bool('PAYMENT_COORDINATION_ENABLED', false)||!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Payment coordination is disabled.\\n");exit(1);}
+  $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+  $transport=new NativePhpMailTransport(Config::string('MAIL_FROM_ADDRESS'),Config::string('MAIL_FROM_NAME','Maison Privé'));
+  $dispatcher=new PaymentNotificationOutboxDispatcher($pdo,$transport);
+  $count=$dispatcher->dispatch(10);
+  fwrite(STDOUT,"Generic payment notifications sent: ".$count.PHP_EOL);
+  exit(0);
+ }
  if($command==='booking:notifications:dispatch'){
   if(!Config::bool('BOOKING_WORKFLOWS_ENABLED', false)||!Config::bool('CONCIERGE_OPERATIONS_ENABLED', false)){fwrite(STDERR,"Booking workflows are disabled.\n");exit(1);}
   $pdo=PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
