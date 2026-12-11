@@ -1,6 +1,6 @@
 # Phase 7 — Payment Policy and Private Manual Payment Coordination
 
-**Status:** Discovery and implementation charter opened 11 December 2026. No payment methods are enabled by this charter.
+**Status:** Implementation delivered on the Phase 7 branch; no payment methods are enabled. Merge and external release approvals remain separate gates.
 
 ## Objective
 
@@ -21,15 +21,16 @@ Implement the founder-approved payment presentation and private manual instructi
 ### 7.1 Public policy and footer
 
 - Add the Payment Methods & Policy content to all public frontend pages through the shared layout.
-- Render only approved, jurisdiction-scoped method marks.
-- Keep all methods hidden by default until approval evidence is recorded.
+- Render only approved, jurisdiction-scoped method marks whose local assets and brand-licence evidence are independently approved and integrity-checked.
+- Keep all methods hidden by default until provider, legal, activity and brand-asset approvals are recorded. No approved assets means no marks are rendered.
 - Explain that arrangements and instructions are provided privately by administration.
 - Preserve responsive, accessible design and noindex preview behavior.
 
 ### 7.2 Method approval registry
 
-- Store method/provider, jurisdiction, legal entity, business/activity scope, approval evidence reference, policy version, effective/expiry dates, reviewer and activation state.
-- Require explicit MFA-gated administrator approval to activate or suspend a method.
+- Store method/provider, jurisdiction, legal entity, business/activity scope, written approval evidence reference, policy version, effective/expiry dates, submitter and reviewer.
+- Require submission by an MFA-gated administrator and independent approval by a different MFA-gated super administrator; the submitter cannot approve their own record.
+- Store optional brand marks only with an approved local PNG/WebP asset path, exact SHA-256, alt text and written brand-licence evidence. Public rendering rechecks approval scope, validity, asset path, MIME type and file hash.
 - Fail closed on missing, expired, withdrawn or mismatched approvals.
 - Never infer that Stripe, PayPal, Zelle, card networks, banks or crypto providers accept the business model.
 
@@ -64,7 +65,7 @@ Legal classification, approved jurisdiction/activity matrix, provider written ap
 ## Definition of done
 
 - Shared footer displays the policy on all public pages.
-- Approved provider marks are controlled by a tested fail-closed registry.
+- Approved provider marks are controlled by a tested fail-closed approval and asset-integrity query; missing, unlicensed, mismatched or tampered assets are omitted.
 - Admin-only instruction issuance, recipient-only retrieval, revocation and expiry work end to end.
 - Deposit terms, acknowledgements, receipt submission and manual verification are auditable.
 - Authorization, MFA, encryption, privacy, CSRF, idempotency, expiry, concurrency and accessibility tests pass on PHP 8.5 and 8.6.
@@ -73,4 +74,4 @@ Legal classification, approved jurisdiction/activity matrix, provider written ap
 
 ## Phase boundary
 
-Phase 6 is complete and merged. Phase 7 begins with this charter. Implementation must preserve the no-public-payment-details and no-unapproved-provider constraints.
+Phase 6 is implementation-complete and merged. Phase 7 implementation is delivered on PR #18. No payment method or provider mark is active until written provider, legal, jurisdiction, activity and brand-asset approvals exist. Implementation must preserve the no-public-payment-details and no-unapproved-provider constraints.

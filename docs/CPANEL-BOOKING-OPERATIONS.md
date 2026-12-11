@@ -54,13 +54,15 @@ After all gates are approved, create separate cron entries using the actual PHP 
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:offers:expire >> /home/ACCOUNT/private/logs/booking-offers-expire.log 2>&1
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:availability:expire >> /home/ACCOUNT/private/logs/booking-availability-expire.log 2>&1
 * * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:notifications:dispatch >> /home/ACCOUNT/private/logs/booking-notifications.log 2>&1
+# Add only after PAYMENT_COORDINATION_ENABLED=true and all Phase 7 release gates are signed off:
+* * * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console payment:notifications:dispatch >> /home/ACCOUNT/private/logs/payment-notifications.log 2>&1
 15 2 * * * cd /home/ACCOUNT/private/talyvane-pro && /path/to/php bin/console booking:privacy:retention >> /home/ACCOUNT/private/logs/booking-retention.log 2>&1
 ```
 
 - Offer expiry and availability expiry are idempotent and bounded to 50 rows per invocation.
 - Notification dispatch is bounded to 10 messages per invocation. It returns exit code 2 if the outbox has terminal `FAILED` records; monitor this as an alert condition.
 - Retention is destructive and must not be scheduled until the approved retention schedule and legal-hold process are active. It purges eligible private booking payloads, not complete user accounts or all related personal data.
-- `booking:payload:rotate` is a controlled maintenance command, not a routine cron job. Run it only after adding the new key to the keyring and changing the active key version; retain old keys until the rotation is verified and backup-retention obligations are met.
+- `booking:payload:rotate` and `payment:payload:rotate` are controlled maintenance commands, not routine cron jobs. Run it only after adding the new key to the keyring and changing the active key version; retain old keys until the rotation is verified and backup-retention obligations are met.
 
 The cron entries above are templates only. They have not been installed on a live cPanel account.
 

@@ -74,7 +74,8 @@ final class PublicProfileQueryService
                         AND a.retention_status='ACTIVE' AND pm.approved_at IS NOT NULL
                         AND a.uploader_user_id=p.owner_user_id
                         AND g.subject_user_id=p.owner_user_id AND g.purpose='PROFILE_PUBLICATION'
-                        AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :rights_expiry)
+                        AND (g.revoked_at IS NULL OR g.revoked_at > :rights_revoked)
+                        AND (g.expires_at IS NULL OR g.expires_at > :rights_expiry)
                         AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                         AND EXISTS (SELECT 1 FROM media_renditions rd WHERE rd.asset_id=a.id
                             AND rd.revoked_at IS NULL AND rd.rendition_type='PUBLIC')
@@ -88,6 +89,7 @@ final class PublicProfileQueryService
         );
         $mediaGate->execute([
             'rights_expiry' => $timestamp,
+            'rights_revoked' => $timestamp,
             'profile_slug' => $slug,
             'revision_slug' => $slug,
         ]);
@@ -108,11 +110,12 @@ final class PublicProfileQueryService
                AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                AND g.subject_user_id=(SELECT owner_user_id FROM companion_profiles WHERE slug=:slug3)
                AND a.uploader_user_id=g.subject_user_id AND g.purpose='PROFILE_PUBLICATION'
-               AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :media_now)
+               AND (g.revoked_at IS NULL OR g.revoked_at > :media_revoked)
+               AND (g.expires_at IS NULL OR g.expires_at > :media_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
              ORDER BY pm.is_cover DESC, pm.sort_order ASC"
         );
-        $media->execute(['slug' => $slug, 'slug2' => $slug, 'slug3' => $slug, 'media_now' => $timestamp]);
+        $media->execute(['slug' => $slug, 'slug2' => $slug, 'slug3' => $slug, 'media_now' => $timestamp, 'media_revoked' => $timestamp]);
         $items = [];
         foreach ($media->fetchAll() as $item) {
             $items[] = [

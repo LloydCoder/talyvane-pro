@@ -548,6 +548,9 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            $paymentCoordinationMigration = require $migrationDirectory . '20261211060000_create_payment_coordination.php';
+            $paymentCoordinationMigration->down($pdo);
+            // Phase 7 payment tables reference booking_requests and users, so remove them first.
             $csrfTokenMigration = require $migrationDirectory . '20261210290000_create_session_csrf_tokens.php';
             $csrfTokenMigration->down($pdo);
             $outboxDeadLetterMigration = require $migrationDirectory . '20261210280000_add_booking_outbox_dead_letter_metadata.php';
@@ -591,6 +594,8 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211060000_create_payment_coordination',
+                '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
                 '20261210280000_add_booking_outbox_dead_letter_metadata',
                 '20261210270000_add_booking_private_retention_controls',

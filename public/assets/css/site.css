@@ -1171,3 +1171,6 @@ p {
         transform: none;
     }
 }
+
+/* Approved payment marks are emitted only by the integrity-checked approval query. */
+.footer-payment-logos{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:18px}.footer-payment-logos img{display:block;width:auto;max-width:92px;height:30px;object-fit:contain;filter:grayscale(1);opacity:.82}

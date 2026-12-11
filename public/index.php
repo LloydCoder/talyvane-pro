@@ -66,6 +66,10 @@ use Talyvane\Identity\Session\SessionService;
 use Talyvane\Identity\Verification\VerificationQueueService;
 use Talyvane\Identity\Verification\VerificationService;
 use Talyvane\Presentation\ViewRenderer;
+use Talyvane\Payments\PaymentCoordinationService;
+use Talyvane\Payments\PublicPaymentMethodLogoQuery;
+use Talyvane\Payments\PaymentPayloadCipher;
+use Talyvane\Payments\Http\PaymentCoordinationHttpController;
 
 require dirname(__DIR__) . '/app/Core/Autoload.php';
 
@@ -77,13 +81,29 @@ SecurityHeaders::apply();
 
 try {
     $request = Request::fromGlobals();
+    $publicPaymentMethodLogos = [];
+    $sharedPdo = null;
+    $paymentDisplayEnabled = Config::bool('PAYMENT_COORDINATION_ENABLED', false)
+        && Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)
+        && Config::bool('BOOKING_WORKFLOWS_ENABLED', false)
+        && Config::bool('CONCIERGE_OPERATIONS_ENABLED', false);
+    $paymentJurisdiction = strtoupper(trim(Config::string('PAYMENT_PUBLIC_JURISDICTION', '')));
+    $paymentLegalEntity = trim(Config::string('PAYMENT_PUBLIC_LEGAL_ENTITY', ''));
+    $paymentActivityScope = trim(Config::string('PAYMENT_PUBLIC_ACTIVITY_SCOPE', ''));
+    if ($paymentDisplayEnabled && $paymentJurisdiction !== '' && $paymentLegalEntity !== '' && $paymentActivityScope !== '') {
+        $sharedPdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $publicPaymentMethodQuery = new PublicPaymentMethodLogoQuery($sharedPdo, dirname(__DIR__) . '/public');
+        $publicPaymentMethodLogos = $publicPaymentMethodQuery->approved(
+            $paymentJurisdiction, $paymentLegalEntity, $paymentActivityScope
+        );
+    }
     $views = new ViewRenderer();
     $router = new Router();
-    $router->get('/', static function (Request $request) use ($views): Response {
-        return Response::html($views->render('home'));
+    $router->get('/', static function (Request $request) use ($views, $publicPaymentMethodLogos): Response {
+        return Response::html($views->render('home', $publicPaymentMethodLogos));
     });
-    $router->get('/services', static function (Request $request) use ($views): Response {
-        return Response::html($views->render('services'));
+    $router->get('/services', static function (Request $request) use ($views, $publicPaymentMethodLogos): Response {
+        return Response::html($views->render('services', $publicPaymentMethodLogos));
     });
 
     if (Config::bool('IDENTITY_PUBLIC_ENDPOINTS_ENABLED', false)) {
@@ -97,7 +117,7 @@ try {
         ) {
             throw new RuntimeException('Public identity endpoints require an HTTPS application URL in production.');
         }
-        $pdo = PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
+        $pdo = $sharedPdo ?? PdoConnectionFactory::connect(DatabaseConfig::fromEnvironment());
         $sessions = new SessionService($pdo);
         $notifier = new IdentityLinkNotifier(
             new NativePhpMailTransport(
@@ -193,6 +213,11 @@ try {
                 $activityPolicyVersion,
                 $applicationUrl
             ))->register($router);
+            if (Config::bool('PAYMENT_COORDINATION_ENABLED', false)) {
+                $paymentPayloadCipher = new PaymentPayloadCipher($payloadKeyring, Config::string('BOOKING_PAYLOAD_ACTIVE_KEY_VERSION', ''));
+                $payments = new PaymentCoordinationService($pdo, $sessions, $authorization, $paymentPayloadCipher);
+                (new PaymentCoordinationHttpController($payments, $sessions, $applicationUrl))->register($router);
+            }
         }
         $configuredMediaPath = trim(Config::string('PRIVATE_MEDIA_STORAGE_PATH', 'var/private-media'));
         $privateMediaRoot = str_starts_with($configuredMediaPath, DIRECTORY_SEPARATOR)
@@ -221,7 +246,7 @@ try {
 
         if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
             $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
-            (new AdminHttpController($dashboard, $applicationUrl))->register($router);
+            (new AdminHttpController($dashboard, $applicationUrl, paymentCoordinationEnabled: $paymentDisplayEnabled))->register($router);
 
             $moderation = new ProfileModerationService($pdo, $sessions, $authorization);
             $publication = new ProfilePublicationService($pdo, $sessions, $authorization);
@@ -293,7 +318,7 @@ try {
 
     $response = $router->dispatch($request);
     if ($response->status() === 404) {
-        $notFound = Response::html($views->render('not-found'), 404);
+        $notFound = Response::html($views->render('not-found', $publicPaymentMethodLogos), 404);
         $response = $request->method() === 'HEAD'
             ? new Response('', 404, $notFound->headers())
             : $notFound;
