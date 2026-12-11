@@ -26,12 +26,13 @@ final class PaymentCoordinationService
     public function publicApprovedMethods(string $jurisdictionCode, string $legalEntity, string $activityScope, ?int $now = null): array
     {
         $now ??= time();
-        if (preg_match('/\A[A-Z]{2}\z/D', $jurisdictionCode) !== 1) {
+        if (preg_match('/\A[A-Z]{2}\z/D', $jurisdictionCode) !== 1 || trim($legalEntity) === '' || trim($activityScope) === '') {
             return [];
         }
         $query = $this->pdo->prepare(
             "SELECT DISTINCT method_code, provider_name FROM payment_method_approvals
-             WHERE jurisdiction_code = :jurisdiction AND status = 'APPROVED'
+             WHERE jurisdiction_code = :jurisdiction AND legal_entity = :entity
+               AND activity_scope = :scope AND status = 'APPROVED'
                AND effective_at <= :now AND expires_at > :now
              ORDER BY method_code, provider_name"
         );
@@ -103,7 +104,8 @@ final class PaymentCoordinationService
             throw new DomainException('Payment terms can only be prepared for a confirmed booking.');
         }
         if (!preg_match('/\A[A-Z]{3}\z/D', $terms['currency_code'] ?? '')
-            || !preg_match('/\A[A-Z0-9._ -]{2,190}\z/iD', trim($terms['legal_entity'] ?? ''))
+            || trim($terms['legal_entity'] ?? '') === '' || strlen($terms['legal_entity']) > 190
+            || preg_match('/[\x00-\x1F]/', $terms['legal_entity']) === 1
             || strlen($terms['balance_due_condition'] ?? '') > 255
             || strlen($terms['cancellation_terms'] ?? '') > 4000
             || strlen($terms['reschedule_terms'] ?? '') > 4000
