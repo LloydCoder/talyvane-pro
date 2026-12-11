@@ -29,7 +29,7 @@ PR #18: https://github.com/LloydCoder/talyvane-pro/pull/18
 - Adds the client workspace for viewing/acknowledging terms, viewing private instructions and submitting receipts.
 - Forms use same-origin CSRF tokens; private workspaces are no-store and noindex. Feature flag `PAYMENT_COORDINATION_ENABLED` defaults to false.
 - Regression coverage includes migration/schema constraints, dual-control approval, exact scope publication, licensed/hash-verified public marks, tamper rejection, client recipient isolation, instruction revocation, deposit caps, receipt verification and workspace output safety.
-- Latest successful CI: PHP 8.5 and PHP 8.6 each report 142 passed / 0 failed; Semgrep and secret scanning passed on commit `ead61ca95346db9aed9c4df136f84c720402e6c2`. Additional licensed-mark changes are undergoing a fresh CI run.
+- Latest successful CI on final implementation commit `854e48b67ec7cab77cf103df88da90f5ade1d9f8`: PHP 8.5 and PHP 8.6 each report 143 passed / 0 failed; Semgrep and secret scanning passed. The suite includes the full terms-to-receipt lifecycle, licensed/hash-verified public mark checks, asset tamper rejection, and approval suspension.
 - Corrects the prior media-rights time-boundary regression in discovery, public profile and media delivery queries so future-dated revocation timestamps are evaluated against the requested time.
 
 ## Verification boundary
@@ -44,7 +44,7 @@ PR #18 must pass PHP 8.5 and PHP 8.6 CI, secret scanning and Semgrep on its fina
 
 ## Remaining merge and release gates
 
-- Final PR #18 head must pass PHP 8.5/8.6 CI, Semgrep and secret scanning before merge.
+- PR #18 has passed PHP 8.5/8.6 CI, Semgrep and secret scanning on its current head; merge remains pending.
 - No provider method or logo is currently enabled. Public logos remain absent until written provider, legal, jurisdiction/activity and brand-licence approvals are actually recorded.
 - Verify the notification worker and migrations against the target shared-host MySQL version; configure cron only after all release gates are signed off.
 - Review database privileges so audit ledgers are append-only to application roles; validate encryption-key provisioning, backup and rotation.
