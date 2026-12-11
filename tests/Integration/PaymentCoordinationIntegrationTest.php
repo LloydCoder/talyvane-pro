@@ -208,6 +208,9 @@ return [
                 throw new RuntimeException('Tampered payment mark assets must fail closed.');
             }
             file_put_contents($logoFile, $logoBytes);
+            if (count($service->adminActiveApprovals($sessionTokens[1], $now)) !== 1) {
+                throw new RuntimeException('The MFA reviewer must be able to inspect active provider approvals.');
+            }
 
             $clientId = $uuid();
             $clientEmail = 'phase7-client-' . bin2hex(random_bytes(6)) . '@example.test';
@@ -325,6 +328,9 @@ return [
                 $now + 1
             );
             $service->suspendApproval($sessionTokens[1], $lifecycleApprovalId, 'PROVIDER_APPROVAL_WITHDRAWN', $now + 2);
+            if ($service->adminActiveApprovals($sessionTokens[1], $now + 2) !== []) {
+                throw new RuntimeException('Suspended approvals must disappear from the active approval queue.');
+            }
             if ($logoQuery->approved('NG', $input['legal_entity'], $input['activity_scope'], $now + 2) !== []) {
                 throw new RuntimeException('Suspending provider approval must immediately remove its public payment mark.');
             }
