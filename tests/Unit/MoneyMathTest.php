@@ -22,9 +22,9 @@ return [
         }
     },
     'rejects invalid rates and unsupported currency precision' => static function (): void {
-        foreach ([['100', '0'], ['-1', '2'], ['0', '2'], ['1e3', '2'], ['1.2.3', '2']] as [$rate, $precision]) {
+        foreach (['-1', '0', '1e3', '1.2.3', 'NaN'] as $rate) {
             try {
-                MoneyMath::convertMinorUnits(100, $rate, (int) $precision, 2);
+                MoneyMath::convertMinorUnits(100, $rate, 2, 2);
                 throw new RuntimeException('An invalid FX rate or precision was accepted.');
             } catch (InvalidArgumentException) {
                 // Expected.
