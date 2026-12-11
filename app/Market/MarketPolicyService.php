@@ -50,7 +50,10 @@ final class MarketPolicyService
              INNER JOIN market_service_catalog s ON s.service_code = :service
              LEFT JOIN market_service_policy_current c
                ON c.jurisdiction_id = j.id AND c.service_code = s.service_code
-             LEFT JOIN market_service_policy_versions v ON v.id = c.policy_version_id
+             LEFT JOIN market_service_policy_versions v
+               ON v.id = c.policy_version_id
+              AND v.jurisdiction_id = j.id
+              AND v.service_code = s.service_code
              LEFT JOIN market_service_policy_workflow w ON w.policy_version_id = v.id
              WHERE j.jurisdiction_code = :jurisdiction
              LIMIT 1'
