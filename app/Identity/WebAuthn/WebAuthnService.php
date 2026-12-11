@@ -669,15 +669,7 @@ final class WebAuthnService
         PublicKeyCredentialCreationOptions|PublicKeyCredentialRequestOptions $options,
         int $now
     ): array {
-        $retentionCutoff = gmdate('Y-m-d H:i:s', $now - 86400);
-        $this->pdo->prepare(
-            'DELETE FROM webauthn_challenges
-             WHERE expires_at < :expired_before
-                OR (consumed_at IS NOT NULL AND consumed_at < :consumed_before)'
-        )->execute([
-            'expired_before' => $retentionCutoff,
-            'consumed_before' => $retentionCutoff,
-        ]);
+        (new WebAuthnChallengeRetentionService($this->pdo))->pruneDue($now);
         $json = $this->serializer->serialize($options, 'json');
         $statement = $this->pdo->prepare(
             'INSERT INTO webauthn_challenges
