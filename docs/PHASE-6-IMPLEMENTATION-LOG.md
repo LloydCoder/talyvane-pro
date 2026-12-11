@@ -85,3 +85,19 @@ Verified code baseline: 4c54d6189efdb49163fcf9411f6a46d4f6ce847a.
 ## Phase transition
 
 No Phase 7 implementation has started. The repository does not contain a Phase 7 charter or approved scope.
+
+
+## Post-merge forensic review and corrective work
+
+A follow-up review of PR #12 identified six findings. Corrective changes and regression coverage are being delivered in PR #13:
+
+- Made the initial private-booking DDL migration explicitly resumable. Every table creation is now `CREATE TABLE IF NOT EXISTS`; a dedicated `ResumableMigration` marker allows the runner to replay only explicitly idempotent migrations after a checksum change and refresh the ledger checksum after successful repair. Integration coverage simulates a stale checksum and verifies replay.
+- Fixed the privacy-hold/session-revocation race by locking and revalidating the exact authenticated session row inside the mutation transaction before changing the hold.
+- Made both retention operations transaction-aware. They own and commit/rollback a transaction when called standalone, or use a savepoint when called inside a caller-owned transaction. Integration coverage verifies the caller transaction remains open.
+- Companion offer acceptance now rechecks current profile publication lifecycle and publication-consent grant/revocation state. Integration coverage rejects acceptance after publication consent is revoked.
+- Replaced the hold uniqueness constraint with a status-aware generated key so RELEASED/EXPIRED holds do not prevent reuse. Added a forward migration for already-deployed schemas and an integration regression test for releasing and recreating the same booking/window hold.
+- Added the missing companion portal policy-acknowledgement action for ACCEPTED bookings, using the existing authenticated participant endpoint.
+
+PR #13 must pass PHP 8.5 and 8.6 database integration suites, PHP lint, browser JavaScript syntax checks, application preflight, database connectivity, public/private route smoke tests, Semgrep and full-history secret scanning before Phase 6 can be closed.
+
+The deployment/legal gates listed above remain external release requirements; they are not represented as completed by code CI.

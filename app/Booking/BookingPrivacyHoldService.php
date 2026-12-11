@@ -42,13 +42,23 @@ final class BookingPrivacyHoldService
         }
         $this->pdo->beginTransaction();
         try {
-            // Authenticate inside the mutation transaction so session revocation
-            // and the privacy-hold update serialize on the same database connection.
             $identity = $this->sessions->authenticate($sessionToken, $now);
             if ($identity === null) {
                 $this->pdo->commit();
                 throw new DomainException('An authorized MFA-authenticated privacy administrator is required.');
             }
+            // Lock and revalidate the exact session row. authenticate() performs a read,
+            // so without this lock a concurrent revocation could race the hold mutation.
+            $sessionLock = $this->pdo->prepare(
+                'SELECT revoked_at, expires_at FROM auth_sessions WHERE id = :id FOR UPDATE'
+            );
+            $sessionLock->execute(['id' => $identity->sessionId]);
+            $sessionState = $sessionLock->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($sessionState) || $sessionState['revoked_at'] !== null
+                || strtotime((string) $sessionState['expires_at'] . ' UTC') <= $now) {
+                throw new DomainException('The authenticated session is no longer active.');
+            }
+
             if ($identity->authLevel < 2
                 || !$this->authorization->allows(
                     $identity->userId,

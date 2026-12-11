@@ -67,4 +67,4 @@ Phase 0 is a discovery/specification phase, not an application-code phase. Phase
 
 ## Phase transition
 
-Phase 6 code is ready for PR review based on the verification above. Phase 7 has not started. No Phase 7 charter or previously approved Phase 7 scope is present in this repository; do not infer a payments or other workstream without an approved scope.
+Phase 6 implementation is merged to main by PR #12. A follow-up forensic review identified six correctness gaps; fixes and regression coverage are in follow-up PR #13. Phase 6 is not certified complete until PR #13 and its fresh CI/security runs pass. Phase 7 has not started. No Phase 7 charter or previously approved Phase 7 scope is present in this repository; do not infer a payments or other workstream without an approved scope.

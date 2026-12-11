@@ -31,6 +31,18 @@ return [
         $runner = new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations');
         $runner->migrate();
 
+        // Simulate an interrupted deployment that changed an explicitly resumable
+        // migration after it was recorded. The runner must replay its idempotent DDL
+        // and refresh the checksum rather than refusing deployment.
+        $pdo->prepare(
+            "UPDATE app_migrations SET checksum = :checksum
+             WHERE migration = '20261210160000_create_private_booking_domain'"
+        )->execute(['checksum' => str_repeat('0', 64)]);
+        $repaired = $runner->migrate();
+        if (!in_array('20261210160000_create_private_booking_domain', $repaired, true)) {
+            throw new RuntimeException('A changed resumable migration must be replayed and repaired.');
+        }
+
         $expected = [
             'booking_requests',
             'booking_events',
@@ -55,6 +67,19 @@ return [
             if (($tables[$table] ?? null) !== 'InnoDB') {
                 throw new RuntimeException('Booking table missing or not transactional: ' . $table);
             }
+        }
+
+        $holdRequestIndex = $pdo->prepare(
+            "SELECT 1 FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = 'booking_availability_holds'
+               AND INDEX_NAME = 'idx_booking_hold_request'
+               AND COLUMN_NAME = 'booking_id'
+               AND SEQ_IN_INDEX = 1"
+        );
+        $holdRequestIndex->execute();
+        if ($holdRequestIndex->fetchColumn() === false) {
+            throw new RuntimeException('The booking hold request foreign key must retain a supporting leading-column index.');
         }
 
         $columns = $pdo->query('SHOW COLUMNS FROM booking_requests')->fetchAll(PDO::FETCH_COLUMN);
@@ -217,9 +242,14 @@ return [
              WHERE id = :id"
         )->execute(['id' => $firstId]);
         $retention = new BookingPrivacyRetentionService($pdo, 1);
+        $pdo->beginTransaction();
         if ($retention->purgeDue(10) !== 1) {
             throw new RuntimeException('Retention worker must purge only payloads beyond the configured retention period.');
         }
+        if (!$pdo->inTransaction()) {
+            throw new RuntimeException('Retention worker must preserve a caller-owned transaction.');
+        }
+        $pdo->commit();
         $purged = $pdo->prepare(
             'SELECT private_payload_ciphertext, private_payload_key_version, private_payload_purged_at
              FROM booking_requests WHERE id = :id'
@@ -239,9 +269,14 @@ return [
             "UPDATE booking_requests SET status = 'CANCELLED', private_payload_ciphertext = 'erase-ciphertext',
              private_payload_key_version = 'v1' WHERE id = :id"
         )->execute(['id' => $secondBookingId]);
+        $pdo->beginTransaction();
         if ($retention->purgeForUser($clientId) !== 1) {
             throw new RuntimeException('Erasure must purge eligible private payloads while preserving records under legal hold.');
         }
+        if (!$pdo->inTransaction()) {
+            throw new RuntimeException('Erasure purge must preserve a caller-owned transaction.');
+        }
+        $pdo->commit();
         $holdPayload = $pdo->prepare('SELECT private_payload_ciphertext FROM booking_requests WHERE id = :id');
         $holdPayload->execute(['id' => $thirdBookingId]);
         if ($holdPayload->fetchColumn() !== 'hold-ciphertext') {
