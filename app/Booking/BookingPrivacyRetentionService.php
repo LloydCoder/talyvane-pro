@@ -71,7 +71,13 @@ final class BookingPrivacyRetentionService
         if ($userId === '') {
             throw new DomainException('A user identity is required for private-data erasure.');
         }
-        $this->pdo->beginTransaction();
+        $ownsTransaction = !$this->pdo->inTransaction();
+        $savepoint = 'booking_erasure_' . bin2hex(random_bytes(4));
+        if ($ownsTransaction) {
+            $this->pdo->beginTransaction();
+        } else {
+            $this->pdo->exec('SAVEPOINT ' . $savepoint);
+        }
         try {
             $query = $this->pdo->prepare(
                 "SELECT id FROM booking_requests
@@ -89,11 +95,18 @@ final class BookingPrivacyRetentionService
                     ++$count;
                 }
             }
-            $this->pdo->commit();
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            } else {
+                $this->pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
+            }
             return $count;
         } catch (Throwable $exception) {
-            if ($this->pdo->inTransaction()) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            } elseif (!$ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->exec('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                $this->pdo->exec('RELEASE SAVEPOINT ' . $savepoint);
             }
             throw $exception;
         }
