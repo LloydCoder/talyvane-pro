@@ -190,13 +190,13 @@ return [
             $roleQuery = $pdo->prepare("SELECT id FROM roles WHERE role_slug = 'super_admin' LIMIT 1");
             $roleQuery->execute();
             $roleId = $roleQuery->fetchColumn();
-            if (!is_string($roleId)) {
+            if (!is_string($roleId) && !is_int($roleId)) {
                 throw new RuntimeException('The super-admin role fixture is unavailable.');
             }
             $pdo->prepare(
                 "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
                  VALUES (:user_id, :role_id, 'global', NULL)"
-            )->execute(['user_id' => $userId, 'role_id' => $roleId]);
+            )->execute(['user_id' => $userId, 'role_id' => (int) $roleId]);
             if ($service->revokeCredential($userId, $grant->sessionId, $credentialRecordId, $now)) {
                 throw new RuntimeException('A privileged account must not revoke its last active MFA factor.');
             }
