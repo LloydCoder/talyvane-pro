@@ -1,0 +1,27 @@
+{
+  "name": "lloydcoder/talyvane-pro",
+  "description": "Independent PHP application for Talyvane Pro.",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.5",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "web-auth/webauthn-lib": "5.3.18"
+  },
+  "autoload": {
+    "psr-4": {
+      "Talyvane\\": "app/"
+    }
+  },
+  "config": {
+    "allow-plugins": {},
+    "sort-packages": true,
+    "platform-check": true,
+    "preferred-install": {
+      "*": "dist"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}
