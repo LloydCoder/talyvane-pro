@@ -6,13 +6,13 @@ use Talyvane\Identity\WebAuthn\WebAuthnConfiguration;
 
 return [
     'disabled WebAuthn configuration does not require production RP settings' => static function (): void {
-        $config = WebAuthnConfiguration::fromValues(false, '', '', '');
+        $config = WebAuthnConfiguration::fromValues(false, '', '');
         if ($config->enabled || $config->rpId !== '' || $config->origin !== '') {
             throw new RuntimeException('Disabled WebAuthn must remain inert without RP configuration.');
         }
     },
     'enabled WebAuthn requires a canonical HTTPS origin and exact RP host' => static function (): void {
-        $config = WebAuthnConfiguration::fromValues(true, 'accounts.example.test', 'https://accounts.example.test:8443', 'Maison Privé');
+        $config = WebAuthnConfiguration::fromValues(true, 'accounts.example.test', 'https://accounts.example.test:8443');
         if (!$config->enabled || $config->rpId !== 'accounts.example.test'
             || $config->origin !== 'https://accounts.example.test:8443') {
             throw new RuntimeException('WebAuthn must retain the exact HTTPS origin and RP ID.');
@@ -20,7 +20,7 @@ return [
     },
     'rejects HTTP origins when WebAuthn is enabled' => static function (): void {
         try {
-            WebAuthnConfiguration::fromValues(true, 'example.test', 'http://example.test', 'Maison Privé');
+            WebAuthnConfiguration::fromValues(true, 'example.test', 'http://example.test');
             throw new RuntimeException('An insecure origin was accepted.');
         } catch (InvalidArgumentException $exception) {
             if (!str_contains($exception->getMessage(), 'HTTPS')) {
@@ -34,7 +34,7 @@ return [
             ['example.test', 'https://example.test.evil.invalid'],
         ] as [$rpId, $origin]) {
             try {
-                WebAuthnConfiguration::fromValues(true, $rpId, $origin, 'Maison Privé');
+                WebAuthnConfiguration::fromValues(true, $rpId, $origin);
                 throw new RuntimeException('An RP ID broader or different from the exact origin host was accepted.');
             } catch (InvalidArgumentException) {
                 // Expected: no parent-domain or lookalike-origin expansion.
@@ -57,14 +57,5 @@ return [
             }
         }
     },
-    'rejects empty and oversized relying party names' => static function (): void {
-        foreach (['', str_repeat('x', 65)] as $name) {
-            try {
-                WebAuthnConfiguration::fromValues(true, 'example.test', 'https://example.test', $name);
-                throw new RuntimeException('An invalid relying-party display name was accepted.');
-            } catch (InvalidArgumentException) {
-                // Expected.
-            }
-        }
-    },
+
 ];
