@@ -56,6 +56,25 @@ final class PaymentCoordinationService
         return $rows;
     }
 
+    /** @return list<array<string, mixed>> */
+    public function adminActiveApprovals(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $actor = $this->requireAdministrator($sessionToken, 'payment.approval.review', $now);
+        $timestamp = gmdate('Y-m-d H:i:s', $now);
+        $query = $this->pdo->prepare(
+            "SELECT id, method_code, provider_name, jurisdiction_code, legal_entity,
+                    activity_scope, effective_at, expires_at, reviewed_at
+             FROM payment_method_approvals
+             WHERE status = 'APPROVED' AND effective_at <= :effective_now AND expires_at > :expires_now
+             ORDER BY reviewed_at DESC, id DESC LIMIT 100"
+        );
+        $query->execute(['effective_now' => $timestamp, 'expires_now' => $timestamp]);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $this->audit($actor->userId, null, null, 'APPROVAL_ACTIVE_QUEUE_ACCESSED', ['count' => count($rows)], $timestamp);
+        return $rows;
+    }
+
     /** @param array<string, string> $input */
     public function recordApproval(string $sessionToken, array $input, ?int $now = null): string
     {
