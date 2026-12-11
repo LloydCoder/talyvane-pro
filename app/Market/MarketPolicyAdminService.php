@@ -178,17 +178,18 @@ final class MarketPolicyAdminService
                 || !MarketPolicyPayloadValidator::isValid((string) $row['service_code'], (bool) $row['enabled'], $payload, (int) $row['schema_version'])) {
                 throw new DomainException('The policy payload does not satisfy the service-specific approval schema.');
             }
-            $this->pdo->prepare(
+            $submit = $this->pdo->prepare(
                 "UPDATE market_service_policy_workflow
                  SET state = 'REVIEW_PENDING', submitted_by = :actor, submitted_at = :submitted, updated_at = :updated
                  WHERE policy_version_id = :version AND state = 'DRAFT'"
-            )->execute([
+            );
+            $submit->execute([
                 'actor' => $actor->userId,
                 'submitted' => gmdate('Y-m-d H:i:s', $now),
                 'updated' => gmdate('Y-m-d H:i:s', $now),
                 'version' => $policyVersionId,
             ]);
-            if ($this->pdo->lastInsertId() === '-1') {
+            if ($submit->rowCount() !== 1) {
                 throw new DomainException('The policy submission did not complete.');
             }
             $this->recordEvent(
@@ -236,9 +237,11 @@ final class MarketPolicyAdminService
                 || (string) $row['legal_evidence_expires_at'] <= gmdate('Y-m-d H:i:s', $now)) {
                 throw new DomainException('Current jurisdiction-specific legal evidence is required before approval.');
             }
-            if ((string) $row['effective_from'] < gmdate('Y-m-d H:i:s', $now)
+            if ($row['legal_reviewed_at'] === null
+                || (string) $row['legal_reviewed_at'] > gmdate('Y-m-d H:i:s', $now)
+                || (string) $row['legal_reviewed_at'] > (string) $row['effective_from']
                 || ($row['effective_until'] !== null && (string) $row['effective_until'] <= gmdate('Y-m-d H:i:s', $now))) {
-                throw new DomainException('The policy effective window is not valid for approval.');
+                throw new DomainException('The policy effective window or legal review timestamp is not valid for approval.');
             }
             $payload = json_decode((string) $row['policy_payload_json'], true);
             if (!is_array($payload)
@@ -422,11 +425,13 @@ final class MarketPolicyAdminService
             $this->pdo->beginTransaction();
             try {
                 $lock = $this->pdo->prepare(
-                    "SELECT state FROM market_service_policy_current
+                    "SELECT state, policy_version_id FROM market_service_policy_current
                      WHERE jurisdiction_id = :jurisdiction AND service_code = :service FOR UPDATE"
                 );
                 $lock->execute(['jurisdiction' => $row['jurisdiction_id'], 'service' => $row['service_code']]);
-                if ($lock->fetchColumn() !== 'APPROVED') {
+                $lockedCurrent = $lock->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($lockedCurrent) || $lockedCurrent['state'] !== 'APPROVED'
+                    || !hash_equals((string) $row['policy_version_id'], (string) $lockedCurrent['policy_version_id'])) {
                     $this->pdo->rollBack();
                     continue;
                 }
