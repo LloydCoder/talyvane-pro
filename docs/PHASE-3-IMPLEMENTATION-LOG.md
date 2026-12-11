@@ -2,7 +2,7 @@
 
 ## Status
 
-The original Phase 3 identity/access implementation merged in PR #5; kickoff architecture and initial credential/CSRF primitives merged in PR #4. The deferred passkey and cross-phase authorization closure is implemented in PR #27 on `phase-3/webauthn-passkeys` (head `6a8219b6c476368dde6669ddd14014a1d3fcb087`). Exact-head PHP CI run #48752597425 passed PHP 8.5 and PHP 8.6, including Composer validation/install/audit, lint, JavaScript syntax, unit and MySQL integration tests, preflight, DB connectivity and public-route/asset smoke checks. Exact-head security run #48752597365 passed Semgrep and full-history secret scanning. PR #27 remains the merge candidate; do not record the phase as merged until the merge is confirmed.
+The original Phase 3 identity/access implementation merged in PR #5; kickoff architecture and initial credential/CSRF primitives merged in PR #4. The deferred passkey and cross-phase authorization closure is implemented in PR #27 on `phase-3/webauthn-passkeys` (code/test head `264fdddc698db23f51eafe2ec600eeee41d7d075`). Exact-head PHP CI run #48752996872 passed PHP 8.5 and PHP 8.6, including Composer validation/install/audit, lint, JavaScript syntax, unit and MySQL integration tests, preflight, DB connectivity and public-route/asset smoke checks. Exact-head security run #48752996910 passed Semgrep and full-history secret scanning. PR #27 remains the merge candidate; do not record the phase as merged until the merge is confirmed.
 
 ## Implemented code
 
