@@ -50,6 +50,13 @@ return [
             }
         }
 
+        $outboxColumns = $pdo->query('SHOW COLUMNS FROM payment_notification_outbox')->fetchAll(PDO::FETCH_COLUMN);
+        foreach (['attempts', 'available_at', 'claim_token', 'claimed_at', 'sent_at', 'last_error_code', 'failed_at'] as $column) {
+            if (!in_array($column, $outboxColumns, true)) {
+                throw new RuntimeException('Payment notification outbox is missing retry/lease column: ' . $column);
+            }
+        }
+
         $permissions = $pdo->query(
             "SELECT p.permission_key, p.requires_mfa, r.role_slug
              FROM permissions p INNER JOIN role_permissions rp ON rp.permission_id = p.id
