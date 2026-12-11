@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use Talyvane\Companion\Media\MediaRightsService;
+use Talyvane\Companion\Media\MediaReviewService;
+use Talyvane\Companion\Media\MediaPreviewService;
 use Talyvane\Companion\Profile\CompanionProfileService;
 use Talyvane\Companion\Profile\ProfileConsentService;
 use Talyvane\Companion\Profile\ProfileMediaService;
+use Talyvane\Companion\Profile\ProfileModerationService;
 use Talyvane\Core\Database\Migration;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
@@ -157,6 +160,56 @@ return [
                 throw new RuntimeException('Every submitted revision must create a moderation case.');
             }
 
+            $moderationRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='profile_moderator'");
+            $moderationRole->execute();
+            $moderationRoleId = $moderationRole->fetchColumn();
+            $securityRole = $pdo->prepare("SELECT id FROM roles WHERE role_slug='security_administrator'");
+            $securityRole->execute();
+            $securityRoleId = $securityRole->fetchColumn();
+            if ((!is_string($moderationRoleId) && !is_int($moderationRoleId))
+                || (!is_string($securityRoleId) && !is_int($securityRoleId))) {
+                throw new RuntimeException('Profile moderation role fixtures are unavailable.');
+            }
+            $pdo->prepare(
+                "INSERT INTO user_roles (user_id, role_id, scope_type, scope_id)
+                 VALUES (:user_id, :moderator_role, 'global', NULL), (:user_id, :security_role, 'global', NULL)"
+            )->execute([
+                'user_id' => $userIds[0],
+                'moderator_role' => (int) $moderationRoleId,
+                'security_role' => (int) $securityRoleId,
+            ]);
+            $caseIdQuery = $pdo->prepare(
+                'SELECT id FROM profile_moderation_cases WHERE profile_id=:profile AND revision_id=:revision LIMIT 1'
+            );
+            $caseIdQuery->execute(['profile' => $profileId, 'revision' => $revisionId]);
+            $caseId = $caseIdQuery->fetchColumn();
+            if (!is_string($caseId)) {
+                throw new RuntimeException('The profile moderation case was not created.');
+            }
+            $challengeId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            $mfaNow = time();
+            $mfaDate = gmdate('Y-m-d H:i:s', $mfaNow);
+            $pdo->prepare(
+                'INSERT INTO auth_challenges
+                 (id, user_id, challenge_hash, attempts, expires_at, consumed_at, verified_at, created_at)
+                 VALUES (:id, :user, :hash, 0, :expires, :consumed, :verified, :created)'
+            )->execute([
+                'id' => $challengeId,
+                'user' => $userIds[0],
+                'hash' => hash('sha256', random_bytes(32)),
+                'expires' => gmdate('Y-m-d H:i:s', $mfaNow + 300),
+                'consumed' => $mfaDate,
+                'verified' => $mfaDate,
+                'created' => $mfaDate,
+            ]);
+            $ownerMfaSession = $sessions->createFromMfaChallenge($userIds[0], $challengeId, $mfaNow);
+            $profileModeration = new ProfileModerationService($pdo, $sessions, $authorization);
+            if ($profileModeration->queue($ownerMfaSession->sessionToken, 25, $mfaNow) !== []
+                || $profileModeration->decide($ownerMfaSession->sessionToken, $caseId, 'APPROVE', 'OWNER_SELF_REVIEW', null, $mfaNow)
+                || $profileModeration->assignCase($ownerMfaSession->sessionToken, $caseId, $userIds[1], $mfaNow)) {
+                throw new RuntimeException('Profile owners must not review or assign reviewers for their own moderation cases.');
+            }
+
             $stage = 'publication consent';
             $consent = new ProfileConsentService($pdo, $sessions, $authorization);
             if ($consent->grant($ownerSession->sessionToken, $profileId, 'unknown-consent-version')) {
@@ -207,6 +260,13 @@ return [
             );
             if ($associationId === '') {
                 throw new RuntimeException('The owner should be able to associate their explicitly licensed asset.');
+            }
+            $mediaReview = new MediaReviewService($pdo, $sessions, $authorization);
+            $mediaPreview = new MediaPreviewService($pdo, $sessions, $authorization, sys_get_temp_dir());
+            if ($mediaReview->queue($ownerMfaSession->sessionToken, 25, $mfaNow) !== []
+                || $mediaReview->recordScanResult($ownerMfaSession->sessionToken, $assetId, 'CLEAN', 'OWNER_SELF_REVIEW', $mfaNow)
+                || $mediaPreview->readForReviewer($ownerMfaSession->sessionToken, $assetId, $mfaNow) !== null) {
+                throw new RuntimeException('Profile owners must not scan, preview or approve their own moderation media.');
             }
             $events = $pdo->prepare('SELECT COUNT(*) FROM media_rights_events WHERE grant_id=:grant');
             $events->execute(['grant' => $grantId]);
