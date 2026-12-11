@@ -1,6 +1,6 @@
 # Phase 7 — Payment Policy and Private Manual Payment Coordination
 
-**Status:** Implementation delivered on the Phase 7 branch; no payment methods are enabled. Merge and external release approvals remain separate gates.
+**Status:** Implementation complete and merged in PR #18 (`d62c7e163673963c7f757446c9d403b993185227`). No payment methods are enabled; production release approvals remain separate.
 
 ## Objective
 
@@ -74,4 +74,4 @@ Legal classification, approved jurisdiction/activity matrix, provider written ap
 
 ## Phase boundary
 
-Phase 6 is implementation-complete and merged. Phase 7 implementation is delivered on PR #18. No payment method or provider mark is active until written provider, legal, jurisdiction, activity and brand-asset approvals exist. Implementation must preserve the no-public-payment-details and no-unapproved-provider constraints.
+Phase 6 is implementation-complete and merged. Phase 7 implementation is complete and merged on PR #18. No payment method or provider mark is active until written provider, legal, jurisdiction, activity and brand-asset approvals exist. Implementation must preserve the no-public-payment-details and no-unapproved-provider constraints.
