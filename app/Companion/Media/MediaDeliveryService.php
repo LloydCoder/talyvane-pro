@@ -38,7 +38,8 @@ final class MediaDeliveryService
                AND JSON_VALID(r.snapshot_json)=1
                AND a.scan_status='CLEAN' AND a.moderation_status='APPROVED' AND a.retention_status='ACTIVE'
                AND pm.approved_at IS NOT NULL
-               AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
+               AND (g.revoked_at IS NULL OR g.revoked_at > :rights_revoked)
+               AND (g.expires_at IS NULL OR g.expires_at > :rights_now)
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
                AND EXISTS (SELECT 1 FROM verification_cases v
                    WHERE v.id=(SELECT v2.id FROM verification_cases v2 WHERE v2.user_id=p.owner_user_id
@@ -53,6 +54,7 @@ final class MediaDeliveryService
         $query->execute([
             'id' => $renditionId,
             'rights_now' => $timestamp,
+            'rights_revoked' => $timestamp,
             'age_now' => $timestamp,
             'identity_now' => $timestamp,
         ]);
