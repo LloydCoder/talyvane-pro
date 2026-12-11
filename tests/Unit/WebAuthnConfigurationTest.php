@@ -48,6 +48,7 @@ return [
             'https://example.test/#fragment',
             'https://user@example.test',
             'https://127.0.0.1',
+            'https://example.test:443',
         ] as $origin) {
             try {
                 WebAuthnConfiguration::fromValues(true, 'example.test', $origin);
