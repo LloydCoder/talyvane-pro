@@ -239,11 +239,12 @@ final class AccountService
 
         $mfa = $this->pdo->prepare(
             "SELECT
-                (SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE') AS active_methods,
+                ((SELECT COUNT(*) FROM mfa_methods WHERE user_id = :user_id AND status = 'ACTIVE')
+                 + (SELECT COUNT(*) FROM webauthn_credentials WHERE user_id = :user_id3 AND revoked_at IS NULL)) AS active_methods,
                 (SELECT COUNT(*) FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id
                  WHERE ur.user_id = :user_id2 AND r.mfa_required = 1) AS required_roles"
         );
-        $mfa->execute(['user_id' => $row['id'], 'user_id2' => $row['id']]);
+        $mfa->execute(['user_id' => $row['id'], 'user_id2' => $row['id'], 'user_id3' => $row['id']]);
         $mfaState = $mfa->fetch();
 
         $mfaEnrolled = is_array($mfaState) && (int) $mfaState['active_methods'] > 0;
