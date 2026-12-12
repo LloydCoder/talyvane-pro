@@ -96,3 +96,13 @@ The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The exp
 7. Verify the latest full PHP 8.5/8.6 and security workflows; Phase 8 remains in progress until the checks are green and each acceptance criterion is closed.
 
 No jurisdiction, service, payment provider or market is activated by these code changes. External legal, safeguarding, privacy, provider and IP-provenance gates remain separate.
+
+
+## Follow-up — currency cash-rounding metadata and service
+
+- Extended normalized currency imports to accept and validate display name, symbol, cash-rounding increment (minor units) and rounding mode.
+- Currency promotion now persists these values alongside ISO minor-unit precision and currency lifecycle metadata. Historic/fund or out-of-window currency rows remain inactive.
+- Added a current-currency lookup/formatting service that refuses inactive, historic, withdrawn or out-of-validity currencies and applies the configured cash-rounding increment using integer arithmetic only.
+- Added a database check constraint for positive cash-rounding increments and supported rounding modes, with resumable migration/rollback handling.
+- Added integration coverage for NGN minor units, Naira display metadata, symbol, 5-kobo cash rounding and historic EUR rejection; unit tests cover HALF_UP, HALF_EVEN, DOWN and UP.
+- This does not implement tax rules, FX sourcing/verification, or quote issuance and authorization.
