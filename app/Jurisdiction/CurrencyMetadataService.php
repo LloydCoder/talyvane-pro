@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Jurisdiction;
+namespace Talyvane\Jurisdiction;
 
 use DateTimeImmutable;
 use DateTimeZone;
@@ -18,7 +18,7 @@ final class CurrencyMetadataService
     /** @return array{currency_code:string,minor_unit:int,display_name:?string,currency_symbol:?string,cash_rounding_increment_minor:int,cash_rounding_mode:string}|null */
     public function activeCurrency(string $currencyCode, ?DateTimeImmutable $at = null): ?array
     {
-        if (preg_match('/\\A[A-Z]{3}\\z/D', $currencyCode) !== 1) {
+        if (preg_match('/\A[A-Z]{3}\z/D', $currencyCode) !== 1) {
             throw new DomainException('Currency code must be a canonical ISO 4217 alphabetic identifier.');
         }
         $at ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
