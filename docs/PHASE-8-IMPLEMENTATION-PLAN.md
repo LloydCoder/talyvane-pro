@@ -37,14 +37,19 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Strict jurisdiction and allow-listed service-code validation tests.
 - [x] Policy create/submit/approve/suspend/expire lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
 - [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, locale display names, time-zone and phone metadata.
-- [x] Cross-phase enforcement and integration tests at profile publication, public profile discovery/detail, public media delivery, booking confirmation, payment-method display, payment marks and private payment operations.
+- [x] Exact-scope enforcement at profile publication, public profile discovery/detail, booking intake, offer creation/response, availability publication, reservation, booking confirmation, public payment-method/mark display and private payment operations.
+- [x] Media moderation approval, public rendition generation and rendition delivery now require both PROFILE_PUBLICATION and MEDIA_PUBLICATION approvals for the exact profile jurisdiction.
+- [ ] Complete positive/negative integration coverage for media approval and rendition generation, and verify all payment lifecycle transitions against policy revocation/expiry.
 - [x] Currency lifecycle metadata (current/historic/fund status and validity window) with source-versioned import and promotion.
 - [x] Deterministic decimal-string to integer minor-unit conversion and reverse formatting; no binary floating point.
-- [ ] Currency cash-rounding, tax and FX policy (not implied by ISO minor-unit precision).
+- [x] Private financial schema foundation for versioned price lists/items, tax rules, rational FX snapshots and immutable private quote snapshots; no public pricing endpoints.
+- [ ] Private pricing administration/workflows, quote calculation/issuance/expiry, tax inclusion/exclusion, FX capture/verification and private quote authorization/serialization.
+- [ ] Currency cash-rounding policy and import mapping (rounding increment/mode are schema defaults only); tax and FX policy workflows (not implied by ISO minor-unit precision).
 - [x] Locale display-name dataset model with release/source/checksum/licence metadata and independently reviewed promotion.
 - [x] Conservative E.164 syntax normalization requiring an explicit international prefix and matching trusted calling code; it does not claim national numbering-plan validity or number assignment.
-- [ ] Full national-number parsing/validation through a pinned numbering-plan library and automated source-specific dataset adapters.
-- [ ] Time-zone canonicalization and release-pinned update/import validation.
+- [ ] Full national-number parsing/validation through a pinned numbering-plan library.
+- [ ] Reproducible source-specific adapters/downloaders for SIX ISO 4217 XML, CLDR JSON/locale labels, ISO country/subdivision sources and IANA tzdb; current pipeline accepts operator-supplied normalized records and does not fetch/parse upstream archives.
+- [ ] Time-zone alias canonicalization and release-pinned tzdb import/validation.
 - [ ] Private pricing/tax/FX/quote snapshots.
 - [x] MFA/CSRF-protected administration APIs, import/policy inventories and operations runbook.
 - [ ] Human-facing Super Admin UI for these administration APIs.
