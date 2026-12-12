@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Jurisdiction\\PrivateMoney;
+use Talyvane\Jurisdiction\PrivateMoney;
 
 return [
     'private money parses decimal strings without floating point' => static function (): void {
