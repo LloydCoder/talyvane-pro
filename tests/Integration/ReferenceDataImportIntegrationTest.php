@@ -198,7 +198,7 @@ return [
             $pdo->exec("DELETE FROM reference_phone_metadata WHERE country_code='NG'");
             $pdo->exec("DELETE FROM reference_locales WHERE locale_tag='en-NG'");
             $pdo->exec("DELETE FROM reference_timezones WHERE time_zone_id='Africa/Lagos'");
-            $pdo->exec("DELETE FROM reference_currencies WHERE currency_code='NGN'");
+            $pdo->exec("DELETE FROM reference_currencies WHERE currency_code IN ('NGN','EUR')");
             $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code='NG-RI'");
             $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US')");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
