@@ -75,6 +75,29 @@ return [
                 return $id;
             };
 
+            $insertCountry = $pdo->prepare(
+                'INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES (:code,:alpha3,:numeric,1,\'test-fixture\',\'https://example.test/countries\',:checksum,\'Synthetic fixture only\',:imported)'
+            );
+            foreach ([['NG','NGA','566'],['US','USA','840']] as [$code,$alpha3,$numeric]) {
+                $insertCountry->execute([
+                    'code' => $code, 'alpha3' => $alpha3, 'numeric' => $numeric,
+                    'checksum' => str_repeat('a', 64), 'imported' => $timestamp,
+                ]);
+            }
+            $insertSubdivision = $pdo->prepare(
+                'INSERT INTO reference_subdivisions
+                 (subdivision_code,country_code,subdivision_name,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES (:code,:country,:name,1,\'test-fixture\',\'https://example.test/subdivisions\',:checksum,\'Synthetic fixture only\',:imported)'
+            );
+            foreach ([['NG-RI','NG','Rivers'],['US-CA','US','California']] as [$code,$country,$name]) {
+                $insertSubdivision->execute([
+                    'code' => $code, 'country' => $country, 'name' => $name,
+                    'checksum' => str_repeat('b', 64), 'imported' => $timestamp,
+                ]);
+            }
+
             $service = new JurisdictionPolicyService($pdo);
             if ($service->evaluate('US', 'BOOKING', $now)['allowed'] !== false) {
                 throw new RuntimeException('A missing exact-scope policy must deny.');
@@ -126,6 +149,8 @@ return [
                     $deletePolicies->execute(['id' => $policyId]);
                 }
             }
+            $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code IN ('NG-RI','US-CA')");
+            $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US')");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id = :id');
             $deleteUser->execute(['id' => $approver]);
             $deleteUser->execute(['id' => $creator]);
