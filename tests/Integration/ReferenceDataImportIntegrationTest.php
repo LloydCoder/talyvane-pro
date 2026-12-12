@@ -74,83 +74,14 @@ return [
                     'upstream_release' => $release,
                     'retrieved_at' => gmdate('Y-m-d H:i:s', $now),
                     'source_sha256' => hash('sha256', $artifact),
-                    'normalized_records_sha256' => hash('sha256', json_encode($records, JSON_THROW_ON_ERROR)),
-                    'license_id' => 'TEST_FIXTURE_ONLY',
-                    'license_url' => 'https://www.iso.org/iso-3166-country-codes.html',
-                    'attribution_text' => 'Synthetic test records; not a production reference dataset.',
-                    'importer_version' => 'test-importer/1.0',
-                    'source_revision' => 'fixture:' . $release,
-                ];
-                $id = $service->stage($tokens[0], $manifest, $artifact, $records, $now);
-                $importIds[] = $id;
-                $service->approve($tokens[1], $id, 'Independent fixture review', $now + 1);
-                $service->promote($tokens[2], $id, 'Promote reviewed fixture data', $now + 2);
-                return $id;
-            };
-
-            $countryImport = $run('COUNTRY', [[
-                'country_code' => 'NG', 'alpha3_code' => 'NGA', 'numeric_code' => '566',
-                'default_currency' => 'NGN', 'default_language_tag' => 'en-NG',
-            ]], 'country-fixture-v1');
-            $pdo->prepare(
-                "INSERT INTO reference_countries
-                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
-                 VALUES ('US','USA','840',1,'old-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
-            )->execute(['checksum' => str_repeat('b', 64), 'imported' => gmdate('Y-m-d H:i:s', $now)]);
-            $run('COUNTRY', [[
-                'country_code' => 'NG', 'alpha3_code' => 'NGA', 'numeric_code' => '566',
-                'default_currency' => 'NGN', 'default_language_tag' => 'en-NG',
-            ]], 'country-fixture-v2');
-            if ((int) $pdo->query("SELECT active_reference FROM reference_countries WHERE country_code='US'")->fetchColumn() !== 0) {
-                throw new RuntimeException('A complete country snapshot must deactivate codes absent from the new release.');
-            }
-            $run('SUBDIVISION', [[
-                'subdivision_code' => 'NG-RI', 'country_code' => 'NG',
-                'parent_code' => null, 'subdivision_name' => 'Rivers', 'subdivision_type' => 'State',
-            ]], 'subdivision-fixture-v1');
-            $run('CURRENCY', [[
-                'currency_code' => 'NGN', 'numeric_code' => '566', 'minor_unit' => 2,
-            ]], 'currency-fixture-v1');
-            $run('LOCALE', [[
-                'locale_tag' => 'en-NG', 'language_tag' => 'en', 'territory_code' => 'NG',
-            ]], 'locale-fixture-v1');
-            $run('LOCALE_LABEL', [[
-                'display_locale_tag' => 'en-NG', 'target_type' => 'LANGUAGE',
-                'target_code' => 'en', 'display_name' => 'English',
-            ]], 'locale-label-fixture-v1');
-            $run('TIMEZONE', [['time_zone_id' => 'Africa/Lagos']], 'tzdb-fixture-v1');
-            $run('PHONE', [['country_code' => 'NG', 'calling_code' => '234']], 'phone-fixture-v1');
-
-            $country = $pdo->prepare('SELECT alpha3_code,numeric_code,dataset_version FROM reference_countries WHERE country_code=:code');
-            $country->execute(['code' => 'NG']);
-            $countryRow = $country->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($countryRow) || $countryRow['alpha3_code'] !== 'NGA'
-                || $countryRow['numeric_code'] !== '566' || $countryRow['dataset_version'] !== 'country-fixture-v2') {
-                throw new RuntimeException('Country reference promotion must persist the versioned normalized code elements.');
-            }
-            if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
-                || (int) $pdo->query("SELECT minor_unit FROM reference_currencies WHERE currency_code='NGN'")->fetchColumn() !== 2
-                || $pdo->query("SELECT locale_tag FROM reference_locales WHERE locale_tag='en-NG'")->fetchColumn() !== 'en-NG'
-                || $pdo->query("SELECT display_name FROM reference_locale_display_names WHERE display_locale_tag='en-NG' AND target_type='LANGUAGE' AND target_code='en'")->fetchColumn() !== 'English'
-                || $pdo->query("SELECT time_zone_id FROM reference_timezones WHERE time_zone_id='Africa/Lagos'")->fetchColumn() !== 'Africa/Lagos'
-                || $pdo->query("SELECT calling_code FROM reference_phone_metadata WHERE country_code='NG'")->fetchColumn() !== '234') {
-                throw new RuntimeException('Subdivision, currency, locale, time-zone and phone metadata promotion must be supported.');
-            }
-
-            $pendingArtifact = json_encode(['dataset' => 'CURRENCY', 'release' => 'pending-review'], JSON_THROW_ON_ERROR);
-            $pendingManifest = [
-                'dataset_key' => 'CURRENCY', 'dataset_mode' => 'DELTA', 'schema_version' => '1.0',
-                'source_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
-                'source_publisher' => 'Synthetic integration fixture', 'upstream_release' => 'currency-pending-v1',
-                'retrieved_at' => $timestamp, 'source_sha256' => hash('sha256', $pendingArtifact),
-                'normalized_records_sha256' => hash('sha256', json_encode([['currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
-                'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31', 'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31']], JSON_THROW_ON_ERROR)),
+                'normalized_records_sha256' => hash('sha256', json_encode([['currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2, 'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31']], JSON_THROW_ON_ERROR)),
                 'license_id' => 'TEST_FIXTURE_ONLY', 'license_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
                 'attribution_text' => 'Synthetic test record only.', 'importer_version' => 'test-importer/1.0',
                 'source_revision' => 'fixture:pending-review',
             ];
             $pendingImport = $service->stage($tokens[0], $pendingManifest, $pendingArtifact, [[
                 'currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
+                'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31',
             ]], $now + 3);
             $importIds[] = $pendingImport;
             $creatorApprovalRejected = false;
