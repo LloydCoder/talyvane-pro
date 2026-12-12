@@ -231,7 +231,7 @@ final class ReferenceDataImportService
         $allowed = match ($dataset) {
             'COUNTRY' => ['country_code', 'alpha3_code', 'numeric_code', 'default_currency', 'default_language_tag'],
             'SUBDIVISION' => ['subdivision_code', 'country_code', 'parent_code', 'subdivision_name', 'subdivision_type'],
-            'CURRENCY' => ['currency_code', 'numeric_code', 'minor_unit', 'currency_status', 'valid_from', 'valid_until', 'cash_rounding_increment_minor', 'cash_rounding_mode', 'display_name', 'currency_symbol'],
+            'CURRENCY' => ['currency_code', 'numeric_code', 'minor_unit', 'currency_status', 'valid_from', 'valid_until', 'withdrawn_at', 'cash_rounding_increment_minor', 'cash_rounding_mode', 'display_name', 'currency_symbol'],
             'LOCALE' => ['locale_tag', 'language_tag', 'territory_code'],
             'LOCALE_LABEL' => ['display_locale_tag', 'target_type', 'target_code', 'display_name'],
             'TIMEZONE' => ['time_zone_id'],
@@ -272,7 +272,7 @@ final class ReferenceDataImportService
                 }
                 break;
             case 'CURRENCY':
-                foreach (['currency_status', 'valid_from', 'valid_until', 'cash_rounding_mode', 'display_name', 'currency_symbol'] as $optionalStringField) {
+                foreach (['currency_status', 'valid_from', 'valid_until', 'withdrawn_at', 'cash_rounding_mode', 'display_name', 'currency_symbol'] as $optionalStringField) {
                     if (isset($record[$optionalStringField]) && !is_string($record[$optionalStringField])) {
                         throw new DomainException('Currency reference metadata fields must use their declared string types.');
                     }
@@ -282,6 +282,10 @@ final class ReferenceDataImportService
                 $currencyStatus = $string('currency_status') !== '' ? $string('currency_status') : 'CURRENT';
                 $validFrom = $string('valid_from');
                 $validUntil = $string('valid_until');
+                $withdrawnAt = $string('withdrawn_at');
+                if ($withdrawnAt !== '') {
+                    self::parseUtc($withdrawnAt);
+                }
                 $cashIncrement = $record['cash_rounding_increment_minor'] ?? 1;
                 $cashMode = $string('cash_rounding_mode') !== '' ? $string('cash_rounding_mode') : 'HALF_UP';
                 if (!preg_match('/\\A[A-Z]{3}\\z/D', $code)
@@ -418,19 +422,19 @@ final class ReferenceDataImportService
                 $validFrom = is_string($record['valid_from'] ?? null) ? $record['valid_from'] : '';
                 $validUntil = is_string($record['valid_until'] ?? null) ? $record['valid_until'] : '';
                 $asOfDate = substr($date, 0, 10);
-                $active = $currencyStatus === 'CURRENT'
+                $active = $currencyStatus === 'CURRENT' && $withdrawnAt === ''
                     && ($validFrom === '' || $validFrom <= $asOfDate)
                     && ($validUntil === '' || $validUntil > $asOfDate) ? 1 : 0;
                 $this->pdo->prepare(
                     'INSERT INTO reference_currencies
-                     (currency_code,numeric_code,minor_unit,currency_status,valid_from,valid_until,display_name,currency_symbol,
+                     (currency_code,numeric_code,minor_unit,currency_status,valid_from,valid_until,withdrawn_at,display_name,currency_symbol,
                       cash_rounding_increment_minor,cash_rounding_mode,active_reference,dataset_version,source_reference,
                       source_checksum,licence_notice,imported_at)
-                     VALUES (:code,:numeric,:minor,:status,:valid_from,:valid_until,:display_name,:symbol,
+                     VALUES (:code,:numeric,:minor,:status,:valid_from,:valid_until,:withdrawn_at,:display_name,:symbol,
                       :cash_increment,:cash_mode,:active,:version,:source,:checksum,:licence,:imported)
                      ON DUPLICATE KEY UPDATE numeric_code=VALUES(numeric_code),minor_unit=VALUES(minor_unit),
                       currency_status=VALUES(currency_status),valid_from=VALUES(valid_from),valid_until=VALUES(valid_until),
-                      display_name=VALUES(display_name),currency_symbol=VALUES(currency_symbol),
+                      withdrawn_at=VALUES(withdrawn_at),display_name=VALUES(display_name),currency_symbol=VALUES(currency_symbol),
                       cash_rounding_increment_minor=VALUES(cash_rounding_increment_minor),
                       cash_rounding_mode=VALUES(cash_rounding_mode),active_reference=VALUES(active_reference),
                       dataset_version=VALUES(dataset_version),source_reference=VALUES(source_reference),
@@ -440,6 +444,7 @@ final class ReferenceDataImportService
                     'minor' => $record['minor_unit'], 'status' => $currencyStatus,
                     'valid_from' => $validFrom !== '' ? $validFrom : null,
                     'valid_until' => $validUntil !== '' ? $validUntil : null,
+                    'withdrawn_at' => $withdrawnAt !== '' ? $withdrawnAt : null,
                     'display_name' => $record['display_name'] ?? null,
                     'symbol' => $record['currency_symbol'] ?? null,
                     'cash_increment' => $record['cash_rounding_increment_minor'] ?? 1,
