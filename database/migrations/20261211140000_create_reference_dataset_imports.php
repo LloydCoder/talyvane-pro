@@ -34,6 +34,9 @@ return new class implements Migration {
             created_at DATETIME NOT NULL,
             UNIQUE KEY uq_reference_import_release (dataset_key, upstream_release, source_sha256),
             KEY idx_reference_import_status (status, created_at),
+            CONSTRAINT chk_reference_dataset_key CHECK (dataset_key IN ('COUNTRY','SUBDIVISION','CURRENCY','LOCALE','TIMEZONE','PHONE')),
+            CONSTRAINT chk_reference_dataset_mode CHECK (dataset_mode IN ('SNAPSHOT','DELTA')),
+            CONSTRAINT chk_reference_dataset_status CHECK (status IN ('STAGED','APPROVED','PROMOTED','REJECTED'))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE reference_dataset_records (
