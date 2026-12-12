@@ -674,6 +674,10 @@ return [
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
             $profileMigration->down($pdo);
 
+            // Phase 8 policy tables hold RESTRICT foreign keys to users; remove them before user fixtures.
+            $jurisdictionMigration = require $migrationDirectory . '20261211120000_create_jurisdiction_policy_registry.php';
+            $jurisdictionMigration->down($pdo);
+
             if (is_string($otherUserId)) {
                 $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
                 $deleteOther->execute(['id' => $otherUserId]);
@@ -690,9 +694,6 @@ return [
             }
             $webauthnMigration = require $migrationDirectory . '20261211080000_create_webauthn_credentials.php';
             $webauthnMigration->down($pdo);
-            // Phase 8 jurisdiction policy tables reference users and must be reversed before identity teardown.
-            $jurisdictionMigration = require $migrationDirectory . '20261211120000_create_jurisdiction_policy_registry.php';
-            $jurisdictionMigration->down($pdo);
             $identityMigration = require $migrationDirectory . '20261210110000_create_identity_access_schema.php';
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
