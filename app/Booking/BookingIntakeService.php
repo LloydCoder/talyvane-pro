@@ -9,6 +9,7 @@ use PDO;
 use PDOException;
 use Throwable;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class BookingIntakeService
 {
