@@ -22,6 +22,20 @@ final class JurisdictionPolicyLifecycleService
     ) {
     }
 
+    /** @return list<array<string, mixed>> */
+    public function adminList(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $this->requireActor($sessionToken, 'jurisdiction.policy.manage', $now);
+        $query = $this->pdo->query(
+            'SELECT id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,
+                    effective_from,effective_until,evidence_expires_at,created_by,approved_by,
+                    created_at,submitted_at,approved_at,suspended_at,superseded_at
+             FROM jurisdiction_service_policies ORDER BY created_at DESC,id DESC LIMIT 100'
+        );
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function createDraft(
         string $sessionToken,
         string $jurisdictionCode,
