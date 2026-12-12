@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Database\\Migration;
+use Talyvane\Core\Database\Migration;
 
 return new class implements Migration {
     public function up(PDO $pdo): void
