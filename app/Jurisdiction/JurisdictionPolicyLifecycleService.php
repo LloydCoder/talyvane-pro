@@ -219,6 +219,37 @@ final class JurisdictionPolicyLifecycleService
         });
     }
 
+    public function expire(string $sessionToken, string $policyId, string $reason, ?int $now = null): void
+    {
+        $now ??= time();
+        $this->assertReason($reason);
+        $this->withPolicyScopeLock($policyId, function () use ($sessionToken, $policyId, $reason, $now): void {
+            $this->withinTransaction(function () use ($sessionToken, $policyId, $reason, $now): void {
+                $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.manage', $now);
+                $row = $this->lockPolicy($policyId);
+                if ($row['status'] !== 'APPROVED') {
+                    throw new DomainException('Only an approved policy can be expired.');
+                }
+                $ends = $row['effective_until'] === null ? null : self::parseUtc((string) $row['effective_until']);
+                $evidenceExpiry = self::parseUtc((string) $row['evidence_expires_at']);
+                if (($ends === null || $ends->getTimestamp() > $now)
+                    && $evidenceExpiry->getTimestamp() > $now) {
+                    throw new DomainException('A policy cannot be marked expired before its effective window or legal evidence expires.');
+                }
+                $date = gmdate('Y-m-d H:i:s', $now);
+                $update = $this->pdo->prepare(
+                    "UPDATE jurisdiction_service_policies SET status='EXPIRED'
+                     WHERE id=:id AND status='APPROVED'"
+                );
+                $update->execute(['id' => $policyId]);
+                if ($update->rowCount() !== 1) {
+                    throw new DomainException('Policy expiry lost a concurrent state transition.');
+                }
+                $this->appendEvent($policyId, (int) $row['policy_version'], 'EXPIRED', $actor->userId, trim($reason), $date);
+            });
+        });
+    }
+
     private function withPolicyScopeLock(string $policyId, callable $operation): mixed
     {
         $query = $this->pdo->prepare(
