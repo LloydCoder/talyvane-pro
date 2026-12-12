@@ -10,6 +10,7 @@ return new class implements Migration {
         $pdo->exec("CREATE TABLE reference_dataset_imports (
             id CHAR(36) NOT NULL PRIMARY KEY,
             dataset_key VARCHAR(24) NOT NULL,
+            dataset_mode VARCHAR(12) NOT NULL,
             schema_version VARCHAR(32) NOT NULL,
             source_url VARCHAR(500) NOT NULL,
             source_publisher VARCHAR(160) NOT NULL,
@@ -99,6 +100,7 @@ return new class implements Migration {
         $pdo->exec("CREATE TABLE reference_phone_metadata (
             country_code CHAR(2) NOT NULL PRIMARY KEY,
             calling_code VARCHAR(3) NOT NULL,
+            active_reference TINYINT(1) NOT NULL DEFAULT 1,
             dataset_version VARCHAR(80) NOT NULL,
             source_reference VARCHAR(500) NOT NULL,
             source_checksum CHAR(64) NOT NULL,
