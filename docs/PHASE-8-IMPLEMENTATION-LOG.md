@@ -72,3 +72,27 @@ The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The exp
 - Added unit coverage for Nigeria (+234), NANP (+1), mismatched country prefixes and malformed input.
 - This is intentionally syntax normalization only. Google's libphonenumber documentation distinguishes possible/valid numbering-plan ranges from whether a number is currently assigned or reachable. A pinned PHP numbering-plan implementation and source-specific metadata import remain outstanding.
 - No phone-number normalization is used as proof of identity, age, residency, ownership or consent.
+
+## Latest continuation — booking/media enforcement, currency lifecycle and private financial schema
+
+- Added a fail-closed BOOKING policy check before public booking intake creates a request. The evaluator requires an active reference jurisdiction and one current, independently approved exact-scope policy.
+- Re-evaluate BOOKING approval when creating/responding to offers, publishing availability windows, reserving availability and confirming bookings. Static jurisdiction allow-lists remain an additional restriction, not a substitute for the database policy decision.
+- Added MEDIA_PUBLICATION and PROFILE_PUBLICATION checks before media moderation approval, public rendition generation and public rendition delivery. Public media is denied when either exact-scope approval is absent, expired or suspended.
+- Updated public discovery integration fixtures to include a distinct MEDIA_PUBLICATION approval. Added a booking-intake denial test for a known jurisdiction with no BOOKING approval.
+- Corrected currency promotion so HISTORIC/FUND currencies and records outside their validity dates remain inactive. Expanded integration coverage for historic EUR validity metadata and localized currency labels.
+- Restored the reference import integration test after an invalid edit had interrupted its three-operator workflow; coverage now exercises country snapshot replacement, subdivision, current/historic currency, locale, locale label, time zone, phone calling code, independent review, third-party promotion and checksum rejection.
+- Added private financial schema tables for versioned price lists/items, rational tax rules, provenance-bearing FX snapshots and immutable private quote snapshots. Added exact integer/rational money primitives. These tables are not yet backed by a complete private pricing administration/quote service; no public price or quote endpoints were added.
+- Made the locale display-name migration resumable and idempotent after identifying a partial-DDL retry hazard.
+- PHP CI and Security Analysis must be checked on the final PR head after the current edits. Do not merge until PHP 8.5/8.6, migration/integration, Semgrep and secret-scan checks pass.
+
+## Remaining Phase 8 closeout blockers
+
+1. Implement source-specific reproducible acquisition/parsing adapters for SIX ISO 4217 XML, CLDR JSON and localized labels, suitable country/subdivision sources, and IANA tzdb. The current staging workflow validates supplied normalized records; it does not fetch or parse upstream archives.
+2. Complete currency cash-rounding policy/import mapping and implement private price-list lifecycle, tax calculations, FX source capture/expiry, immutable quote creation and quote access control.
+3. Complete national phone-number validation using a pinned numbering-plan library. The existing helper validates E.164 syntax and selected calling-code prefix only.
+4. Implement time-zone alias canonicalization and release-pinned tzdb import validation.
+5. Build the human-facing Super Admin UI for policy and reference-data administration.
+6. Add positive/negative integration tests for media approval and rendition generation, all payment lifecycle transitions under policy revocation/expiry, stale references, overlaps, ambiguous approvals and cross-jurisdiction boundaries.
+7. Verify the latest full PHP 8.5/8.6 and security workflows; Phase 8 remains in progress until the checks are green and each acceptance criterion is closed.
+
+No jurisdiction, service, payment provider or market is activated by these code changes. External legal, safeguarding, privacy, provider and IP-provenance gates remain separate.
