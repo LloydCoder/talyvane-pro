@@ -170,9 +170,14 @@ return [
             $deleteActorEvents = $pdo->prepare('DELETE FROM jurisdiction_policy_events WHERE actor_user_id IN (:creator, :reviewer)');
             $deleteActorEvents->execute(['creator' => $creator, 'reviewer' => $reviewer]);
             $deleteActorPolicies = $pdo->prepare(
-                'DELETE FROM jurisdiction_service_policies WHERE created_by IN (:creator, :reviewer) OR approved_by IN (:creator, :reviewer)'
+                'DELETE FROM jurisdiction_service_policies
+                 WHERE created_by IN (:creator_created, :reviewer_created)
+                    OR approved_by IN (:creator_approved, :reviewer_approved)'
             );
-            $deleteActorPolicies->execute(['creator' => $creator, 'reviewer' => $reviewer]);
+            $deleteActorPolicies->execute([
+                'creator_created' => $creator, 'reviewer_created' => $reviewer,
+                'creator_approved' => $creator, 'reviewer_approved' => $reviewer,
+            ]);
             $pdo->exec("DELETE FROM reference_countries WHERE country_code='NG'");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id = :id');
             $deleteUser->execute(['id' => $reviewer]);
