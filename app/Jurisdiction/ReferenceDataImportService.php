@@ -30,7 +30,7 @@ final class ReferenceDataImportService
         $now ??= time();
         $this->requireActor($sessionToken, 'reference.data.manage', $now);
         $query = $this->pdo->query(
-            'SELECT id,dataset_key,schema_version,source_publisher,upstream_release,source_sha256,
+            'SELECT id,dataset_key,dataset_mode,schema_version,source_publisher,upstream_release,source_sha256,
                     license_id,status,records_read,records_accepted,records_rejected,created_by,
                     reviewed_by,reviewed_at,promoted_at,created_at
              FROM reference_dataset_imports ORDER BY created_at DESC,id DESC LIMIT 100'
@@ -54,11 +54,12 @@ final class ReferenceDataImportService
         $now ??= time();
         $actor = $this->requireActor($sessionToken, 'reference.data.manage', $now);
         $dataset = strtoupper(trim($manifest['dataset_key'] ?? ''));
-        if (!in_array($dataset, self::DATASETS, true) || $records === [] || count($records) > 20000) {
-            throw new DomainException('Reference dataset type or record count is invalid.');
+        if (!in_array($dataset, self::DATASETS, true) || $records === [] || count($records) > 20000
+            || !in_array(strtoupper(trim($manifest['dataset_mode'] ?? '')), ['SNAPSHOT', 'DELTA'], true)) {
+            throw new DomainException('Reference dataset type, mode or record count is invalid.');
         }
         $required = [
-            'schema_version', 'source_url', 'source_publisher', 'upstream_release',
+            'dataset_mode', 'schema_version', 'source_url', 'source_publisher', 'upstream_release',
             'retrieved_at', 'source_sha256', 'license_id', 'license_url',
             'attribution_text', 'importer_version', 'source_revision',
         ];
@@ -109,14 +110,14 @@ final class ReferenceDataImportService
             $date = gmdate('Y-m-d H:i:s', $now);
             $insert = $this->pdo->prepare(
                 "INSERT INTO reference_dataset_imports
-                 (id,dataset_key,schema_version,source_url,source_publisher,upstream_release,retrieved_at,
+                 (id,dataset_key,dataset_mode,schema_version,source_url,source_publisher,upstream_release,retrieved_at,
                   source_sha256,license_id,license_url,attribution_text,importer_version,source_revision,
                   status,records_read,records_accepted,records_rejected,created_by,created_at)
-                 VALUES (:id,:dataset,:schema,:source,:publisher,:release,:retrieved,:checksum,:license,
+                 VALUES (:id,:dataset,:mode,:schema,:source,:publisher,:release,:retrieved,:checksum,:license,
                          :license_url,:attribution,:importer,:revision,'STAGED',:read_count,:accepted,0,:actor,:created)"
             );
             $insert->execute([
-                'id' => $id, 'dataset' => $dataset, 'schema' => $manifest['schema_version'],
+                'id' => $id, 'dataset' => $dataset, 'mode' => strtoupper(trim($manifest['dataset_mode'])), 'schema' => $manifest['schema_version'],
                 'source' => $manifest['source_url'], 'publisher' => $manifest['source_publisher'],
                 'release' => $manifest['upstream_release'], 'retrieved' => $manifest['retrieved_at'],
                 'checksum' => strtolower($manifest['source_sha256']), 'license' => $manifest['license_id'],
@@ -190,6 +191,9 @@ final class ReferenceDataImportService
                 throw new DomainException('Reference import staging records are incomplete.');
             }
             $date = gmdate('Y-m-d H:i:s', $now);
+            if ($import['dataset_mode'] === 'SNAPSHOT') {
+                $this->deactivateDataset((string) $import['dataset_key']);
+            }
             foreach ($rows as $row) {
                 $record = json_decode((string) $row['payload_json'], true, 32, JSON_THROW_ON_ERROR);
                 if (!is_array($record)) {
@@ -285,6 +289,19 @@ final class ReferenceDataImportService
                 break;
         }
         return $record;
+    }
+
+    private function deactivateDataset(string $dataset): void
+    {
+        $table = match ($dataset) {
+            'COUNTRY' => 'reference_countries',
+            'SUBDIVISION' => 'reference_subdivisions',
+            'CURRENCY' => 'reference_currencies',
+            'LOCALE' => 'reference_locales',
+            'TIMEZONE' => 'reference_timezones',
+            'PHONE' => 'reference_phone_metadata',
+        };
+        $this->pdo->exec('UPDATE ' . $table . ' SET active_reference=0 WHERE active_reference=1');
     }
 
     /** @param array<string, string|int|null> $record */
@@ -397,9 +414,9 @@ final class ReferenceDataImportService
                 }
                 $this->pdo->prepare(
                     'INSERT INTO reference_phone_metadata
-                     (country_code,calling_code,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
-                     VALUES (:country,:calling,:version,:source,:checksum,:licence,:imported)
-                     ON DUPLICATE KEY UPDATE calling_code=VALUES(calling_code),dataset_version=VALUES(dataset_version),
+                     (country_code,calling_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                     VALUES (:country,:calling,1,:version,:source,:checksum,:licence,:imported)
+                     ON DUPLICATE KEY UPDATE calling_code=VALUES(calling_code),active_reference=1,dataset_version=VALUES(dataset_version),
                       source_reference=VALUES(source_reference),source_checksum=VALUES(source_checksum),
                       licence_notice=VALUES(licence_notice),imported_at=VALUES(imported_at)'
                 )->execute(['country' => $record['country_code'], 'calling' => $record['calling_code'], ...$meta]);
