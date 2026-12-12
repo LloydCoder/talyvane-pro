@@ -9,7 +9,7 @@ Reference datasets are technical inputs, not legal authorization. Every imported
 | Dataset | Preferred authority | Implementation and redistribution rule |
 |---|---|---|
 | Country and subdivision identifiers | ISO 3166 Maintenance Agency / ISO Online Browsing Platform | ISO states that country, currency and language code elements may be used free of charge. The paid Country Codes Collection is licensed for implementing ISO 3166 in a database; ISO says resale and further reproduction of that collection are not permitted. Do not scrape or bundle the paid collection. Store code elements with a source/version record and obtain subdivision names from suitable official national sources. |
-| Currency identifiers | ISO 4217 | Use three-letter currency identifiers and numeric codes as identifiers, with minor-unit precision kept explicit. Do not republish ISO's licensed standard text or imply that a code alone proves a currency can be used for a transaction in a jurisdiction. |
+| Currency identifiers | SIX Group, the ISO 4217 Maintenance Agency | Use List One (current currencies and funds) and List Three (historical currencies and funds) as separate source datasets. Preserve status, numeric code, minor-unit precision, validity/withdrawal dates and source release. SIX publishes current and historical XML lists; the 2026 amendment 180 records the Bulgaria EUR/BGN transition. Do not infer cash-rounding, tax or FX policy from minor-unit precision, and do not imply a code alone authorizes a transaction. |
 | Locale and formatting metadata | Unicode CLDR | Pin a stable CLDR release; store its release number and Unicode licence/attribution. CLDR supplies locale identifiers and formatting conventions for dates, times, numbers and currencies. It is presentation metadata, not legal or tax guidance. |
 | Time-zone rules | IANA Time Zone Database (tzdb) | Pin the tzdb release and source archive checksum. Government time-zone and daylight-saving rules can change with little notice; refreshes must be reviewed and tested. Preserve applicable notices and source metadata. |
 | Phone numbering metadata | Google libphonenumber | If adopted, pin an exact release and comply with Apache-2.0, including required licence and NOTICE material. Phone-number validity is not proof of ownership, identity, residence or consent. |
@@ -53,7 +53,9 @@ Retain the original artifact only where its licence permits retention and redist
 - ISO 3166: https://www.iso.org/iso-3166-country-codes.html
 - ISO Country Codes Collection FAQ: https://www.iso.org/contact-iso.html
 - ISO 4217: https://www.iso.org/standard/64758.html
+- SIX ISO 4217 Maintenance Agency (current and historical lists): https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html
 - Unicode CLDR specification: https://www.unicode.org/reports/tr35/
+- Unicode CLDR 49 release notes (22 October 2026): https://cldr.unicode.org/downloads/cldr-49
 - Unicode licensing policy: https://www.unicode.org/policies/licensing_policy.html
 - IANA time-zone database: https://www.iana.org/time-zones
 - Google libphonenumber: https://github.com/google/libphonenumber
