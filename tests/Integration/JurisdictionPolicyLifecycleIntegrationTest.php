@@ -126,6 +126,22 @@ return [
                 throw new RuntimeException('A suspended policy must immediately deny authorization.');
             }
 
+            $expiring = $lifecycle->createDraft(
+                $tokens[$creator], 'NG', 'COUNTRY', 'AGE_ASSURANCE',
+                gmdate('Y-m-d H:i:s', $now - 60), gmdate('Y-m-d H:i:s', $now + 60),
+                'controlled://legal-review/ng/age/v1', $expires, 'Time-bounded age assurance approval', $now + 11
+            );
+            $policyIds[] = $expiring;
+            $lifecycle->submitForReview($tokens[$creator], $expiring, 'Submit age assurance policy', $now + 12);
+            $lifecycle->approve($tokens[$reviewer], $expiring, 'Approve age assurance policy', $now + 13);
+            if ($evaluator->evaluate('NG', 'AGE_ASSURANCE', new DateTimeImmutable('@' . ($now + 14)))['allowed'] !== true) {
+                throw new RuntimeException('A current approved policy should allow before its effective end.');
+            }
+            $lifecycle->expire($tokens[$reviewer], $expiring, 'Effective window elapsed', $now + 120);
+            if ($evaluator->evaluate('NG', 'AGE_ASSURANCE', new DateTimeImmutable('@' . ($now + 121)))['allowed'] !== false) {
+                throw new RuntimeException('An expired policy must deny even after its status is transitioned.');
+            }
+
             $events = $pdo->prepare('SELECT event_code FROM jurisdiction_policy_events WHERE policy_id = :id ORDER BY event_sequence');
             $events->execute(['id' => $first]);
             $firstEvents = array_column($events->fetchAll(PDO::FETCH_ASSOC), 'event_code');
@@ -136,6 +152,11 @@ return [
             $secondEvents = array_column($events->fetchAll(PDO::FETCH_ASSOC), 'event_code');
             if ($secondEvents !== ['DRAFT_CREATED', 'SUBMITTED_FOR_REVIEW', 'APPROVED', 'SUSPENDED']) {
                 throw new RuntimeException('Replacement policy lifecycle events must be complete and sequence ordered.');
+            }
+            $events->execute(['id' => $expiring]);
+            $expiryEvents = array_column($events->fetchAll(PDO::FETCH_ASSOC), 'event_code');
+            if ($expiryEvents !== ['DRAFT_CREATED', 'SUBMITTED_FOR_REVIEW', 'APPROVED', 'EXPIRED']) {
+                throw new RuntimeException('Policy expiry must be recorded as an append-only lifecycle event.');
             }
         } finally {
             if ($policyIds !== []) {
