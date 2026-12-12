@@ -55,6 +55,12 @@ final class BookingIntakeService
             throw new DomainException('Only an authenticated client can create a booking enquiry.');
         }
 
+        $jurisdictionCode = strtoupper(trim($jurisdictionCode));
+        $bookingPolicy = (new JurisdictionPolicyService($this->pdo))->evaluate($jurisdictionCode, 'BOOKING');
+        if ($bookingPolicy['allowed'] !== true) {
+            throw new DomainException('Booking intake is unavailable without a current exact-jurisdiction BOOKING approval.');
+        }
+
         $canonicalPayload = $this->canonicalizePrivatePayload($privatePayloadJson);
         $bookingId = self::uuidV4();
         $encrypted = $canonicalPayload === null
