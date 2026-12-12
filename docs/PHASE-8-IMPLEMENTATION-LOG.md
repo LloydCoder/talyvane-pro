@@ -57,3 +57,12 @@ The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The exp
 - Extended the dataset-key constraint through a forward migration; existing migration history is not rewritten.
 - Source research: Unicode CLDR 49 is the current published specification release in the reviewed source set; CLDR defines localized language, territory and currency display names. The importer still accepts validated normalized records rather than fetching/parsing upstream archives automatically.
 - This does not complete currency lifecycle metadata, phone-number validation, automated source adapters, private quote/tax/FX records, cross-phase enforcement expansion or the Super Admin UI.
+
+## Follow-up — currency lifecycle and exact money primitives
+
+- Added currency status metadata (CURRENT, HISTORIC, FUND) and optional validity dates to the reference currency table through a forward-only migration.
+- Extended the currency importer to validate and promote status and validity windows; invalid dates and reversed validity intervals are rejected.
+- Added deterministic decimal-string/minor-unit conversion and formatting without binary floating point, with bounded input and integer-range checks.
+- Added integration coverage for a reviewed historical-currency import and unit coverage for half-up rounding, zero-minor-unit currencies, formatting and overflow/rejection cases.
+- ISO 4217 precision metadata is not a tax rule, FX quote, cash-rounding increment or permission to transact. These remain separate requirements.
+- PHP CI and Security Analysis are running for the current branch head; do not treat this change as verified until both finish successfully.
