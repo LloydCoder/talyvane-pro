@@ -133,6 +133,7 @@ final class JurisdictionAdminHttpController
             }
             $manifest = [
                 'dataset_key' => $this->postString('dataset_key'),
+                'dataset_mode' => $this->postString('dataset_mode'),
                 'schema_version' => $this->postString('schema_version'),
                 'source_url' => $this->postString('source_url'),
                 'source_publisher' => $this->postString('source_publisher'),
