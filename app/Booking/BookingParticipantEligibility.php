@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Talyvane\Booking;
 
+use DateTimeImmutable;
 use DomainException;
 use PDO;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class BookingParticipantEligibility
 {
@@ -13,8 +15,21 @@ final class BookingParticipantEligibility
     {
     }
 
-    public function assertVerifiedAdult(string $userId): void
+    public function assertVerifiedAdult(string $userId, string $jurisdictionCode, ?int $now = null): void
     {
+        $jurisdictionCode = strtoupper(trim($jurisdictionCode));
+        if (!JurisdictionPolicyService::validJurisdictionCode($jurisdictionCode)) {
+            throw new DomainException('Age assurance is unavailable for an invalid jurisdiction.');
+        }
+        $decision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+            $jurisdictionCode,
+            'AGE_ASSURANCE',
+            new DateTimeImmutable('@' . ($now ?? time()))
+        );
+        if ($decision['allowed'] !== true) {
+            throw new DomainException('Age assurance is not approved for this exact jurisdiction.');
+        }
+
         $account = $this->pdo->prepare(
             "SELECT 1 FROM users
              WHERE id = :id AND status = 'ACTIVE' AND email_verified_at IS NOT NULL
