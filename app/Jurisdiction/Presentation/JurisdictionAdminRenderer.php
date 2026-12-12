@@ -121,7 +121,7 @@ final class JurisdictionAdminRenderer
 <label>Importer version<input name="importer_version" required maxlength="80"></label>
 <label>Source revision<input name="source_revision" required maxlength="80"></label>
 <label>Source artifact<input type="file" name="source_artifact" required></label>
-<label class="jurisdiction-form-wide">Normalized records JSON<textarea name="records_json" required rows="8" spellcheck="false" placeholder='[{"currency_code":"NGN","numeric_code":"566","minor_unit":2}]'></textarea></label>
+<label class="jurisdiction-form-wide">Normalized records JSON<textarea name="records_json" required rows="8" spellcheck="false" placeholder="Enter normalized records JSON"></textarea></label>
 <button type="submit">Stage import</button>
 </form>
 </section>
