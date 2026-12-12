@@ -404,20 +404,28 @@ final class ReferenceDataImportService
                 }
                 break;
             case 'CURRENCY':
+                $currencyStatus = (string) ($record['currency_status'] ?? 'CURRENT');
+                $validFrom = is_string($record['valid_from'] ?? null) ? $record['valid_from'] : '';
+                $validUntil = is_string($record['valid_until'] ?? null) ? $record['valid_until'] : '';
+                $asOfDate = substr($date, 0, 10);
+                $active = $currencyStatus === 'CURRENT'
+                    && ($validFrom === '' || $validFrom <= $asOfDate)
+                    && ($validUntil === '' || $validUntil > $asOfDate) ? 1 : 0;
                 $this->pdo->prepare(
                     'INSERT INTO reference_currencies
                      (currency_code,numeric_code,minor_unit,currency_status,valid_from,valid_until,active_reference,
                       dataset_version,source_reference,source_checksum,licence_notice,imported_at)
-                     VALUES (:code,:numeric,:minor,:status,:valid_from,:valid_until,1,:version,:source,:checksum,:licence,:imported)
+                     VALUES (:code,:numeric,:minor,:status,:valid_from,:valid_until,:active,:version,:source,:checksum,:licence,:imported)
                      ON DUPLICATE KEY UPDATE numeric_code=VALUES(numeric_code),minor_unit=VALUES(minor_unit),
                       currency_status=VALUES(currency_status),valid_from=VALUES(valid_from),valid_until=VALUES(valid_until),
-                      active_reference=1,dataset_version=VALUES(dataset_version),source_reference=VALUES(source_reference),
+                      active_reference=VALUES(active_reference),dataset_version=VALUES(dataset_version),source_reference=VALUES(source_reference),
                       source_checksum=VALUES(source_checksum),licence_notice=VALUES(licence_notice),imported_at=VALUES(imported_at)'
                 )->execute([
                     'code' => $record['currency_code'], 'numeric' => $record['numeric_code'],
-                    'minor' => $record['minor_unit'], 'status' => $record['currency_status'] ?? 'CURRENT',
-                    'valid_from' => $record['valid_from'] ?? null, 'valid_until' => $record['valid_until'] ?? null,
-                    ...$meta,
+                    'minor' => $record['minor_unit'], 'status' => $currencyStatus,
+                    'valid_from' => $validFrom !== '' ? $validFrom : null,
+                    'valid_until' => $validUntil !== '' ? $validUntil : null,
+                    'active' => $active, ...$meta,
                 ]);
                 break;
             case 'LOCALE':
