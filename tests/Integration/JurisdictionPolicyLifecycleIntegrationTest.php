@@ -70,6 +70,12 @@ return [
                 ]);
             }
 
+            $pdo->prepare(
+                "INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES ('NG','NGA','566',1,'test-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+            )->execute(['checksum' => str_repeat('a', 64), 'imported' => $date]);
+
             $lifecycle = new JurisdictionPolicyLifecycleService(
                 $pdo,
                 new SessionService($pdo),
@@ -140,6 +146,7 @@ return [
                     $deletePolicies->execute(['id' => $id]);
                 }
             }
+            $pdo->exec("DELETE FROM reference_countries WHERE country_code='NG'");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id = :id');
             $deleteUser->execute(['id' => $reviewer]);
             $deleteUser->execute(['id' => $creator]);
