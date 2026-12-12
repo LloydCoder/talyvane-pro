@@ -29,7 +29,7 @@ final class JurisdictionPolicyLifecycleService
         $this->requireActor($sessionToken, 'jurisdiction.policy.manage', $now);
         $query = $this->pdo->query(
             'SELECT id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,
-                    effective_from,effective_until,evidence_expires_at,created_by,approved_by,
+                    effective_from,effective_until,legal_evidence_reference,evidence_expires_at,approval_reason,created_by,approved_by,
                     created_at,submitted_at,approved_at,suspended_at,superseded_at
              FROM jurisdiction_service_policies ORDER BY created_at DESC,id DESC LIMIT 100'
         );
