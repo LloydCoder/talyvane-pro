@@ -17,6 +17,11 @@ return new class implements ResumableMigration {
         $this->addColumn($pdo, 'reference_locales', 'display_name', 'VARCHAR(160) NULL');
         $this->addColumn($pdo, 'reference_locales', 'native_display_name', 'VARCHAR(160) NULL');
         $this->addColumn($pdo, 'reference_locales', 'localized_names_json', 'JSON NULL');
+        if (!$this->hasConstraint($pdo, 'reference_currencies', 'chk_reference_currency_cash_rounding')) {
+            $pdo->exec("ALTER TABLE reference_currencies
+                ADD CONSTRAINT chk_reference_currency_cash_rounding
+                CHECK (cash_rounding_increment_minor > 0 AND cash_rounding_mode IN ('HALF_UP','HALF_EVEN','DOWN','UP'))");
+        }
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS private_price_lists (
             id CHAR(36) NOT NULL PRIMARY KEY, jurisdiction_code VARCHAR(8) NOT NULL,
@@ -112,6 +117,17 @@ return new class implements ResumableMigration {
         if (!$this->hasColumn($pdo, $table, $column)) {
             $pdo->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $column . ' ' . $definition);
         }
+    }
+
+    private function hasConstraint(PDO $pdo, string $table, string $constraint): bool
+    {
+        $query = $pdo->prepare(
+            'SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=:table
+               AND CONSTRAINT_NAME=:constraint LIMIT 1'
+        );
+        $query->execute(['table' => $table, 'constraint' => $constraint]);
+        return $query->fetchColumn() !== false;
     }
 
     private function hasColumn(PDO $pdo, string $table, string $column): bool
