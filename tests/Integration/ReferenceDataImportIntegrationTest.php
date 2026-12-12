@@ -110,6 +110,8 @@ return [
             ]], 'subdivision-fixture-v1');
             $run('CURRENCY', [[
                 'currency_code' => 'NGN', 'numeric_code' => '566', 'minor_unit' => 2,
+                'display_name' => 'Naira', 'currency_symbol' => '₦',
+                'cash_rounding_increment_minor' => 5, 'cash_rounding_mode' => 'HALF_UP',
             ]], 'currency-fixture-v1');
             $run('CURRENCY', [[
                 'currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
@@ -139,8 +141,11 @@ return [
                 || $countryRow['numeric_code'] !== '566' || $countryRow['dataset_version'] !== 'country-fixture-v2') {
                 throw new RuntimeException('Country reference promotion must persist the versioned normalized code elements.');
             }
+            $ngn = $pdo->query("SELECT minor_unit,display_name,currency_symbol,cash_rounding_increment_minor,cash_rounding_mode FROM reference_currencies WHERE currency_code='NGN'")->fetch(PDO::FETCH_ASSOC);
             if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
-                || (int) $pdo->query("SELECT minor_unit FROM reference_currencies WHERE currency_code='NGN'")->fetchColumn() !== 2
+                || !is_array($ngn) || (int) $ngn['minor_unit'] !== 2 || $ngn['display_name'] !== 'Naira'
+                || $ngn['currency_symbol'] !== '₦' || (int) $ngn['cash_rounding_increment_minor'] !== 5
+                || $ngn['cash_rounding_mode'] !== 'HALF_UP'
                 || $pdo->query("SELECT locale_tag FROM reference_locales WHERE locale_tag='en-NG'")->fetchColumn() !== 'en-NG'
                 || $pdo->query("SELECT display_name FROM reference_locale_display_names WHERE display_locale_tag='en-NG' AND target_type='CURRENCY' AND target_code='NGN'")->fetchColumn() !== 'Naira'
                 || $pdo->query("SELECT time_zone_id FROM reference_timezones WHERE time_zone_id='Africa/Lagos'")->fetchColumn() !== 'Africa/Lagos'
