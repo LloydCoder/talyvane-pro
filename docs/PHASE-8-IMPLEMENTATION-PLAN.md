@@ -34,8 +34,8 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Exact-scope jurisdiction/service policy schema with versioning, evidence expiry and independent approver columns.
 - [x] Append-only policy-event schema.
 - [x] Exact-scope policy evaluator: no parent fallback, no reference-data authorization, no ambiguous approvals, fail-closed for every incomplete or expired policy.
-- [x] Strict jurisdiction/service code validation tests.
-- [x] Policy create/submit/approve/suspend lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
+- [x] Strict jurisdiction and allow-listed service-code validation tests.
+- [x] Policy create/submit/approve/suspend/expire lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
 - [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, time-zone and phone metadata.
 - [x] Cross-phase enforcement and integration tests at profile publication, public profile discovery/detail, public media delivery, booking confirmation, payment-method display, payment marks and private payment operations.
 - [ ] Currency/locale/time-zone/phone normalization.
