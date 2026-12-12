@@ -27,6 +27,9 @@ final class JurisdictionPolicyService
         if (!self::validJurisdictionCode($jurisdictionCode) || !self::validServiceCode($serviceCode)) {
             return self::deny('INVALID_SCOPE');
         }
+        if (!self::isKnownActiveJurisdiction($this->pdo, $jurisdictionCode)) {
+            return self::deny('UNKNOWN_OR_INACTIVE_JURISDICTION');
+        }
 
         $at ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $instant = $at->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
@@ -73,6 +76,23 @@ final class JurisdictionPolicyService
             'policy_id' => (string) $row['id'],
             'policy_version' => (int) $row['policy_version'],
         ];
+    }
+
+    public static function isKnownActiveJurisdiction(PDO $pdo, string $code): bool
+    {
+        if (str_contains($code, '-')) {
+            $query = $pdo->prepare(
+                'SELECT 1 FROM reference_subdivisions s
+                 INNER JOIN reference_countries c ON c.country_code=s.country_code
+                 WHERE s.subdivision_code=:code AND s.active_reference=1 AND c.active_reference=1 LIMIT 1'
+            );
+        } else {
+            $query = $pdo->prepare(
+                'SELECT 1 FROM reference_countries WHERE country_code=:code AND active_reference=1 LIMIT 1'
+            );
+        }
+        $query->execute(['code' => $code]);
+        return $query->fetchColumn() !== false;
     }
 
     public static function validJurisdictionCode(string $code): bool
