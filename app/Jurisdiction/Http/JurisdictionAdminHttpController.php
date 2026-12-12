@@ -29,6 +29,8 @@ final class JurisdictionAdminHttpController
 
     public function register(Router $router): void
     {
+        $router->get('/admin/jurisdiction/policies', fn (Request $request): Response => $this->listPolicies());
+        $router->get('/admin/reference-data/imports', fn (Request $request): Response => $this->listImports());
         $router->post('/admin/jurisdiction/policies', fn (Request $request): Response => $this->createPolicy());
         $router->post('/admin/jurisdiction/policies/{policy_id}/submit', fn (Request $request): Response => $this->submitPolicy($request->routeParameter('policy_id') ?? ''));
         $router->post('/admin/jurisdiction/policies/{policy_id}/approve', fn (Request $request): Response => $this->approvePolicy($request->routeParameter('policy_id') ?? ''));
@@ -36,6 +38,24 @@ final class JurisdictionAdminHttpController
         $router->post('/admin/reference-data/imports', fn (Request $request): Response => $this->stageImport());
         $router->post('/admin/reference-data/imports/{import_id}/approve', fn (Request $request): Response => $this->approveImport($request->routeParameter('import_id') ?? ''));
         $router->post('/admin/reference-data/imports/{import_id}/promote', fn (Request $request): Response => $this->promoteImport($request->routeParameter('import_id') ?? ''));
+    }
+
+    private function listPolicies(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'policies' => $this->policies->adminList($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 403);
+        }
+    }
+
+    private function listImports(): Response
+    {
+        try {
+            return $this->json(['status' => 'AVAILABLE', 'imports' => $this->imports->adminList($this->sessionToken())]);
+        } catch (DomainException) {
+            return $this->json(['status' => 'NOT_AVAILABLE'], 403);
+        }
     }
 
     private function createPolicy(): Response
