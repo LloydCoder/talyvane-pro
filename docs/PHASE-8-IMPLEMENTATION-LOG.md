@@ -114,3 +114,12 @@ No jurisdiction, service, payment provider or market is activated by these code 
 - Suspended policy hides terms/instructions/receipt queues and denies direct retrieval, acknowledgement, receipt submission and review; the integration suite now exercises these denial paths and restores the fixture approvals afterward.
 - PHP 8.5 and PHP 8.6 unit/integration, preflight, database-connectivity and public-route smoke checks passed on commit `802bfcb0120e68a392507af130ebe54d7da7aa1a`. Security Analysis (Semgrep and secret scanning) also passed on that commit.
 - Media approval/rendition positive and negative coverage, expiry-specific payment transition tests, source-specific data adapters, complete private pricing workflows and the Super Admin UI remain open.
+
+
+## Follow-up — restricted Super Admin workspace
+
+- Added the jurisdiction/reference-data administration page at `GET /admin/jurisdiction`, linked from the existing admin dashboard.
+- The page renders policy draft/review/suspend/expire controls and the three-person reference-data staging/review/promotion workflow. Its controller obtains a fresh CSRF token, checks the existing admin-list permissions/MFA requirements, and sends no-store/private/noindex headers.
+- Added a renderer test for the available controls, CSRF escaping and database-sourced XSS escaping.
+- Full PHP 8.5 and PHP 8.6 CI passed on commit `25b1bd9be47a6a2c4605ec67a57e60a991b844f5`; Security Analysis (Semgrep and secret scanning) also passed on that commit.
+- Private pricing, tax, FX and quote administration remains unimplemented; the new admin page does not activate a market or expose prices.
