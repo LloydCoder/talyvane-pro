@@ -106,7 +106,18 @@ final class JurisdictionPolicyService
 
     public static function validServiceCode(string $code): bool
     {
-        return preg_match('/\A[A-Z][A-Z0-9_]{1,47}\z/D', $code) === 1;
+        return in_array($code, [
+            'COMPANIONSHIP',
+            'PROFILE_PUBLICATION',
+            'MEDIA_PUBLICATION',
+            'BOOKING',
+            'PAYMENTS',
+            'MEMBERSHIPS',
+            'ADVERTISING',
+            'COMMUNICATIONS',
+            'AGE_ASSURANCE',
+            'DATA_RETENTION',
+        ], true);
     }
 
     /** @return array{allowed: false, reason: string, policy_id: null, policy_version: null} */
