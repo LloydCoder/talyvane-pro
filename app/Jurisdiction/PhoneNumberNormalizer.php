@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Jurisdiction;
+namespace Talyvane\Jurisdiction;
 
 use DomainException;
 
