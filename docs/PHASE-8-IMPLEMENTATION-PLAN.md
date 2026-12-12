@@ -36,9 +36,11 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Exact-scope policy evaluator: no parent fallback, no reference-data authorization, no ambiguous approvals, fail-closed for every incomplete or expired policy.
 - [x] Strict jurisdiction and allow-listed service-code validation tests.
 - [x] Policy create/submit/approve/suspend/expire lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
-- [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, time-zone and phone metadata.
+- [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, locale display names, time-zone and phone metadata.
 - [x] Cross-phase enforcement and integration tests at profile publication, public profile discovery/detail, public media delivery, booking confirmation, payment-method display, payment marks and private payment operations.
-- [ ] Currency/locale/time-zone/phone normalization.
+- [ ] Currency lifecycle metadata and deterministic money/rounding primitives.
+- [x] Locale display-name dataset model with release/source/checksum/licence metadata and independently reviewed promotion.
+- [ ] Time-zone canonicalization and full phone parsing/validation through a pinned numbering-plan library (the current calling-code registry is not full number validation).
 - [ ] Private pricing/tax/FX/quote snapshots.
 - [x] MFA/CSRF-protected administration APIs, import/policy inventories and operations runbook.
 - [ ] Human-facing Super Admin UI for these administration APIs.
