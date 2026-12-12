@@ -19,3 +19,19 @@ Phase 8 started on `phase-8/globalisation-jurisdiction-registry`, based on main 
 
 ## Verification still required
 Run the full repository CI and security workflows on the final PR head. Continue with lifecycle controls, data import provenance, cross-phase enforcement, locale/currency/phone support, private quote snapshots and admin operations before Phase 8 closeout. No country or service is enabled by this branch.
+
+
+## Subsequent implementation — policy lifecycle and enforcement
+
+- Added MFA-gated jurisdiction policy permissions for the super-administrator role.
+- Added a lifecycle service for draft creation, submission, independent approval, suspension and transactional supersession of prior approved versions.
+- Enforced recent MFA assurance (five-minute step-up window), distinct creator/reviewer identities, exact scope, strict UTC effective windows, legal-evidence expiry and bounded audit reasons.
+- Added scope-scoped MySQL advisory locks held across transaction commit to serialize version allocation and approval/suspension.
+- Added integration coverage for dual control, policy version supersession, suspension denial and ordered lifecycle events.
+- Enforced the exact-scope policy evaluator at profile publication, public profile listing/detail, media delivery, booking confirmation, public payment method/mark display and private payment operations.
+- Updated integration fixtures to require explicit independent approvals for BOOKING, PROFILE_PUBLICATION and PAYMENTS.
+- The reference-data importer/manifest and staging-promotion pipeline, locale/currency/time-zone/phone metadata ingestion, private quote/tax/FX snapshots, admin UI/controller and operations runbook remain incomplete. No country or service has been activated.
+
+## Latest verification
+
+The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The expanded lifecycle and cross-phase enforcement changes are now under CI on the current branch head; results must be checked before merge.
