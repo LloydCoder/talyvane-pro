@@ -33,8 +33,6 @@ return new class implements Migration {
             created_at DATETIME NOT NULL,
             UNIQUE KEY uq_reference_import_release (dataset_key, upstream_release, source_sha256),
             KEY idx_reference_import_status (status, created_at),
-            CONSTRAINT fk_reference_import_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
-            CONSTRAINT fk_reference_import_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE reference_dataset_records (
@@ -59,8 +57,6 @@ return new class implements Migration {
             UNIQUE KEY uq_reference_dataset_event_sequence (import_id, event_sequence),
             CONSTRAINT fk_reference_dataset_event_import FOREIGN KEY (import_id)
                 REFERENCES reference_dataset_imports(id) ON DELETE RESTRICT,
-            CONSTRAINT fk_reference_dataset_event_actor FOREIGN KEY (actor_user_id)
-                REFERENCES users(id) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE reference_currencies (
