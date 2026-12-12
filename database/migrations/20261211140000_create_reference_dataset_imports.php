@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-use Talyvane\Core\Database\Migration;
+use Talyvane\Core\Database\ResumableMigration;
 
-return new class implements Migration {
+return new class implements ResumableMigration {
     public function up(PDO $pdo): void
     {
-        $pdo->exec("CREATE TABLE reference_dataset_imports (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_dataset_imports (
             id CHAR(36) NOT NULL PRIMARY KEY,
             dataset_key VARCHAR(24) NOT NULL,
             dataset_mode VARCHAR(12) NOT NULL,
@@ -40,7 +40,7 @@ return new class implements Migration {
             CONSTRAINT chk_reference_dataset_status CHECK (status IN ('STAGED','APPROVED','PROMOTED','REJECTED'))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_dataset_records (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_dataset_records (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             import_id CHAR(36) NOT NULL,
             record_key VARCHAR(80) NOT NULL,
@@ -51,7 +51,7 @@ return new class implements Migration {
                 REFERENCES reference_dataset_imports(id) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_dataset_events (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_dataset_events (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             import_id CHAR(36) NOT NULL,
             event_sequence INT UNSIGNED NOT NULL,
@@ -61,10 +61,10 @@ return new class implements Migration {
             created_at DATETIME NOT NULL,
             UNIQUE KEY uq_reference_dataset_event_sequence (import_id, event_sequence),
             CONSTRAINT fk_reference_dataset_event_import FOREIGN KEY (import_id)
-                REFERENCES reference_dataset_imports(id) ON DELETE RESTRICT,
+                REFERENCES reference_dataset_imports(id) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_currencies (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_currencies (
             currency_code CHAR(3) NOT NULL PRIMARY KEY,
             numeric_code CHAR(3) NOT NULL,
             minor_unit TINYINT UNSIGNED NOT NULL,
@@ -77,7 +77,7 @@ return new class implements Migration {
             UNIQUE KEY uq_reference_currency_numeric (numeric_code)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_locales (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_locales (
             locale_tag VARCHAR(35) NOT NULL PRIMARY KEY,
             language_tag VARCHAR(35) NOT NULL,
             territory_code CHAR(2) NULL,
@@ -91,7 +91,7 @@ return new class implements Migration {
                 REFERENCES reference_countries(country_code) ON DELETE RESTRICT
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_timezones (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_timezones (
             time_zone_id VARCHAR(64) NOT NULL PRIMARY KEY,
             tzdb_release VARCHAR(80) NOT NULL,
             active_reference TINYINT(1) NOT NULL DEFAULT 1,
@@ -101,7 +101,7 @@ return new class implements Migration {
             imported_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        $pdo->exec("CREATE TABLE reference_phone_metadata (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_phone_metadata (
             country_code CHAR(2) NOT NULL PRIMARY KEY,
             calling_code VARCHAR(3) NOT NULL,
             active_reference TINYINT(1) NOT NULL DEFAULT 1,
