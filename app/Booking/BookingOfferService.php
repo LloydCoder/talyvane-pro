@@ -64,7 +64,7 @@ final class BookingOfferService
             if ($jurisdictionDecision['allowed'] !== true) {
                 throw new DomainException('Offer creation is unavailable without a current exact-jurisdiction BOOKING approval.');
             }
-            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id'], (string) $booking['jurisdiction_code'], $now->getTimestamp());
 
             $profileQuery = $this->pdo->prepare(
                 'SELECT id, owner_user_id, country_code, lifecycle_state, publication_consent_at,
@@ -91,7 +91,7 @@ final class BookingOfferService
                 throw new DomainException('A live offer already exists for this request.');
             }
 
-            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $profile['owner_user_id']);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $profile['owner_user_id'], (string) $booking['jurisdiction_code'], $now->getTimestamp());
             $this->stateMachine->transition('TRIAGED', 'OFFERED', 'CONCIERGE');
             $offerId = self::uuidV4();
             $created = $now->format('Y-m-d H:i:s');
@@ -190,9 +190,9 @@ final class BookingOfferService
             }
 
             $eligibility = new BookingParticipantEligibility($this->pdo);
-            $eligibility->assertVerifiedAdult($companionUserId);
-            $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
             $decisionAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $eligibility->assertVerifiedAdult($companionUserId, (string) $booking['jurisdiction_code'], $decisionAt->getTimestamp());
+            $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
             $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
                 (string) $booking['jurisdiction_code'],
                 'BOOKING',
@@ -201,7 +201,7 @@ final class BookingOfferService
             if ($jurisdictionDecision['allowed'] !== true) {
                 throw new DomainException('Offer response is unavailable without a current exact-jurisdiction BOOKING approval.');
             }
-            $eligibility->assertVerifiedAdult((string) $booking['client_user_id']);
+            $eligibility->assertVerifiedAdult((string) $booking['client_user_id'], (string) $booking['jurisdiction_code'], $decisionAt->getTimestamp());
             $now = $decisionAt->format('Y-m-d H:i:s');
             $accepted = $decision === 'ACCEPT';
             $next = $accepted ? 'ACCEPTED' : 'DECLINED';
