@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Talyvane\Companion\Media;
 
+use DateTimeImmutable;
 use PDO;
 use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class MediaReviewService
 {
@@ -217,6 +219,15 @@ final class MediaReviewService
                 return false;
             }
 
+            $decisionAt = new DateTimeImmutable('@' . $now);
+            $policies = new JurisdictionPolicyService($this->pdo);
+            $profileDecision = $policies->evaluate((string) $case['country_code'], 'PROFILE_PUBLICATION', $decisionAt);
+            $mediaDecision = $policies->evaluate((string) $case['country_code'], 'MEDIA_PUBLICATION', $decisionAt);
+            if ($profileDecision['allowed'] !== true || $mediaDecision['allowed'] !== true) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
             $update = $this->pdo->prepare(
                 "UPDATE media_assets SET moderation_status='APPROVED' WHERE id=:id AND scan_status='CLEAN'"
             );
@@ -249,7 +260,7 @@ final class MediaReviewService
     private function activeCaseForAsset(string $assetId, int $now): ?array
     {
         $query = $this->pdo->prepare(
-            "SELECT c.id, c.assigned_reviewer_id, p.owner_user_id FROM profile_moderation_cases c
+            "SELECT c.id, c.assigned_reviewer_id, p.owner_user_id, p.country_code FROM profile_moderation_cases c
              INNER JOIN companion_profile_media pm ON pm.revision_id=c.revision_id
              INNER JOIN companion_profiles p ON p.id=pm.profile_id AND p.current_revision_id=pm.revision_id
              INNER JOIN media_rights_grants g ON g.id=pm.rights_grant_id
@@ -266,6 +277,7 @@ final class MediaReviewService
                 'id' => $row['id'],
                 'owner_user_id' => $row['owner_user_id'],
                 'assigned_reviewer_id' => is_string($row['assigned_reviewer_id']) ? $row['assigned_reviewer_id'] : null,
+                'country_code' => (string) $row['country_code'],
             ]
             : null;
     }
