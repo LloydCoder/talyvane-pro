@@ -95,7 +95,7 @@ return new class implements ResumableMigration {
         }
         foreach ([
             'reference_locales' => ['localized_names_json','native_display_name','display_name'],
-            'reference_currencies' => ['withdrawn_at','valid_until','valid_from','cash_rounding_mode','cash_rounding_increment_minor','currency_symbol','display_name'],
+            'reference_currencies' => ['withdrawn_at','cash_rounding_mode','cash_rounding_increment_minor','currency_symbol','display_name'],
         ] as $table => $columns) {
             foreach ($columns as $column) {
                 if ($this->hasColumn($pdo, $table, $column)) {
