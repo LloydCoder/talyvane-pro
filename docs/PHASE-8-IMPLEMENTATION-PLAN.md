@@ -36,11 +36,12 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Exact-scope policy evaluator: no parent fallback, no reference-data authorization, no ambiguous approvals, fail-closed for every incomplete or expired policy.
 - [x] Strict jurisdiction/service code validation tests.
 - [x] Policy create/submit/approve/suspend lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
-- [ ] Dataset importers and provenance manifests.
+- [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, time-zone and phone metadata.
 - [x] Cross-phase enforcement and integration tests at profile publication, public profile discovery/detail, public media delivery, booking confirmation, payment-method display, payment marks and private payment operations.
 - [ ] Currency/locale/time-zone/phone normalization.
 - [ ] Private pricing/tax/FX/quote snapshots.
-- [ ] Admin UI and operations runbook.
+- [x] MFA/CSRF-protected administration APIs, import/policy inventories and operations runbook.
+- [ ] Human-facing Super Admin UI for these administration APIs.
 
 ## Security and privacy
 Do not store full legal opinions or sensitive personal data in the policy registry. Store controlled evidence references and metadata. Do not treat an uploaded document or reference dataset as legal approval without review. Public APIs and serializers must omit private commercial data.
