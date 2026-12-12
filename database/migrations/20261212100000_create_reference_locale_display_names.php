@@ -2,17 +2,20 @@
 
 declare(strict_types=1);
 
-use Talyvane\Core\Database\Migration;
+use Talyvane\\Core\\Database\\ResumableMigration;
 
-return new class implements Migration {
+return new class implements ResumableMigration {
     public function up(PDO $pdo): void
     {
-        $pdo->exec("ALTER TABLE reference_dataset_imports
-            DROP CHECK chk_reference_dataset_key,
-            ADD CONSTRAINT chk_reference_dataset_key
-            CHECK (dataset_key IN ('COUNTRY','SUBDIVISION','CURRENCY','LOCALE','LOCALE_LABEL','TIMEZONE','PHONE'))");
+        $this->dropCheckIfPresent($pdo, 'reference_dataset_imports', 'chk_reference_dataset_key');
+        $this->addCheckIfMissing(
+            $pdo,
+            'reference_dataset_imports',
+            'chk_reference_dataset_key',
+            "CHECK (dataset_key IN ('COUNTRY','SUBDIVISION','CURRENCY','LOCALE','LOCALE_LABEL','TIMEZONE','PHONE'))"
+        );
 
-        $pdo->exec("CREATE TABLE reference_locale_display_names (
+        $pdo->exec("CREATE TABLE IF NOT EXISTS reference_locale_display_names (
             display_locale_tag VARCHAR(35) NOT NULL,
             target_type VARCHAR(16) NOT NULL,
             target_code VARCHAR(35) NOT NULL,
@@ -34,10 +37,43 @@ return new class implements Migration {
     public function down(PDO $pdo): void
     {
         $pdo->exec('DROP TABLE IF EXISTS reference_locale_display_names');
+        $this->dropCheckIfPresent($pdo, 'reference_dataset_imports', 'chk_reference_dataset_key');
+        $this->addCheckIfMissing(
+            $pdo,
+            'reference_dataset_imports',
+            'chk_reference_dataset_key',
+            "CHECK (dataset_key IN ('COUNTRY','SUBDIVISION','CURRENCY','LOCALE','TIMEZONE','PHONE'))"
+        );
     }
 
     public function isTransactional(): bool
     {
         return false;
+    }
+
+    private function dropCheckIfPresent(PDO $pdo, string $table, string $constraint): void
+    {
+        $query = $pdo->prepare(
+            'SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=:table
+               AND CONSTRAINT_NAME=:constraint AND CONSTRAINT_TYPE=\'CHECK\' LIMIT 1'
+        );
+        $query->execute(['table' => $table, 'constraint' => $constraint]);
+        if ($query->fetchColumn() !== false) {
+            $pdo->exec('ALTER TABLE ' . $table . ' DROP CHECK ' . $constraint);
+        }
+    }
+
+    private function addCheckIfMissing(PDO $pdo, string $table, string $constraint, string $definition): void
+    {
+        $query = $pdo->prepare(
+            'SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=:table
+               AND CONSTRAINT_NAME=:constraint AND CONSTRAINT_TYPE=\'CHECK\' LIMIT 1'
+        );
+        $query->execute(['table' => $table, 'constraint' => $constraint]);
+        if ($query->fetchColumn() === false) {
+            $pdo->exec('ALTER TABLE ' . $table . ' ADD CONSTRAINT ' . $constraint . ' ' . $definition);
+        }
     }
 };
