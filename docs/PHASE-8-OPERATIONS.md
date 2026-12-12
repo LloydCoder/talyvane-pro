@@ -45,7 +45,7 @@ A country policy never authorizes its subdivisions. A subdivision policy never a
 Supported \`dataset_key\` values:
 - \`COUNTRY\`: ISO alpha-2, alpha-3, numeric code elements and optional default currency/language tag.
 - \`SUBDIVISION\`: ISO 3166-2 code, country, optional parent, official name and type.
-- \`CURRENCY\`: ISO 4217 code, numeric identifier, minor-unit precision, status (CURRENT/HISTORIC/FUND) and optional validity dates.
+- \`CURRENCY\`: ISO 4217 code, numeric identifier, minor-unit precision, status (CURRENT/HISTORIC/FUND), optional validity dates, display name/symbol and cash-rounding increment/mode.
 - \`LOCALE_LABEL\`: CLDR-style localized language, territory or currency display names keyed by display locale and target code.
 - \`LOCALE\`: BCP 47 locale and language tags, optional territory.
 - \`TIMEZONE\`: IANA time-zone identifier.
