@@ -19,10 +19,6 @@ final class MoneyNormalizer
             throw new DomainException('Money amount must be a non-negative decimal string with supported currency precision.');
         }
         $parts = explode('.', $amount, 2);
-        $fractionDigits = $parts[1] ?? '';
-        if (strlen($fractionDigits) > $minorUnit + 1) {
-            throw new DomainException('Money amount has more fractional digits than the supported precision and one rounding digit.');
-        }
         $whole = $parts[0];
         $fraction = $parts[1] ?? '';
         if (strlen($whole) > 15 || (strlen($whole) === 15 && (int) $whole > 90000000000000)) {
