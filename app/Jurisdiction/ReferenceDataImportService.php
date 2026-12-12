@@ -24,6 +24,20 @@ final class ReferenceDataImportService
     ) {
     }
 
+    /** @return list<array<string, mixed>> */
+    public function adminList(string $sessionToken, ?int $now = null): array
+    {
+        $now ??= time();
+        $this->requireActor($sessionToken, 'reference.data.manage', $now);
+        $query = $this->pdo->query(
+            'SELECT id,dataset_key,schema_version,source_publisher,upstream_release,source_sha256,
+                    license_id,status,records_read,records_accepted,records_rejected,created_by,
+                    reviewed_by,reviewed_at,promoted_at,created_at
+             FROM reference_dataset_imports ORDER BY created_at DESC,id DESC LIMIT 100'
+        );
+        return $query->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     /**
      * The source artifact is hashed but never retained. Only normalized records and provenance metadata are stored.
      *
