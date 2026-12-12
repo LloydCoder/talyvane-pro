@@ -10,6 +10,7 @@ use DomainException;
 use PDO;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class BookingOfferService
 {
@@ -55,6 +56,14 @@ final class BookingOfferService
                 throw new DomainException('Only the assigned concierge may create this offer.');
             }
             (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'BOOKING',
+                $now
+            );
+            if ($jurisdictionDecision['allowed'] !== true) {
+                throw new DomainException('Offer creation is unavailable without a current exact-jurisdiction BOOKING approval.');
+            }
             (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
 
             $profileQuery = $this->pdo->prepare(
@@ -183,8 +192,17 @@ final class BookingOfferService
             $eligibility = new BookingParticipantEligibility($this->pdo);
             $eligibility->assertVerifiedAdult($companionUserId);
             $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
+            $decisionAt = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'BOOKING',
+                $decisionAt
+            );
+            if ($jurisdictionDecision['allowed'] !== true) {
+                throw new DomainException('Offer response is unavailable without a current exact-jurisdiction BOOKING approval.');
+            }
             $eligibility->assertVerifiedAdult((string) $booking['client_user_id']);
-            $now = gmdate('Y-m-d H:i:s');
+            $now = $decisionAt->format('Y-m-d H:i:s');
             $accepted = $decision === 'ACCEPT';
             $next = $accepted ? 'ACCEPTED' : 'DECLINED';
             $this->stateMachine->transition('OFFERED', $next, 'COMPANION', ['reason_code' => $reasonCode]);
