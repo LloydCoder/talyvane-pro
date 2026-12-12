@@ -8,6 +8,7 @@ use PDO;
 use RuntimeException;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class MediaRenditionService
 {
@@ -55,25 +56,29 @@ final class MediaRenditionService
         $resource = is_array($case) && is_string($case['id']) ? ['case_id' => $case['id']] : [];
 
         $rights = $this->pdo->prepare(
-            "SELECT g.id, g.subject_user_id FROM media_rights_grants g
+            "SELECT g.id, g.subject_user_id, p.country_code FROM media_rights_grants g
              INNER JOIN media_assets a ON a.id=g.asset_id AND a.uploader_user_id=g.subject_user_id
+             INNER JOIN companion_profile_media pm ON pm.asset_id=g.asset_id AND pm.rights_grant_id=g.id
+             INNER JOIN companion_profiles p ON p.id=pm.profile_id
+               AND p.owner_user_id=g.subject_user_id AND p.current_revision_id=pm.revision_id
              WHERE g.asset_id=:asset AND g.revoked_at IS NULL
                AND (g.expires_at IS NULL OR g.expires_at > :now)
                AND g.purpose='PROFILE_PUBLICATION'
                AND JSON_CONTAINS(g.channels_json, JSON_QUOTE('PUBLIC_PROFILE'))
-               AND EXISTS (
-                   SELECT 1 FROM companion_profile_media pm
-                   INNER JOIN companion_profiles p ON p.id=pm.profile_id
-                       AND p.owner_user_id=g.subject_user_id AND p.current_revision_id=pm.revision_id
-                   WHERE pm.asset_id=g.asset_id AND pm.rights_grant_id=g.id
-               )
              ORDER BY g.granted_at DESC LIMIT 1"
         );
         $rights->execute(['asset' => $assetId, 'now' => gmdate('Y-m-d H:i:s', $now)]);
         $rightsRow = $rights->fetch(PDO::FETCH_ASSOC);
         if (!is_array($rightsRow) || !is_string($rightsRow['subject_user_id'])
+            || !is_string($rightsRow['country_code'])
             || hash_equals($rightsRow['subject_user_id'], $reviewer->userId)
             || !$this->authorization->allows($reviewer->userId, 'profile.media.review', $resource, $reviewer->authLevel)) {
+            return null;
+        }
+        $policyEvaluator = new JurisdictionPolicyService($this->pdo);
+        $decisionAt = new \\DateTimeImmutable('@' . $now);
+        if ($policyEvaluator->evaluate($rightsRow['country_code'], 'PROFILE_PUBLICATION', $decisionAt)['allowed'] !== true
+            || $policyEvaluator->evaluate($rightsRow['country_code'], 'MEDIA_PUBLICATION', $decisionAt)['allowed'] !== true) {
             return null;
         }
 
