@@ -421,6 +421,7 @@ final class ReferenceDataImportService
                 $currencyStatus = (string) ($record['currency_status'] ?? 'CURRENT');
                 $validFrom = is_string($record['valid_from'] ?? null) ? $record['valid_from'] : '';
                 $validUntil = is_string($record['valid_until'] ?? null) ? $record['valid_until'] : '';
+                $withdrawnAt = is_string($record['withdrawn_at'] ?? null) ? $record['withdrawn_at'] : '';
                 $asOfDate = substr($date, 0, 10);
                 $active = $currencyStatus === 'CURRENT' && $withdrawnAt === ''
                     && ($validFrom === '' || $validFrom <= $asOfDate)
