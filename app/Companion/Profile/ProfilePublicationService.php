@@ -93,6 +93,11 @@ final class ProfilePublicationService
                 && (int) $mediaState['total'] > 0
                 && (int) $mediaState['total'] === (int) $mediaState['eligible'];
 
+            $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+                (string) $profile['country_code'],
+                'PROFILE_PUBLICATION',
+                new \\DateTimeImmutable('@' . $now)
+            );
             $facts = [
                 'account_active' => $profile['account_status'] === 'ACTIVE' && $profile['email_verified_at'] !== null,
                 'age_assured' => $age,
@@ -101,7 +106,7 @@ final class ProfilePublicationService
                     && $profile['publication_consent_revoked_at'] === null,
                 'moderation_approved' => $profile['moderation_status'] === 'APPROVED',
                 'media_rights_valid' => $mediaValid,
-                'jurisdiction_allowed' => $profile['jurisdiction_status'] === 'APPROVED',
+                'jurisdiction_allowed' => $profile['jurisdiction_status'] === 'APPROVED' && $jurisdictionDecision['allowed'] === true,
                 'revision_hash_matches' => is_string($profile['content_hash'])
                     && preg_match('/\\A[a-f0-9]{64}\\z/D', (string) $profile['content_hash']) === 1
                     && is_string($profile['snapshot_json'])
