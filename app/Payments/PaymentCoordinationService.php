@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Talyvane\Payments;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use DomainException;
 use PDO;
 use Throwable;
@@ -712,7 +713,7 @@ final class PaymentCoordinationService
             throw new DomainException('Booking was not found.');
         }
         $policies = new JurisdictionPolicyService($this->pdo);
-        $instant = new DateTimeImmutable('now', new \\DateTimeZone('UTC'));
+        $instant = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         foreach (['BOOKING', 'PAYMENTS'] as $serviceCode) {
             if ($policies->evaluate((string) $booking['jurisdiction_code'], $serviceCode, $instant)['allowed'] !== true) {
                 throw new DomainException('The booking and payment services are not approved for this exact jurisdiction.');
