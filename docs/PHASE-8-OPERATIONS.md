@@ -50,6 +50,7 @@ Supported \`dataset_key\` values:
 - \`PHONE\`: country code and international calling code.
 
 Required manifest fields:
+- dataset_mode: SNAPSHOT replaces the active dataset for that type; DELTA applies only the supplied records.
 - \`schema_version\`
 - \`source_url\`
 - \`source_publisher\`
