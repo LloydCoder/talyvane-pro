@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Jurisdiction;
+namespace Talyvane\Jurisdiction;
 
 use InvalidArgumentException;
 
@@ -18,7 +18,7 @@ final class PrivateMoney
     {
         self::assertScaleAndMode($minorUnit, $roundingMode);
         if (strlen($amount) > 24
-            || preg_match('/\\A(-?)(0|[1-9][0-9]*)(?:\\.([0-9]+))?\\z/D', $amount, $parts) !== 1) {
+            || preg_match('/\A(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?\z/D', $amount, $parts) !== 1) {
             throw new InvalidArgumentException('Amount must be a canonical decimal string without grouping or exponent notation.');
         }
 
