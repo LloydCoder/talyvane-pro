@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Talyvane\Booking;
 
+use DateTimeImmutable;
 use DomainException;
 use PDO;
 use Throwable;
@@ -96,12 +97,12 @@ final class BookingConfirmationService
             $profilePublicationDecision = $jurisdictionPolicies->evaluate(
                 (string) $profile['country_code'],
                 'PROFILE_PUBLICATION',
-                new \\DateTimeImmutable('@' . $now)
+                new DateTimeImmutable('@' . $now)
             );
             $bookingDecision = $jurisdictionPolicies->evaluate(
                 (string) $booking['jurisdiction_code'],
                 'BOOKING',
-                new \\DateTimeImmutable('@' . $now)
+                new DateTimeImmutable('@' . $now)
             );
             $profileJurisdictionApproved = $profile['jurisdiction_status'] === 'APPROVED'
                 && hash_equals((string) $profile['country_code'], (string) $booking['jurisdiction_code'])
