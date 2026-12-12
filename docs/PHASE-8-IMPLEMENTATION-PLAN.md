@@ -44,7 +44,7 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Deterministic decimal-string to integer minor-unit conversion and reverse formatting; no binary floating point.
 - [x] Private financial schema foundation for versioned price lists/items, tax rules, rational FX snapshots and immutable private quote snapshots; no public pricing endpoints.
 - [ ] Private pricing administration/workflows, quote calculation/issuance/expiry, tax inclusion/exclusion, FX capture/verification and private quote authorization/serialization.
-- [ ] Currency cash-rounding policy and import mapping (rounding increment/mode are schema defaults only); tax and FX policy workflows (not implied by ISO minor-unit precision).
+- [x] Currency cash-rounding increment/mode import, validation, active-currency lookup and deterministic minor-unit rounding service; tax and FX policy workflows remain separate (not implied by ISO minor-unit precision).
 - [x] Locale display-name dataset model with release/source/checksum/licence metadata and independently reviewed promotion.
 - [x] Conservative E.164 syntax normalization requiring an explicit international prefix and matching trusted calling code; it does not claim national numbering-plan validity or number assignment.
 - [ ] Full national-number parsing/validation through a pinned numbering-plan library.
