@@ -17,6 +17,7 @@ return new class implements Migration {
             upstream_release VARCHAR(80) NOT NULL,
             retrieved_at DATETIME NOT NULL,
             source_sha256 CHAR(64) NOT NULL,
+            normalized_records_sha256 CHAR(64) NOT NULL,
             license_id VARCHAR(80) NOT NULL,
             license_url VARCHAR(500) NOT NULL,
             attribution_text VARCHAR(1000) NOT NULL,
