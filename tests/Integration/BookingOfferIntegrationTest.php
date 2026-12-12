@@ -113,6 +113,21 @@ return [
                 'submitted' => $jurisdictionDate, 'approved' => $jurisdictionDate,
             ]);
         }
+
+        $pdo->prepare(
+            "INSERT INTO reference_countries
+             (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+             VALUES ('US','USA','840',1,'test-fixture','https://example.test/countries',:checksum,:licence,:imported)"
+        )->execute(['checksum' => str_repeat('b', 64), 'licence' => 'Synthetic fixture only', 'imported' => $jurisdictionDate]);
+        $missingBookingPolicyRejected = false;
+        try {
+            $intake->createDraft($clientSession->sessionToken, 'DINNER', 'US', 'America/New_York', 'NO_POLICY_' . bin2hex(random_bytes(4)), null);
+        } catch (DomainException) {
+            $missingBookingPolicyRejected = true;
+        }
+        if (!$missingBookingPolicyRejected) {
+            throw new RuntimeException('Booking intake must fail closed when the exact jurisdiction has no current BOOKING approval.');
+        }
         $privacyAdminId = $makeUser('offer-privacy-admin', 'security_administrator');
         $privacyClientId = $makeUser('offer-privacy-client', 'client');
         $privacyClientSession = $sessions->create($privacyClientId);
