@@ -71,7 +71,9 @@ return new class implements Migration {
             CONSTRAINT fk_jurisdiction_policy_creator FOREIGN KEY (created_by)
                 REFERENCES users(id) ON DELETE RESTRICT,
             CONSTRAINT fk_jurisdiction_policy_approver FOREIGN KEY (approved_by)
-                REFERENCES users(id) ON DELETE RESTRICT
+                REFERENCES users(id) ON DELETE RESTRICT,
+            CONSTRAINT chk_jurisdiction_policy_level CHECK (jurisdiction_level IN ('COUNTRY','SUBDIVISION')),
+            CONSTRAINT chk_jurisdiction_policy_status CHECK (status IN ('DRAFT','PENDING_REVIEW','APPROVED','SUSPENDED','SUPERSEDED','REJECTED'))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE jurisdiction_policy_events (
