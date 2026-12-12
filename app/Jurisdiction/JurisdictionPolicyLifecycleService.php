@@ -54,19 +54,17 @@ final class JurisdictionPolicyLifecycleService
             throw new DomainException('Policy evidence, effective window or reason is invalid.');
         }
 
-        return $this->withinTransaction(function () use (
+        return $this->withScopeLock($jurisdictionCode, $serviceCode, function () use (
             $sessionToken, $jurisdictionCode, $jurisdictionLevel, $serviceCode,
             $effectiveFrom, $effectiveUntil, $evidenceReference, $evidenceExpiresAt,
             $reason, $now
         ): string {
-            $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.manage', $now);
-            $lockName = 'jurisdiction:' . hash('sha256', $jurisdictionCode . '|' . $serviceCode);
-            $lock = $this->pdo->prepare('SELECT GET_LOCK(:lock_name, 10)');
-            $lock->execute(['lock_name' => $lockName]);
-            if ((int) $lock->fetchColumn() !== 1) {
-                throw new DomainException('Could not acquire the policy scope lock.');
-            }
-            try {
+            return $this->withinTransaction(function () use (
+                $sessionToken, $jurisdictionCode, $jurisdictionLevel, $serviceCode,
+                $effectiveFrom, $effectiveUntil, $evidenceReference, $evidenceExpiresAt,
+                $reason, $now
+            ): string {
+                $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.manage', $now);
                 $versionQuery = $this->pdo->prepare(
                     'SELECT COALESCE(MAX(policy_version), 0) + 1
                      FROM jurisdiction_service_policies
@@ -96,10 +94,7 @@ final class JurisdictionPolicyLifecycleService
                 ]);
                 $this->appendEvent($id, $version, 'DRAFT_CREATED', $actor->userId, trim($reason), $date);
                 return $id;
-            } finally {
-                $release = $this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
-                $release->execute(['lock_name' => $lockName]);
-            }
+            });
         });
     }
 
@@ -203,6 +198,22 @@ final class JurisdictionPolicyLifecycleService
             }
             $this->appendEvent($policyId, (int) $row['policy_version'], 'SUSPENDED', $actor->userId, trim($reason), $date);
         });
+    }
+
+    private function withScopeLock(string $jurisdictionCode, string $serviceCode, callable $operation): mixed
+    {
+        $lockName = 'jurisdiction:' . hash('sha256', $jurisdictionCode . '|' . $serviceCode);
+        $lock = $this->pdo->prepare('SELECT GET_LOCK(:lock_name, 10)');
+        $lock->execute(['lock_name' => $lockName]);
+        if ((int) $lock->fetchColumn() !== 1) {
+            throw new DomainException('Could not acquire the policy scope lock.');
+        }
+        try {
+            return $operation();
+        } finally {
+            $release = $this->pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
+            $release->execute(['lock_name' => $lockName]);
+        }
     }
 
     private function requireActor(string $sessionToken, string $permission, int $now): SessionIdentity
