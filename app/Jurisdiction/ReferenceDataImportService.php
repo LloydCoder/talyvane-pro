@@ -30,8 +30,8 @@ final class ReferenceDataImportService
         $now ??= time();
         $this->requireActor($sessionToken, 'reference.data.manage', $now);
         $query = $this->pdo->query(
-            'SELECT id,dataset_key,dataset_mode,schema_version,source_publisher,upstream_release,source_sha256,
-                    license_id,status,records_read,records_accepted,records_rejected,created_by,
+            'SELECT id,dataset_key,dataset_mode,schema_version,source_url,source_publisher,upstream_release,retrieved_at,
+                    source_sha256,license_id,license_url,attribution_text,importer_version,source_revision,status,records_read,records_accepted,records_rejected,created_by,
                     reviewed_by,reviewed_at,promoted_at,created_at
              FROM reference_dataset_imports ORDER BY created_at DESC,id DESC LIMIT 100'
         );
