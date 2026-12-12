@@ -23,6 +23,7 @@ All endpoints are registered only when \`ADMIN_CONSOLE_ENABLED=true\`.
 - \`POST /admin/jurisdiction/policies/{policy_id}/submit\` — submit a creator-owned draft for independent review.
 - \`POST /admin/jurisdiction/policies/{policy_id}/approve\` — independently approve a pending policy and supersede prior approved versions for that exact scope.
 - \`POST /admin/jurisdiction/policies/{policy_id}/suspend\` — suspend an approved policy.
+- \`POST /admin/jurisdiction/policies/{policy_id}/expire\` — explicitly expire an approved policy once its effective window or evidence expiry has elapsed.
 
 Draft fields:
 - \`jurisdiction_code\`: ISO alpha-2 country code or ISO 3166-2 subdivision code.
@@ -44,7 +45,8 @@ A country policy never authorizes its subdivisions. A subdivision policy never a
 Supported \`dataset_key\` values:
 - \`COUNTRY\`: ISO alpha-2, alpha-3, numeric code elements and optional default currency/language tag.
 - \`SUBDIVISION\`: ISO 3166-2 code, country, optional parent, official name and type.
-- \`CURRENCY\`: ISO 4217 code, numeric identifier and minor-unit precision.
+- \`CURRENCY\`: ISO 4217 code, numeric identifier, minor-unit precision, status (CURRENT/HISTORIC/FUND) and optional validity dates.
+- \`LOCALE_LABEL\`: CLDR-style localized language, territory or currency display names keyed by display locale and target code.
 - \`LOCALE\`: BCP 47 locale and language tags, optional territory.
 - \`TIMEZONE\`: IANA time-zone identifier.
 - \`PHONE\`: country code and international calling code.
@@ -63,7 +65,7 @@ Required manifest fields:
 - \`importer_version\`
 - \`source_revision\`
 
-The uploaded source artifact is hashed and discarded; the application stores normalized staging records and provenance metadata, not a copy of the upstream file. Invalid records, duplicate record keys, unsupported fields, checksum mismatches, unknown time zones and invalid code shapes are rejected. Promotion is transactional. A subdivision or phone metadata record cannot be promoted until its country reference exists.
+The uploaded source artifact is hashed and discarded; the application stores normalized staging records and provenance metadata, not a copy of the upstream file. Invalid records, duplicate record keys, unsupported fields, checksum mismatches, unknown time zones and invalid code shapes are rejected. Historic/fund currencies and currencies outside their validity window remain inactive. The phone helper currently normalizes strict E.164 syntax only; it does not validate national numbering-plan ranges, assignment or reachability. Promotion is transactional. A subdivision or phone metadata record cannot be promoted until its country reference exists.
 
 ## Source and licence controls
 
