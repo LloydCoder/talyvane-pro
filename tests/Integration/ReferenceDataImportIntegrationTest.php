@@ -118,6 +118,10 @@ return [
                 'currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
                 'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31',
             ]], 'currency-historic-fixture-v1', 'DELTA');
+            $run('CURRENCY', [[
+                'currency_code' => 'XXX', 'numeric_code' => '999', 'minor_unit' => 2,
+                'currency_status' => 'CURRENT', 'withdrawn_at' => gmdate('Y-m-d H:i:s', $now - 60),
+            ]], 'currency-withdrawn-fixture-v1', 'DELTA');
             $historic = $pdo->query("SELECT currency_status,valid_from,valid_until,active_reference FROM reference_currencies WHERE currency_code='EUR'")->fetch(PDO::FETCH_ASSOC);
             if (!is_array($historic) || $historic['currency_status'] !== 'HISTORIC'
                 || $historic['valid_from'] !== '1999-01-01' || $historic['valid_until'] !== '2002-12-31'
@@ -146,7 +150,7 @@ return [
             $currencyMetadata = new CurrencyMetadataService($pdo);
             if ($currencyMetadata->roundCash('NGN', 123) !== 125
                 || $currencyMetadata->format('NGN', 123) !== '1.23'
-                || $currencyMetadata->activeCurrency('EUR') !== null
+                || $currencyMetadata->activeCurrency('EUR') !== null || $currencyMetadata->activeCurrency('XXX') !== null
                 || $pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
                 || !is_array($ngn) || (int) $ngn['minor_unit'] !== 2 || $ngn['display_name'] !== 'Naira'
                 || $ngn['currency_symbol'] !== '₦' || (int) $ngn['cash_rounding_increment_minor'] !== 5
@@ -228,7 +232,7 @@ return [
             $pdo->exec("DELETE FROM reference_locale_display_names WHERE display_locale_tag='en-NG'");
             $pdo->exec("DELETE FROM reference_locales WHERE locale_tag='en-NG'");
             $pdo->exec("DELETE FROM reference_timezones WHERE time_zone_id='Africa/Lagos'");
-            $pdo->exec("DELETE FROM reference_currencies WHERE currency_code IN ('NGN','EUR','GBP')");
+            $pdo->exec("DELETE FROM reference_currencies WHERE currency_code IN ('NGN','EUR','GBP','XXX')");
             $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code='NG-RI'");
             $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US')");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
