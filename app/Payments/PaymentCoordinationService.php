@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Talyvane\Payments;
 
+use DateTimeImmutable;
 use DomainException;
 use PDO;
 use Throwable;
 use Talyvane\Booking\BookingParticipantEligibility;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class PaymentCoordinationService
 {
@@ -27,6 +29,15 @@ final class PaymentCoordinationService
     {
         $now ??= time();
         if (preg_match('/\A[A-Z]{2}\z/D', $jurisdictionCode) !== 1 || trim($legalEntity) === '' || trim($activityScope) === '') {
+            return [];
+        }
+
+        $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+            $jurisdictionCode,
+            'PAYMENTS',
+            new DateTimeImmutable('@' . $now)
+        );
+        if ($jurisdictionDecision['allowed'] !== true) {
             return [];
         }
         $query = $this->pdo->prepare(
