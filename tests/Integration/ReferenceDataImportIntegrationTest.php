@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\ReferenceDataImportService;
+
+if (getenv('DB_HOST') === false) {
+    return [];
+}
+
+return [
+    'reference data imports require provenance checksum dual control and reviewed promotion' => static function (): void {
+        $pdo = new PDO(
+            sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', getenv('DB_HOST'), (int) (getenv('DB_PORT') ?: 3306), getenv('DB_NAME')),
+            (string) getenv('DB_USER'),
+            (string) getenv('DB_PASSWORD'),
+            [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+        );
+        (new MigrationRunner($pdo, dirname(__DIR__, 2) . '/database/migrations'))->migrate();
+
+        $uuid = static function (): string {
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+            $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+            $hex = bin2hex($bytes);
+            return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+        };
+        $now = time();
+        $timestamp = gmdate('Y-m-d H:i:s', $now);
+        $ids = [$uuid(), $uuid(), $uuid()];
+        $tokens = [];
+        $importIds = [];
+        $insertUser = $pdo->prepare(
+            "INSERT INTO users (id,email,email_normalized,password_hash,status,email_verified_at,created_at,updated_at)
+             VALUES (:id,:email,:normalized,'fixture-hash','ACTIVE',:verified,:created,:updated)"
+        );
+        try {
+            foreach ($ids as $index => $id) {
+                $email = 'reference-import-' . $index . '-' . bin2hex(random_bytes(4)) . '@example.test';
+                $insertUser->execute([
+                    'id' => $id, 'email' => $email, 'normalized' => $email,
+                    'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
+                ]);
+                $pdo->prepare(
+                    "INSERT INTO user_roles (user_id,role_id,scope_type,scope_id)
+                     SELECT :user,id,'global',NULL FROM roles WHERE role_slug='super_admin'"
+                )->execute(['user' => $id]);
+                $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+                $tokens[] = $token;
+                $pdo->prepare(
+                    'INSERT INTO auth_sessions (id,user_id,token_hash,csrf_hash,auth_level,created_at,last_activity_at,expires_at)
+                     VALUES (:id,:user,:token,:csrf,2,:created,:activity,:expires)'
+                )->execute([
+                    'id' => $uuid(), 'user' => $id, 'token' => hash('sha256', $token),
+                    'csrf' => hash('sha256', random_bytes(32)), 'created' => $timestamp,
+                    'activity' => $timestamp, 'expires' => gmdate('Y-m-d H:i:s', $now + 3600),
+                ]);
+            }
+
+            $service = new ReferenceDataImportService($pdo, new SessionService($pdo), new AuthorizationService($pdo));
+            $run = static function (string $dataset, array $records, string $release) use (
+                $service, $tokens, $now, &$importIds
+            ): string {
+                $artifact = json_encode(['dataset' => $dataset, 'release' => $release, 'fixture' => true], JSON_THROW_ON_ERROR);
+                $manifest = [
+                    'dataset_key' => $dataset,
+                    'schema_version' => '1.0',
+                    'source_url' => 'https://www.iso.org/iso-3166-country-codes.html',
+                    'source_publisher' => 'Synthetic integration fixture',
+                    'upstream_release' => $release,
+                    'retrieved_at' => gmdate('Y-m-d H:i:s', $now),
+                    'source_sha256' => hash('sha256', $artifact),
+                    'license_id' => 'TEST_FIXTURE_ONLY',
+                    'license_url' => 'https://www.iso.org/iso-3166-country-codes.html',
+                    'attribution_text' => 'Synthetic test records; not a production reference dataset.',
+                    'importer_version' => 'test-importer/1.0',
+                    'source_revision' => 'fixture:' . $release,
+                ];
+                $id = $service->stage($tokens[0], $manifest, $artifact, $records, $now);
+                $importIds[] = $id;
+                $service->approve($tokens[1], $id, 'Independent fixture review', $now + 1);
+                $service->promote($tokens[2], $id, 'Promote reviewed fixture data', $now + 2);
+                return $id;
+            };
+
+            $countryImport = $run('COUNTRY', [[
+                'country_code' => 'NG', 'alpha3_code' => 'NGA', 'numeric_code' => '566',
+                'default_currency' => 'NGN', 'default_language_tag' => 'en-NG',
+            ]], 'country-fixture-v1');
+            $run('SUBDIVISION', [[
+                'subdivision_code' => 'NG-RI', 'country_code' => 'NG',
+                'parent_code' => null, 'subdivision_name' => 'Rivers', 'subdivision_type' => 'State',
+            ]], 'subdivision-fixture-v1');
+            $run('CURRENCY', [[
+                'currency_code' => 'NGN', 'numeric_code' => '566', 'minor_unit' => 2,
+            ]], 'currency-fixture-v1');
+            $run('LOCALE', [[
+                'locale_tag' => 'en-NG', 'language_tag' => 'en', 'territory_code' => 'NG',
+            ]], 'locale-fixture-v1');
+            $run('TIMEZONE', [['time_zone_id' => 'Africa/Lagos']], 'tzdb-fixture-v1');
+            $run('PHONE', [['country_code' => 'NG', 'calling_code' => '234']], 'phone-fixture-v1');
+
+            $country = $pdo->prepare('SELECT alpha3_code,numeric_code,dataset_version FROM reference_countries WHERE country_code=:code');
+            $country->execute(['code' => 'NG']);
+            $countryRow = $country->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($countryRow) || $countryRow['alpha3_code'] !== 'NGA'
+                || $countryRow['numeric_code'] !== '566' || $countryRow['dataset_version'] !== 'country-fixture-v1') {
+                throw new RuntimeException('Country reference promotion must persist the versioned normalized code elements.');
+            }
+            if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
+                || (int) $pdo->query("SELECT minor_unit FROM reference_currencies WHERE currency_code='NGN'")->fetchColumn() !== 2
+                || $pdo->query("SELECT locale_tag FROM reference_locales WHERE locale_tag='en-NG'")->fetchColumn() !== 'en-NG'
+                || $pdo->query("SELECT time_zone_id FROM reference_timezones WHERE time_zone_id='Africa/Lagos'")->fetchColumn() !== 'Africa/Lagos'
+                || $pdo->query("SELECT calling_code FROM reference_phone_metadata WHERE country_code='NG'")->fetchColumn() !== '234') {
+                throw new RuntimeException('Subdivision, currency, locale, time-zone and phone metadata promotion must be supported.');
+            }
+
+            $creatorApprovalRejected = false;
+            try {
+                $service->approve($tokens[0], $countryImport, 'Self review attempt', $now + 3);
+            } catch (DomainException) {
+                $creatorApprovalRejected = true;
+            }
+            if (!$creatorApprovalRejected) {
+                throw new RuntimeException('A reference dataset creator must not approve their own import.');
+            }
+
+            $badArtifactRejected = false;
+            try {
+                $service->stage($tokens[0], [
+                    'dataset_key' => 'COUNTRY', 'schema_version' => '1.0',
+                    'source_url' => 'https://example.test/source.csv', 'source_publisher' => 'Fixture',
+                    'upstream_release' => 'bad-checksum', 'retrieved_at' => $timestamp,
+                    'source_sha256' => str_repeat('0', 64), 'license_id' => 'fixture',
+                    'license_url' => 'https://example.test/license', 'attribution_text' => 'Fixture',
+                    'importer_version' => 'test/1', 'source_revision' => 'fixture',
+                ], 'not-the-matching-artifact', [[
+                    'country_code' => 'US', 'alpha3_code' => 'USA', 'numeric_code' => '840',
+                ]], $now + 4);
+            } catch (DomainException) {
+                $badArtifactRejected = true;
+            }
+            if (!$badArtifactRejected) {
+                throw new RuntimeException('A source artifact with a mismatched SHA-256 checksum must be rejected.');
+            }
+        } finally {
+            if ($importIds !== []) {
+                $deleteEvents = $pdo->prepare('DELETE FROM reference_dataset_events WHERE import_id=:id');
+                $deleteRecords = $pdo->prepare('DELETE FROM reference_dataset_records WHERE import_id=:id');
+                $deleteImports = $pdo->prepare('DELETE FROM reference_dataset_imports WHERE id=:id');
+                foreach ($importIds as $id) {
+                    $deleteEvents->execute(['id' => $id]);
+                    $deleteRecords->execute(['id' => $id]);
+                    $deleteImports->execute(['id' => $id]);
+                }
+            }
+            $pdo->exec("DELETE FROM reference_phone_metadata WHERE country_code='NG'");
+            $pdo->exec("DELETE FROM reference_locales WHERE locale_tag='en-NG'");
+            $pdo->exec("DELETE FROM reference_timezones WHERE time_zone_id='Africa/Lagos'");
+            $pdo->exec("DELETE FROM reference_currencies WHERE currency_code='NGN'");
+            $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code='NG-RI'");
+            $pdo->exec("DELETE FROM reference_countries WHERE country_code='NG'");
+            $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
+            foreach ($ids as $id) {
+                $deleteUser->execute(['id' => $id]);
+            }
+        }
+    },
+];
