@@ -14,7 +14,7 @@ return [
     },
     'phone normalization rejects national-only numbers mismatched prefixes and invalid syntax' => static function (): void {
         $normalizer = new PhoneNumberNormalizer();
-        foreach ([['08031234567', '234'], ['+441234567890', '234'], ['+234123', '234'], ['+234123456789012345', '234'], ['+234 80A1234567', '234'], ['+2348031234567 ext 2', '234']] as [$number, $callingCode]) {
+        foreach ([['08031234567', '234'], ['+441234567890', '234'], ['+234123', '234'], ['+234123456789012345', '234'], ['+234 80A1234567', '234'], ['+2348031234567 ext 2', '234'], ['+2348031234\\n567', '234']] as [$number, $callingCode]) {
             try {
                 $normalizer->normalizeInternational($number, $callingCode);
             } catch (DomainException) {
