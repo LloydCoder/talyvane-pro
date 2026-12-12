@@ -9,6 +9,7 @@ use RuntimeException;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class ProfilePublicationService
 {
@@ -96,7 +97,7 @@ final class ProfilePublicationService
             $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
                 (string) $profile['country_code'],
                 'PROFILE_PUBLICATION',
-                new \\DateTimeImmutable('@' . $now)
+                new \DateTimeImmutable('@' . $now)
             );
             $facts = [
                 'account_active' => $profile['account_status'] === 'ACTIVE' && $profile['email_verified_at'] !== null,
