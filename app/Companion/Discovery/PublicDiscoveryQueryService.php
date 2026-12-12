@@ -165,6 +165,14 @@ final class PublicDiscoveryQueryService
         $conditions = [
             "p.lifecycle_state='PUBLISHED'",
             "p.jurisdiction_status='APPROVED'",
+            "EXISTS (SELECT 1 FROM jurisdiction_service_policies jp
+                WHERE jp.jurisdiction_code=p.country_code AND jp.jurisdiction_level='COUNTRY'
+                  AND jp.service_code='PROFILE_PUBLICATION' AND jp.status='APPROVED'
+                  AND jp.approved_by IS NOT NULL AND jp.approved_by<>jp.created_by
+                  AND jp.legal_evidence_reference IS NOT NULL AND jp.legal_evidence_reference<>''
+                  AND jp.effective_from <= :jurisdiction_effective_now
+                  AND (jp.effective_until IS NULL OR jp.effective_until > :jurisdiction_until_now)
+                  AND jp.evidence_expires_at > :jurisdiction_evidence_now)",
             'p.publication_consent_at IS NOT NULL',
             'p.publication_consent_revoked_at IS NULL',
             'p.published_at IS NOT NULL',
@@ -201,6 +209,9 @@ final class PublicDiscoveryQueryService
         $parameters = [
             'age_now' => $timestamp,
             'identity_now' => $timestamp,
+            'jurisdiction_effective_now' => $timestamp,
+            'jurisdiction_until_now' => $timestamp,
+            'jurisdiction_evidence_now' => $timestamp,
             'rights_now' => $timestamp,
             'rights_revoked_now' => $timestamp,
         ];
