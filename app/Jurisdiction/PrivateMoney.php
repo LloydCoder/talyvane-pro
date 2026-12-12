@@ -79,6 +79,37 @@ final class PrivateMoney
         return ($negative ? '-' : '') . $major . '.' . $fraction;
     }
 
+    public static function roundCashMinor(
+        int $amountMinor,
+        int $incrementMinor,
+        string $roundingMode = 'HALF_UP',
+    ): int {
+        self::assertScaleAndMode(0, $roundingMode);
+        if ($amountMinor < 0 || $incrementMinor < 1) {
+            throw new InvalidArgumentException('Cash amount and rounding increment must be non-negative and positive respectively.');
+        }
+        $quotient = intdiv($amountMinor, $incrementMinor);
+        $remainder = $amountMinor % $incrementMinor;
+        if ($remainder === 0) {
+            return $amountMinor;
+        }
+        $halfThreshold = intdiv($incrementMinor, 2) + ($incrementMinor % 2);
+        $increment = match ($roundingMode) {
+            'DOWN' => false,
+            'UP' => true,
+            'HALF_UP' => $remainder >= $halfThreshold,
+            'HALF_EVEN' => $remainder > intdiv($incrementMinor, 2)
+                || (($incrementMinor % 2) === 0 && $remainder === intdiv($incrementMinor, 2) && ($quotient % 2) === 1),
+        };
+        if (!$increment) {
+            return $quotient * $incrementMinor;
+        }
+        if ($quotient >= intdiv(PHP_INT_MAX, $incrementMinor)) {
+            throw new InvalidArgumentException('Rounded cash amount exceeds the supported integer range.');
+        }
+        return ($quotient + 1) * $incrementMinor;
+    }
+
     public static function taxMinor(
         int $taxableMinor,
         int $rateNumerator,
