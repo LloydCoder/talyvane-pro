@@ -6,6 +6,7 @@ use Talyvane\Core\Database\MigrationRunner;
 use Talyvane\Identity\Authorization\AuthorizationService;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Jurisdiction\ReferenceDataImportService;
+use Talyvane\Jurisdiction\CurrencyMetadataService;
 
 if (getenv('DB_HOST') === false) {
     return [];
@@ -142,7 +143,11 @@ return [
                 throw new RuntimeException('Country reference promotion must persist the versioned normalized code elements.');
             }
             $ngn = $pdo->query("SELECT minor_unit,display_name,currency_symbol,cash_rounding_increment_minor,cash_rounding_mode FROM reference_currencies WHERE currency_code='NGN'")->fetch(PDO::FETCH_ASSOC);
-            if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
+            $currencyMetadata = new CurrencyMetadataService($pdo);
+            if ($currencyMetadata->roundCash('NGN', 123) !== 125
+                || $currencyMetadata->format('NGN', 123) !== '1.23'
+                || $currencyMetadata->activeCurrency('EUR') !== null
+                || $pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
                 || !is_array($ngn) || (int) $ngn['minor_unit'] !== 2 || $ngn['display_name'] !== 'Naira'
                 || $ngn['currency_symbol'] !== '₦' || (int) $ngn['cash_rounding_increment_minor'] !== 5
                 || $ngn['cash_rounding_mode'] !== 'HALF_UP'
