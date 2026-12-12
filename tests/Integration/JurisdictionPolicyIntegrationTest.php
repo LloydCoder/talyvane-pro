@@ -80,7 +80,7 @@ return [
                  (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
                  VALUES (:code,:alpha3,:numeric,1,\'test-fixture\',\'https://example.test/countries\',:checksum,\'Synthetic fixture only\',:imported)'
             );
-            foreach ([['NG','NGA','566'],['US','USA','840']] as [$code,$alpha3,$numeric]) {
+            foreach ([['NG','NGA','566'],['US','USA','840'],['NZ','NZL','554']] as [$code,$alpha3,$numeric]) {
                 $insertCountry->execute([
                     'code' => $code, 'alpha3' => $alpha3, 'numeric' => $numeric,
                     'checksum' => str_repeat('a', 64), 'imported' => $timestamp,
@@ -150,7 +150,7 @@ return [
                 }
             }
             $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code IN ('NG-RI','US-CA')");
-            $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US')");
+            $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US','NZ')");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id = :id');
             $deleteUser->execute(['id' => $approver]);
             $deleteUser->execute(['id' => $creator]);
