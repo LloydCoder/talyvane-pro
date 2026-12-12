@@ -126,7 +126,7 @@ final class JurisdictionAdminRenderer
 </form>
 </section>
 <section aria-labelledby="import-list-heading">
-<div class="section-heading"><h2 id="import-list-heading">Reference-data import history</h2><span>Latest 100 records</span></div>
+<div class="section-heading"><h2 id="import-list-heading">Reference data imports</h2><span>Latest 100 records</span></div>
 <div class="jurisdiction-record-list">' . $importRows . '</div>
 </section>
 <p class="privacy-note">A staged dataset is not active until separately reviewed and promoted. A promoted reference dataset never changes jurisdiction policy status or activates a service.</p>
