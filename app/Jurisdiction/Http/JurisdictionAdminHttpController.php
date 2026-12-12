@@ -140,6 +140,7 @@ final class JurisdictionAdminHttpController
                 'upstream_release' => $this->postString('upstream_release'),
                 'retrieved_at' => $this->postString('retrieved_at'),
                 'source_sha256' => $this->postString('source_sha256'),
+                'normalized_records_sha256' => $this->postString('normalized_records_sha256'),
                 'license_id' => $this->postString('license_id'),
                 'license_url' => $this->postString('license_url'),
                 'attribution_text' => $this->postString('attribution_text'),
