@@ -54,8 +54,9 @@ final class JurisdictionPolicyLifecycleService
         $expectedLevel = str_contains($jurisdictionCode, '-') ? 'SUBDIVISION' : 'COUNTRY';
         if (!JurisdictionPolicyService::validJurisdictionCode($jurisdictionCode)
             || !JurisdictionPolicyService::validServiceCode($serviceCode)
-            || $jurisdictionLevel !== $expectedLevel) {
-            throw new DomainException('The exact jurisdiction and service scope is invalid.');
+            || $jurisdictionLevel !== $expectedLevel
+            || !JurisdictionPolicyService::isKnownActiveJurisdiction($this->pdo, $jurisdictionCode)) {
+            throw new DomainException('The exact jurisdiction and service scope is invalid or absent from active reference data.');
         }
         $starts = self::parseUtc($effectiveFrom);
         $ends = $effectiveUntil === null ? null : self::parseUtc($effectiveUntil);
