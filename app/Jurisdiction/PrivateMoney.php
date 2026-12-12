@@ -68,6 +68,9 @@ final class PrivateMoney
         if ($minorUnit < 0 || $minorUnit > 4) {
             throw new InvalidArgumentException('Currency minor-unit scale must be between zero and four.');
         }
+        if ($minorAmount === PHP_INT_MIN) {
+            throw new InvalidArgumentException('Minor-unit amount exceeds the supported formatting range.');
+        }
         $negative = $minorAmount < 0;
         $digits = (string) abs($minorAmount);
         if ($minorUnit === 0) {
