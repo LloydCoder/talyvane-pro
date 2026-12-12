@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Jurisdiction\\Presentation\\JurisdictionAdminRenderer;
+use Talyvane\Jurisdiction\Presentation\JurisdictionAdminRenderer;
 
 return [
     'jurisdiction admin renderer exposes policy lifecycle and reference import controls' => static function (): void {
