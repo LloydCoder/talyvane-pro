@@ -148,20 +148,25 @@ return [
             );
             $jurisdictionPolicyId = $uuid();
             $policyDate = gmdate('Y-m-d H:i:s', $now);
-            $pdo->prepare(
+            $insertJurisdictionPolicy = $pdo->prepare(
                 "INSERT INTO jurisdiction_service_policies
                  (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
                   legal_evidence_reference,evidence_expires_at,created_by,approved_by,approval_reason,
                   created_at,submitted_at,approved_at)
-                 VALUES (:id,'NG','COUNTRY','PAYMENTS',1,'APPROVED',:effective,
+                 VALUES (:id,'NG','COUNTRY',:service,1,'APPROVED',:effective,
                          'controlled://phase8/payment-test',:expires,:creator,:approver,
                          'Integration fixture',:created,:submitted,:approved)"
-            )->execute([
-                'id' => $jurisdictionPolicyId, 'effective' => gmdate('Y-m-d H:i:s', $now - 60),
-                'expires' => gmdate('Y-m-d H:i:s', $now + 86400),
-                'creator' => $adminIds[0], 'approver' => $adminIds[1],
-                'created' => $policyDate, 'submitted' => $policyDate, 'approved' => $policyDate,
-            ]);
+            );
+            foreach (['PAYMENTS', 'BOOKING'] as $serviceCode) {
+                $policyId = $serviceCode === 'PAYMENTS' ? $jurisdictionPolicyId : $uuid();
+                $insertJurisdictionPolicy->execute([
+                    'id' => $policyId, 'service' => $serviceCode,
+                    'effective' => gmdate('Y-m-d H:i:s', $now - 60),
+                    'expires' => gmdate('Y-m-d H:i:s', $now + 86400),
+                    'creator' => $adminIds[0], 'approver' => $adminIds[1],
+                    'created' => $policyDate, 'submitted' => $policyDate, 'approved' => $policyDate,
+                ]);
+            }
             $input = [
                 'method_code' => 'BANK_TRANSFER',
                 'provider_name' => 'Test Bank',
