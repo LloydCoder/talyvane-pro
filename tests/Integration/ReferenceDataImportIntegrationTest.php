@@ -91,6 +91,18 @@ return [
                 'country_code' => 'NG', 'alpha3_code' => 'NGA', 'numeric_code' => '566',
                 'default_currency' => 'NGN', 'default_language_tag' => 'en-NG',
             ]], 'country-fixture-v1');
+            $pdo->prepare(
+                "INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES ('US','USA','840',1,'old-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+            )->execute(['checksum' => str_repeat('b', 64), 'imported' => gmdate('Y-m-d H:i:s', $now)]);
+            $run('COUNTRY', [[
+                'country_code' => 'NG', 'alpha3_code' => 'NGA', 'numeric_code' => '566',
+                'default_currency' => 'NGN', 'default_language_tag' => 'en-NG',
+            ]], 'country-fixture-v2');
+            if ((int) $pdo->query("SELECT active_reference FROM reference_countries WHERE country_code='US'")->fetchColumn() !== 0) {
+                throw new RuntimeException('A complete country snapshot must deactivate codes absent from the new release.');
+            }
             $run('SUBDIVISION', [[
                 'subdivision_code' => 'NG-RI', 'country_code' => 'NG',
                 'parent_code' => null, 'subdivision_name' => 'Rivers', 'subdivision_type' => 'State',
@@ -163,7 +175,7 @@ return [
             $pdo->exec("DELETE FROM reference_timezones WHERE time_zone_id='Africa/Lagos'");
             $pdo->exec("DELETE FROM reference_currencies WHERE currency_code='NGN'");
             $pdo->exec("DELETE FROM reference_subdivisions WHERE subdivision_code='NG-RI'");
-            $pdo->exec("DELETE FROM reference_countries WHERE country_code='NG'");
+            $pdo->exec("DELETE FROM reference_countries WHERE country_code IN ('NG','US')");
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
             foreach ($ids as $id) {
                 $deleteUser->execute(['id' => $id]);
