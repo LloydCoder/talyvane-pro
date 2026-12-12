@@ -219,7 +219,7 @@ final class JurisdictionPolicyLifecycleService
 
     private function withScopeLock(string $jurisdictionCode, string $serviceCode, callable $operation): mixed
     {
-        $lockName = 'jurisdiction:' . hash('sha256', $jurisdictionCode . '|' . $serviceCode);
+        $lockName = 'jurisdiction:' . substr(hash('sha256', $jurisdictionCode . '|' . $serviceCode), 0, 51);
         $lock = $this->pdo->prepare('SELECT GET_LOCK(:lock_name, 10)');
         $lock->execute(['lock_name' => $lockName]);
         if ((int) $lock->fetchColumn() !== 1) {
