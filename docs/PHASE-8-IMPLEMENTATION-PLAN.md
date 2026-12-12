@@ -38,7 +38,9 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Policy create/submit/approve/suspend/expire lifecycle with two-person control, distinct creator/reviewer, recent MFA, permission checks, transactional state transitions, scope advisory locks and append-only lifecycle events.
 - [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, locale display names, time-zone and phone metadata.
 - [x] Cross-phase enforcement and integration tests at profile publication, public profile discovery/detail, public media delivery, booking confirmation, payment-method display, payment marks and private payment operations.
-- [ ] Currency lifecycle metadata and deterministic money/rounding primitives.
+- [x] Currency lifecycle metadata (current/historic/fund status and validity window) with source-versioned import and promotion.
+- [x] Deterministic decimal-string to integer minor-unit conversion and reverse formatting; no binary floating point.
+- [ ] Currency cash-rounding, tax and FX policy (not implied by ISO minor-unit precision).
 - [x] Locale display-name dataset model with release/source/checksum/licence metadata and independently reviewed promotion.
 - [ ] Time-zone canonicalization and full phone parsing/validation through a pinned numbering-plan library (the current calling-code registry is not full number validation).
 - [ ] Private pricing/tax/FX/quote snapshots.
