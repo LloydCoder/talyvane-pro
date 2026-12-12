@@ -42,7 +42,9 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Deterministic decimal-string to integer minor-unit conversion and reverse formatting; no binary floating point.
 - [ ] Currency cash-rounding, tax and FX policy (not implied by ISO minor-unit precision).
 - [x] Locale display-name dataset model with release/source/checksum/licence metadata and independently reviewed promotion.
-- [ ] Time-zone canonicalization and full phone parsing/validation through a pinned numbering-plan library (the current calling-code registry is not full number validation).
+- [x] Conservative E.164 syntax normalization requiring an explicit international prefix and matching trusted calling code; it does not claim national numbering-plan validity or number assignment.
+- [ ] Full national-number parsing/validation through a pinned numbering-plan library and automated source-specific dataset adapters.
+- [ ] Time-zone canonicalization and release-pinned update/import validation.
 - [ ] Private pricing/tax/FX/quote snapshots.
 - [x] MFA/CSRF-protected administration APIs, import/policy inventories and operations runbook.
 - [ ] Human-facing Super Admin UI for these administration APIs.
