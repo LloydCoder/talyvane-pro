@@ -106,3 +106,11 @@ No jurisdiction, service, payment provider or market is activated by these code 
 - Added a database check constraint for positive cash-rounding increments and supported rounding modes, with resumable migration/rollback handling.
 - Added integration coverage for NGN minor units, Naira display metadata, symbol, 5-kobo cash rounding and historic EUR rejection; unit tests cover HALF_UP, HALF_EVEN, DOWN and UP.
 - This does not implement tax rules, FX sourcing/verification, or quote issuance and authorization.
+
+
+## Follow-up — payment policy rechecks on private reads and transitions
+
+- Private payment terms, instructions, receipt submission and administrator receipt-review paths now re-evaluate both exact-jurisdiction BOOKING and PAYMENTS approvals at access/transition time.
+- Suspended policy hides terms/instructions/receipt queues and denies direct retrieval, acknowledgement, receipt submission and review; the integration suite now exercises these denial paths and restores the fixture approvals afterward.
+- PHP 8.5 and PHP 8.6 unit/integration, preflight, database-connectivity and public-route smoke checks passed on commit `802bfcb0120e68a392507af130ebe54d7da7aa1a`. Security Analysis (Semgrep and secret scanning) also passed on that commit.
+- Media approval/rendition positive and negative coverage, expiry-specific payment transition tests, source-specific data adapters, complete private pricing workflows and the Super Admin UI remain open.
