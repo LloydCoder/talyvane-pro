@@ -236,7 +236,7 @@ final class JurisdictionPolicyLifecycleService
     private function requireActor(string $sessionToken, string $permission, int $now): SessionIdentity
     {
         $actor = $this->sessions->authenticate($sessionToken, $now);
-        if ($actor === null || $actor->authLevel < 2
+        if ($actor === null || $actor->authLevel < 2 || $actor->createdAt < $now - 300
             || !$this->authorization->allows($actor->userId, $permission, [], $actor->authLevel)) {
             throw new DomainException('An active MFA-authenticated administrator with the required permission is required.');
         }
