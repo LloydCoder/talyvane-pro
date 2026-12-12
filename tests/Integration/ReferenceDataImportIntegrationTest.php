@@ -67,6 +67,7 @@ return [
                 $artifact = json_encode(['dataset' => $dataset, 'release' => $release, 'fixture' => true], JSON_THROW_ON_ERROR);
                 $manifest = [
                     'dataset_key' => $dataset,
+                    'dataset_mode' => 'SNAPSHOT',
                     'schema_version' => '1.0',
                     'source_url' => 'https://www.iso.org/iso-3166-country-codes.html',
                     'source_publisher' => 'Synthetic integration fixture',
@@ -131,7 +132,7 @@ return [
             $badArtifactRejected = false;
             try {
                 $service->stage($tokens[0], [
-                    'dataset_key' => 'COUNTRY', 'schema_version' => '1.0',
+                    'dataset_key' => 'COUNTRY', 'dataset_mode' => 'SNAPSHOT', 'schema_version' => '1.0',
                     'source_url' => 'https://example.test/source.csv', 'source_publisher' => 'Fixture',
                     'upstream_release' => 'bad-checksum', 'retrieved_at' => $timestamp,
                     'source_sha256' => str_repeat('0', 64), 'license_id' => 'fixture',
