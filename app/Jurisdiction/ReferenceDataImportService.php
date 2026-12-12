@@ -68,7 +68,12 @@ final class ReferenceDataImportService
                 throw new DomainException('Reference dataset manifest is incomplete: ' . $field);
             }
         }
-        if (strlen($manifest['source_url']) > 500
+        $sourceParts = parse_url($manifest['source_url']);
+        $licenseParts = parse_url($manifest['license_url']);
+        if (strlen($sourceArtifact) < 1 || strlen($sourceArtifact) > 25 * 1024 * 1024
+            || !is_array($sourceParts) || !isset($sourceParts['host']) || isset($sourceParts['user']) || isset($sourceParts['pass'])
+            || !is_array($licenseParts) || !isset($licenseParts['host']) || isset($licenseParts['user']) || isset($licenseParts['pass'])
+            || strlen($manifest['source_url']) > 500
             || filter_var($manifest['source_url'], FILTER_VALIDATE_URL) === false
             || strtolower((string) parse_url($manifest['source_url'], PHP_URL_SCHEME)) !== 'https'
             || strlen($manifest['source_publisher']) > 160
