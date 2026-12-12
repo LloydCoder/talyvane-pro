@@ -59,7 +59,7 @@ final class BookingAvailabilityWindowService
                 throw new DomainException('Only the eligible owner of a published profile may manage availability.');
             }
             $eligibility = new BookingParticipantEligibility($this->pdo);
-            $eligibility->assertVerifiedAdult($identity->userId);
+            $eligibility->assertVerifiedAdult($identity->userId, (string) $profile['country_code'], $current->getTimestamp());
             $eligibility->assertJurisdiction((string) $profile['country_code'], $this->approvedJurisdictions);
             $bookingDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
                 (string) $profile['country_code'],
