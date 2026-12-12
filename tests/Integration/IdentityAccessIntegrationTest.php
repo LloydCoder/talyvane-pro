@@ -646,6 +646,13 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            // Phase 8 private financial and locale tables must be removed before their referenced domains.
+            $privateGlobalisationMigration = require $migrationDirectory . '20261212100000_add_private_globalisation_financial_primitives.php';
+            $privateGlobalisationMigration->down($pdo);
+            $localeDisplayNamesMigration = require $migrationDirectory . '20261212100000_create_reference_locale_display_names.php';
+            $localeDisplayNamesMigration->down($pdo);
+            $currencyLifecycleMigration = require $migrationDirectory . '20261212110000_extend_currency_lifecycle_metadata.php';
+            $currencyLifecycleMigration->down($pdo);
             $paymentCoordinationMigration = require $migrationDirectory . '20261211060000_create_payment_coordination.php';
             $paymentCoordinationMigration->down($pdo);
             // Phase 7 payment tables reference booking_requests and users, so remove them first.
@@ -717,6 +724,9 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
                 '20261212110000_extend_currency_lifecycle_metadata',
                 '20261212100000_create_reference_locale_display_names',
                 '20261212100000_add_private_globalisation_financial_primitives',
