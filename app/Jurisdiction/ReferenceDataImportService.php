@@ -272,6 +272,11 @@ final class ReferenceDataImportService
                 }
                 break;
             case 'CURRENCY':
+                foreach (['currency_status', 'valid_from', 'valid_until', 'cash_rounding_mode', 'display_name', 'currency_symbol'] as $optionalStringField) {
+                    if (isset($record[$optionalStringField]) && !is_string($record[$optionalStringField])) {
+                        throw new DomainException('Currency reference metadata fields must use their declared string types.');
+                    }
+                }
                 $code = $string('currency_code');
                 $minor = $record['minor_unit'] ?? null;
                 $currencyStatus = $string('currency_status') !== '' ? $string('currency_status') : 'CURRENT';
