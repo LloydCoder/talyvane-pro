@@ -27,6 +27,7 @@ final class BookingConfirmationService
             throw new DomainException('An MFA-authenticated concierge and booking are required.');
         }
 
+        $now = time();
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
