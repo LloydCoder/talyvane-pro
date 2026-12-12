@@ -39,7 +39,8 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [x] Dataset staging, provenance manifests, checksum validation, snapshot/delta promotion and three-person import/review/promote control for country, subdivision, currency, locale, locale display names, time-zone and phone metadata.
 - [x] Exact-scope enforcement at profile publication, public profile discovery/detail, booking intake, offer creation/response, availability publication, reservation, booking confirmation, public payment-method/mark display and private payment operations.
 - [x] Media moderation approval, public rendition generation and rendition delivery now require both PROFILE_PUBLICATION and MEDIA_PUBLICATION approvals for the exact profile jurisdiction.
-- [ ] Complete positive/negative integration coverage for media approval and rendition generation, and verify all payment lifecycle transitions against policy revocation/expiry.
+- [x] Private payment terms, instructions, receipt submission/review, and administrator receipt reads re-check both BOOKING and PAYMENTS policy; integration tests cover suspension fail-closed behavior.
+- [ ] Complete positive/negative integration coverage for media approval and rendition generation, and add expiry/reinstatement coverage for every payment transition.
 - [x] Currency lifecycle metadata (current/historic/fund status and validity window) with source-versioned import and promotion.
 - [x] Deterministic decimal-string to integer minor-unit conversion and reverse formatting; no binary floating point.
 - [x] Private financial schema foundation for versioned price lists/items, tax rules, rational FX snapshots and immutable private quote snapshots; no public pricing endpoints.
