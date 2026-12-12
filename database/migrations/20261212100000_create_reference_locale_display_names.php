@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Database\\ResumableMigration;
+use Talyvane\Core\Database\ResumableMigration;
 
 return new class implements ResumableMigration {
     public function up(PDO $pdo): void
