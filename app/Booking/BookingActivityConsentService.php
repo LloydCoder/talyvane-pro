@@ -46,7 +46,7 @@ final class BookingActivityConsentService
             );
             $eligibility = new BookingParticipantEligibility($this->pdo);
             $eligibility->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
-            $eligibility->assertVerifiedAdult((string) $booking['client_user_id']);
+            $eligibility->assertVerifiedAdult((string) $booking['client_user_id'], (string) $booking['jurisdiction_code']);
             if (!is_string($booking['companion_profile_id'])) {
                 throw new DomainException('A confirmed booking must retain its selected companion profile.');
             }
@@ -65,7 +65,7 @@ final class BookingActivityConsentService
                 || !hash_equals((string) $booking['jurisdiction_code'], (string) $profileRow['country_code'])) {
                 throw new DomainException('Current companion publication and jurisdiction eligibility are required.');
             }
-            $eligibility->assertVerifiedAdult((string) $profileRow['owner_user_id']);
+            $eligibility->assertVerifiedAdult((string) $profileRow['owner_user_id'], (string) $booking['jurisdiction_code']);
             $clearance = $this->pdo->prepare(
                 "SELECT outcome FROM booking_safeguarding_reviews
                  WHERE booking_id = :booking AND superseded_at IS NULL
