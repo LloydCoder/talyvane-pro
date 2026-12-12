@@ -18,12 +18,12 @@ return [
         }
     },
     'jurisdiction policy service codes are strict and bounded' => static function (): void {
-        foreach (['PROFILE_PUBLICATION', 'BOOKING', 'AGE_ASSURANCE', 'PAYMENTS'] as $code) {
+        foreach (['COMPANIONSHIP', 'PROFILE_PUBLICATION', 'MEDIA_PUBLICATION', 'BOOKING', 'PAYMENTS', 'MEMBERSHIPS', 'ADVERTISING', 'COMMUNICATIONS', 'AGE_ASSURANCE', 'DATA_RETENTION'] as $code) {
             if (!JurisdictionPolicyService::validServiceCode($code)) {
                 throw new RuntimeException('A valid service code was rejected: ' . $code);
             }
         }
-        foreach (['booking', 'PAYMENTS/BOOKING', '*', 'A', str_repeat('A', 50)] as $code) {
+        foreach (['booking', 'PAYMENTS/BOOKING', '*', 'A', 'UNREGISTERED_SERVICE', str_repeat('A', 50)] as $code) {
             if (JurisdictionPolicyService::validServiceCode($code)) {
                 throw new RuntimeException('An invalid service code was accepted: ' . $code);
             }
