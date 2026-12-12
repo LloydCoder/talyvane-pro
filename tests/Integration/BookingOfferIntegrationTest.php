@@ -90,6 +90,11 @@ return [
         $secondSafetyReviewerId = $makeUser('offer-safety-reviewer-two', 'safety_reviewer');
         $jurisdictionDate = gmdate('Y-m-d H:i:s');
         $jurisdictionExpiry = gmdate('Y-m-d H:i:s', time() + 86400);
+        $pdo->prepare(
+            "INSERT INTO reference_countries
+             (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+             VALUES ('NG','NGA','566',1,'test-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+        )->execute(['checksum' => str_repeat('a', 64), 'imported' => $jurisdictionDate]);
         $insertJurisdictionPolicy = $pdo->prepare(
             "INSERT INTO jurisdiction_service_policies
              (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
