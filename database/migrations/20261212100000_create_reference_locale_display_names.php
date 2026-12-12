@@ -7,6 +7,11 @@ use Talyvane\\Core\\Database\\Migration;
 return new class implements Migration {
     public function up(PDO $pdo): void
     {
+        $pdo->exec("ALTER TABLE reference_dataset_imports
+            DROP CHECK chk_reference_dataset_key,
+            ADD CONSTRAINT chk_reference_dataset_key
+            CHECK (dataset_key IN ('COUNTRY','SUBDIVISION','CURRENCY','LOCALE','LOCALE_LABEL','TIMEZONE','PHONE'))");
+
         $pdo->exec("CREATE TABLE reference_locale_display_names (
             display_locale_tag VARCHAR(35) NOT NULL,
             target_type VARCHAR(16) NOT NULL,
