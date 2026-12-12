@@ -231,7 +231,7 @@ final class ReferenceDataImportService
         $allowed = match ($dataset) {
             'COUNTRY' => ['country_code', 'alpha3_code', 'numeric_code', 'default_currency', 'default_language_tag'],
             'SUBDIVISION' => ['subdivision_code', 'country_code', 'parent_code', 'subdivision_name', 'subdivision_type'],
-            'CURRENCY' => ['currency_code', 'numeric_code', 'minor_unit'],
+            'CURRENCY' => ['currency_code', 'numeric_code', 'minor_unit', 'currency_status', 'valid_from', 'valid_until'],
             'LOCALE' => ['locale_tag', 'language_tag', 'territory_code'],
             'LOCALE_LABEL' => ['display_locale_tag', 'target_type', 'target_code', 'display_name'],
             'TIMEZONE' => ['time_zone_id'],
@@ -274,9 +274,16 @@ final class ReferenceDataImportService
             case 'CURRENCY':
                 $code = $string('currency_code');
                 $minor = $record['minor_unit'] ?? null;
-                if (!preg_match('/\A[A-Z]{3}\z/D', $code)
-                    || !preg_match('/\A[0-9]{3}\z/D', $string('numeric_code'))
-                    || !is_int($minor) || $minor < 0 || $minor > 4) {
+                $currencyStatus = $string('currency_status') !== '' ? $string('currency_status') : 'CURRENT';
+                $validFrom = $string('valid_from');
+                $validUntil = $string('valid_until');
+                if (!preg_match('/\\A[A-Z]{3}\\z/D', $code)
+                    || !preg_match('/\\A[0-9]{3}\\z/D', $string('numeric_code'))
+                    || !is_int($minor) || $minor < 0 || $minor > 4
+                    || !in_array($currencyStatus, ['CURRENT', 'HISTORIC', 'FUND'], true)
+                    || ($validFrom !== '' && !self::validDate($validFrom))
+                    || ($validUntil !== '' && !self::validDate($validUntil))
+                    || ($validFrom !== '' && $validUntil !== '' && $validUntil <= $validFrom)) {
                     throw new DomainException('Currency reference record is invalid.');
                 }
                 break;
@@ -399,15 +406,18 @@ final class ReferenceDataImportService
             case 'CURRENCY':
                 $this->pdo->prepare(
                     'INSERT INTO reference_currencies
-                     (currency_code,numeric_code,minor_unit,active_reference,dataset_version,source_reference,
-                      source_checksum,licence_notice,imported_at)
-                     VALUES (:code,:numeric,:minor,1,:version,:source,:checksum,:licence,:imported)
+                     (currency_code,numeric_code,minor_unit,currency_status,valid_from,valid_until,active_reference,
+                      dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                     VALUES (:code,:numeric,:minor,:status,:valid_from,:valid_until,1,:version,:source,:checksum,:licence,:imported)
                      ON DUPLICATE KEY UPDATE numeric_code=VALUES(numeric_code),minor_unit=VALUES(minor_unit),
+                      currency_status=VALUES(currency_status),valid_from=VALUES(valid_from),valid_until=VALUES(valid_until),
                       active_reference=1,dataset_version=VALUES(dataset_version),source_reference=VALUES(source_reference),
                       source_checksum=VALUES(source_checksum),licence_notice=VALUES(licence_notice),imported_at=VALUES(imported_at)'
                 )->execute([
                     'code' => $record['currency_code'], 'numeric' => $record['numeric_code'],
-                    'minor' => $record['minor_unit'], ...$meta,
+                    'minor' => $record['minor_unit'], 'status' => $record['currency_status'] ?? 'CURRENT',
+                    'valid_from' => $record['valid_from'] ?? null, 'valid_until' => $record['valid_until'] ?? null,
+                    ...$meta,
                 ]);
                 break;
             case 'LOCALE':
@@ -516,6 +526,15 @@ final class ReferenceDataImportService
     private static function validLanguageTag(string $value): bool
     {
         return preg_match('/\A[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*\z/D', $value) === 1;
+    }
+
+    private static function validDate(string $value): bool
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('UTC'));
+        $errors = DateTimeImmutable::getLastErrors();
+        return $date instanceof DateTimeImmutable
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $date->format('Y-m-d') === $value;
     }
 
     private static function parseUtc(string $value): DateTimeImmutable
