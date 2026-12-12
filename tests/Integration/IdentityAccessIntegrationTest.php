@@ -674,6 +674,10 @@ return [
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
             $profileMigration->down($pdo);
 
+            // Phase 8 permission rows depend on the identity schema; remove them before identity teardown.
+            $jurisdictionPermissionsMigration = require $migrationDirectory . '20261211130000_add_jurisdiction_policy_permissions.php';
+            $jurisdictionPermissionsMigration->down($pdo);
+
             // Phase 8 policy tables hold RESTRICT foreign keys to users; remove them before user fixtures.
             $jurisdictionMigration = require $migrationDirectory . '20261211120000_create_jurisdiction_policy_registry.php';
             $jurisdictionMigration->down($pdo);
@@ -698,6 +702,7 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211130000_add_jurisdiction_policy_permissions',
                 '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
