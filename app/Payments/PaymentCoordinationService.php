@@ -269,7 +269,15 @@ final class PaymentCoordinationService
              ORDER BY created_at DESC, id DESC LIMIT 50'
         );
         $query->execute(['client' => $identity->userId]);
-        return $query->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        return array_values(array_filter($rows, function (array $row) use ($now): bool {
+            try {
+                $this->booking((string) $row['booking_id'], $now);
+                return true;
+            } catch (DomainException) {
+                return false;
+            }
+        }));
     }
 
     public function clientPaymentTerms(string $sessionToken, string $termsId, ?int $now = null): array
@@ -290,6 +298,7 @@ final class PaymentCoordinationService
         if (!is_array($terms)) {
             throw new DomainException('Payment terms are unavailable.');
         }
+        $this->booking((string) $terms['booking_id'], $now);
         return $terms;
     }
 
@@ -307,6 +316,15 @@ final class PaymentCoordinationService
         if ($identity === null || $identity->authLevel < 1) {
             throw new DomainException('Authentication is required.');
         }
+        $context = $this->pdo->prepare(
+            'SELECT booking_id FROM booking_payment_terms WHERE id=:id AND client_user_id=:client LIMIT 1 FOR UPDATE'
+        );
+        $context->execute(['id' => $termsId, 'client' => $identity->userId]);
+        $bookingId = $context->fetchColumn();
+        if (!is_string($bookingId)) {
+            throw new DomainException('Payment terms are unavailable.');
+        }
+        $this->booking($bookingId, $now);
         $date = gmdate('Y-m-d H:i:s', $now);
         $update = $this->pdo->prepare(
             'UPDATE booking_payment_terms SET acknowledged_at = :acknowledged, updated_at = :updated
@@ -316,10 +334,7 @@ final class PaymentCoordinationService
         if ($update->rowCount() !== 1) {
             throw new DomainException('Payment terms are unavailable or already acknowledged.');
         }
-        $query = $this->pdo->prepare('SELECT booking_id FROM booking_payment_terms WHERE id = :id');
-        $query->execute(['id' => $termsId]);
-        $bookingId = $query->fetchColumn();
-        $this->audit($identity->userId, is_string($bookingId) ? $bookingId : null, null, 'TERMS_ACKNOWLEDGED', ['terms_id' => $termsId], $date);
+        $this->audit($identity->userId, $bookingId, null, 'TERMS_ACKNOWLEDGED', ['terms_id' => $termsId], $date);
     }
 
     public function issueInstructions(string $sessionToken, string $bookingId, string $approvalId, string $instructionText, int $expiresAt, ?int $now = null): string
@@ -415,7 +430,15 @@ final class PaymentCoordinationService
             'recipient' => $identity->userId, 'now' => $timestamp,
             'approval_effective' => $timestamp, 'approval_expiry' => $timestamp,
         ]);
-        return $query->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        return array_values(array_filter($rows, function (array $row) use ($now): bool {
+            try {
+                $this->booking((string) $row['booking_id'], $now);
+                return true;
+            } catch (DomainException) {
+                return false;
+            }
+        }));
     }
 
     public function clientInstructions(string $sessionToken, string $instructionId, ?int $now = null): array
@@ -442,6 +465,7 @@ final class PaymentCoordinationService
         if (!is_array($row)) {
             throw new DomainException('Payment instructions are unavailable.');
         }
+        $this->booking((string) $row['booking_id'], $now);
         $text = $this->cipher->decrypt((string) $row['instruction_ciphertext'], (string) $row['key_version'], (string) $row['booking_id'], $instructionId, 'instruction');
         $this->audit($identity->userId, (string) $row['booking_id'], $instructionId, 'INSTRUCTIONS_ACCESSED', [], gmdate('Y-m-d H:i:s', $now));
         return ['instruction_id' => $instructionId, 'expires_at' => $row['expires_at'], 'instructions' => $text];
@@ -520,6 +544,7 @@ final class PaymentCoordinationService
             || $row['currency_code'] !== $currencyCode || $amountMinor > (int) $row['deposit_amount_minor']) {
             throw new DomainException('Receipt submission is unavailable for this instruction.');
         }
+        $this->booking((string) $row['booking_id'], $now);
         $alreadySubmitted = $this->pdo->prepare(
             "SELECT COALESCE(SUM(amount_minor), 0) FROM payment_receipt_submissions
              WHERE instruction_id = :instruction AND status IN ('SUBMITTED', 'VERIFIED')"
@@ -570,6 +595,14 @@ final class PaymentCoordinationService
             'concierge_actor' => $actor->userId,
         ]);
         $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        $rows = array_values(array_filter($rows, function (array $row) use ($now): bool {
+            try {
+                $this->booking((string) $row['booking_id'], $now);
+                return true;
+            } catch (DomainException) {
+                return false;
+            }
+        }));
         $this->audit($actor->userId, null, null, 'RECEIPT_QUEUE_ACCESSED', ['count' => count($rows)], gmdate('Y-m-d H:i:s', $now));
         return $rows;
     }
@@ -602,6 +635,7 @@ final class PaymentCoordinationService
         if (!is_array($row)) {
             throw new DomainException('Receipt was not found.');
         }
+        $this->booking((string) $row['booking_id'], $now);
         $reference = $this->cipher->decrypt((string) $row['reference_ciphertext'], (string) $row['key_version'], (string) $row['booking_id'], $receiptId, 'receipt');
         $this->audit($actor->userId, (string) $row['booking_id'], (string) $row['instruction_id'], 'RECEIPT_ACCESSED_FOR_REVIEW', ['receipt_id' => $receiptId], gmdate('Y-m-d H:i:s', $now));
         unset($row['reference_ciphertext'], $row['key_version']);
@@ -704,7 +738,7 @@ final class PaymentCoordinationService
     }
 
     /** @return array<string, string|null> */
-    private function booking(string $bookingId): array
+    private function booking(string $bookingId, ?int $now = null): array
     {
         $query = $this->pdo->prepare('SELECT id, client_user_id, service_code, jurisdiction_code, status, assigned_concierge_user_id FROM booking_requests WHERE id = :id LIMIT 1 FOR UPDATE');
         $query->execute(['id' => $bookingId]);
@@ -713,7 +747,9 @@ final class PaymentCoordinationService
             throw new DomainException('Booking was not found.');
         }
         $policies = new JurisdictionPolicyService($this->pdo);
-        $instant = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $instant = $now === null
+            ? new DateTimeImmutable('now', new DateTimeZone('UTC'))
+            : new DateTimeImmutable('@' . $now);
         foreach (['BOOKING', 'PAYMENTS'] as $serviceCode) {
             if ($policies->evaluate((string) $booking['jurisdiction_code'], $serviceCode, $instant)['allowed'] !== true) {
                 throw new DomainException('The booking and payment services are not approved for this exact jurisdiction.');
