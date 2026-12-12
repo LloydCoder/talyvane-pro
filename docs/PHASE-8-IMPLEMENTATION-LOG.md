@@ -35,3 +35,15 @@ Run the full repository CI and security workflows on the final PR head. Continue
 ## Latest verification
 
 The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The expanded lifecycle and cross-phase enforcement changes are now under CI on the current branch head; results must be checked before merge.
+
+
+## Reference data pipeline and administration endpoints
+
+- Added dataset import manifests with source publisher, release, exact artifact SHA-256, licence/attribution, importer version, source revision, UTC retrieval timestamp and SNAPSHOT/DELTA mode.
+- Added staging records and append-only import events. The raw source artifact is hashed and discarded; only normalized records and provenance metadata persist.
+- Added controlled promotion for country/subdivision codes, ISO 4217 currency metadata, BCP 47 locale tags, IANA time-zone identifiers and international calling codes.
+- Snapshot promotion deactivates stale records before upserting the new release; delta promotion changes only supplied records. Country/subdivision and phone references are constrained by active country data.
+- Added independent reviewer approval and third-operator promotion, each requiring a recent MFA session and explicit permission.
+- Added protected policy/import inventories and CSRF-validated admin endpoints, wired behind ADMIN_CONSOLE_ENABLED.
+- Added integration tests for all six dataset types, source checksum rejection, three-person approval and stale snapshot deactivation.
+- No production reference datasets have been imported. Actual source/licence review and production promotion remain operational gates.
