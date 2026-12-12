@@ -31,6 +31,7 @@ return [
         $timestamp = gmdate('Y-m-d H:i:s', $now);
         $expiry = gmdate('Y-m-d H:i:s', $now + 86400);
         $userId = $uuid();
+        $reviewerId = $uuid();
         $profileId = $uuid();
         $revisionId = $uuid();
         $ageCaseId = $uuid();
@@ -66,6 +67,25 @@ return [
                 'id' => $userId, 'email' => $email, 'normalized' => $email,
                 'password' => password_hash('integration-test-only', PASSWORD_DEFAULT),
                 'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
+            ]);
+            $reviewerEmail = 'reviewer-' . bin2hex(random_bytes(5)) . '@example.test';
+            $user->execute([
+                'id' => $reviewerId, 'email' => $reviewerEmail, 'normalized' => $reviewerEmail,
+                'password' => password_hash('integration-test-only', PASSWORD_DEFAULT),
+                'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
+            ]);
+            $pdo->prepare(
+                "INSERT INTO jurisdiction_service_policies
+                 (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
+                  legal_evidence_reference,evidence_expires_at,created_by,approved_by,approval_reason,
+                  created_at,submitted_at,approved_at)
+                 VALUES (:id,'NG','COUNTRY','PROFILE_PUBLICATION',1,'APPROVED',:effective,
+                         'controlled://phase8/public-discovery-test',:expires,:creator,:approver,
+                         'Integration fixture',:created,:submitted,:approved)"
+            )->execute([
+                'id' => $uuid(), 'effective' => $timestamp, 'expires' => $expiry,
+                'creator' => $userId, 'approver' => $reviewerId,
+                'created' => $timestamp, 'submitted' => $timestamp, 'approved' => $timestamp,
             ]);
 
             $verification = $pdo->prepare(
