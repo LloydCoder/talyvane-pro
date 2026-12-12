@@ -667,6 +667,13 @@ return [
             $activityConsentMigration->down($pdo);
             $privacyHoldMigration = require $migrationDirectory . '20261210310000_create_booking_privacy_hold_events.php';
             $privacyHoldMigration->down($pdo);
+            $currencyLifecycleMigration = require $migrationDirectory . '20261212110000_extend_currency_lifecycle_metadata.php';
+            $currencyLifecycleMigration->down($pdo);
+            $localeDisplayNamesMigration = require $migrationDirectory . '20261212100000_create_reference_locale_display_names.php';
+            $localeDisplayNamesMigration->down($pdo);
+            $privateGlobalisationMigration = require $migrationDirectory . '20261212100000_add_private_globalisation_financial_primitives.php';
+            $privateGlobalisationMigration->down($pdo);
+
             $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
             $bookingMigration->down($pdo);
             $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
@@ -710,6 +717,9 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
                 '20261211150000_add_reference_data_permissions',
                 '20261211140000_create_reference_dataset_imports',
                 '20261211130000_add_jurisdiction_policy_permissions',
