@@ -48,6 +48,14 @@ return [
             throw new RuntimeException('Cash rounding increment or mode was not applied deterministically.');
         }
     },
+    'private money refuses the minimum signed integer formatting edge case' => static function (): void {
+        try {
+            PrivateMoney::formatMinor(PHP_INT_MIN, 2);
+        } catch (InvalidArgumentException) {
+            return;
+        }
+        throw new RuntimeException('The minimum signed integer must not pass through abs() as a float.');
+    },
     'private money rejects invalid rates and integer overflow' => static function (): void {
         foreach ([[100, -1, 100], [100, 1, 0], [-1, 1, 100]] as [$amount, $numerator, $denominator]) {
             try {
