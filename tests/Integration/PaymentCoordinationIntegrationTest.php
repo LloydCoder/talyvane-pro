@@ -451,6 +451,7 @@ return [
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
                 '20261211150000_add_reference_data_permissions',
+                '20261211140000_create_reference_dataset_imports',
                 '20261211130000_add_jurisdiction_policy_permissions',
                 '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
