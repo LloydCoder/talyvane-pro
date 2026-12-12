@@ -76,7 +76,7 @@ final class MediaRenditionService
             return null;
         }
         $policyEvaluator = new JurisdictionPolicyService($this->pdo);
-        $decisionAt = new \\DateTimeImmutable('@' . $now);
+        $decisionAt = new \DateTimeImmutable('@' . $now);
         if ($policyEvaluator->evaluate($rightsRow['country_code'], 'PROFILE_PUBLICATION', $decisionAt)['allowed'] !== true
             || $policyEvaluator->evaluate($rightsRow['country_code'], 'MEDIA_PUBLICATION', $decisionAt)['allowed'] !== true) {
             return null;
