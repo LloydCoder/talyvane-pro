@@ -114,6 +114,10 @@ return [
             $run('LOCALE', [[
                 'locale_tag' => 'en-NG', 'language_tag' => 'en', 'territory_code' => 'NG',
             ]], 'locale-fixture-v1');
+            $run('LOCALE_LABEL', [[
+                'display_locale_tag' => 'en-NG', 'target_type' => 'LANGUAGE',
+                'target_code' => 'en', 'display_name' => 'English',
+            ]], 'locale-label-fixture-v1');
             $run('TIMEZONE', [['time_zone_id' => 'Africa/Lagos']], 'tzdb-fixture-v1');
             $run('PHONE', [['country_code' => 'NG', 'calling_code' => '234']], 'phone-fixture-v1');
 
@@ -127,6 +131,7 @@ return [
             if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
                 || (int) $pdo->query("SELECT minor_unit FROM reference_currencies WHERE currency_code='NGN'")->fetchColumn() !== 2
                 || $pdo->query("SELECT locale_tag FROM reference_locales WHERE locale_tag='en-NG'")->fetchColumn() !== 'en-NG'
+                || $pdo->query("SELECT display_name FROM reference_locale_display_names WHERE display_locale_tag='en-NG' AND target_type='LANGUAGE' AND target_code='en'")->fetchColumn() !== 'English'
                 || $pdo->query("SELECT time_zone_id FROM reference_timezones WHERE time_zone_id='Africa/Lagos'")->fetchColumn() !== 'Africa/Lagos'
                 || $pdo->query("SELECT calling_code FROM reference_phone_metadata WHERE country_code='NG'")->fetchColumn() !== '234') {
                 throw new RuntimeException('Subdivision, currency, locale, time-zone and phone metadata promotion must be supported.');
@@ -198,6 +203,7 @@ return [
                 }
             }
             $pdo->exec("DELETE FROM reference_phone_metadata WHERE country_code='NG'");
+            $pdo->exec("DELETE FROM reference_locale_display_names WHERE display_locale_tag='en-NG'");
             $pdo->exec("DELETE FROM reference_locales WHERE locale_tag='en-NG'");
             $pdo->exec("DELETE FROM reference_timezones WHERE time_zone_id='Africa/Lagos'");
             $pdo->exec("DELETE FROM reference_currencies WHERE currency_code IN ('NGN','EUR')");
