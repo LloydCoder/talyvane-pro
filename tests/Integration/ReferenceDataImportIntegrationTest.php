@@ -143,7 +143,8 @@ return [
                 'source_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
                 'source_publisher' => 'Synthetic integration fixture', 'upstream_release' => 'currency-pending-v1',
                 'retrieved_at' => $timestamp, 'source_sha256' => hash('sha256', $pendingArtifact),
-                'normalized_records_sha256' => hash('sha256', json_encode([['currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2]], JSON_THROW_ON_ERROR)),
+                'normalized_records_sha256' => hash('sha256', json_encode([['currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
+                'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31', 'currency_status' => 'HISTORIC', 'valid_from' => '1999-01-01', 'valid_until' => '2002-12-31']], JSON_THROW_ON_ERROR)),
                 'license_id' => 'TEST_FIXTURE_ONLY', 'license_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
                 'attribution_text' => 'Synthetic test record only.', 'importer_version' => 'test-importer/1.0',
                 'source_revision' => 'fixture:pending-review',
@@ -172,6 +173,11 @@ return [
                 throw new RuntimeException('The independent reviewer must not also promote the same dataset.');
             }
             $service->promote($tokens[2], $pendingImport, 'Third-party promotion', $now + 7);
+            $currencyLifecycle = $pdo->query("SELECT currency_status,valid_from,valid_until FROM reference_currencies WHERE currency_code='EUR'")->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($currencyLifecycle) || $currencyLifecycle['currency_status'] !== 'HISTORIC'
+                || $currencyLifecycle['valid_from'] !== '1999-01-01' || $currencyLifecycle['valid_until'] !== '2002-12-31') {
+                throw new RuntimeException('Currency status and validity dates must survive reviewed reference-data promotion.');
+            }
 
             $badArtifactRejected = false;
             try {
