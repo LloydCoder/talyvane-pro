@@ -129,6 +129,16 @@ return [
                 || (int) $pdo->query("SELECT active_reference FROM reference_currencies WHERE currency_code='NGN'")->fetchColumn() !== 1) {
                 throw new RuntimeException('Historic currency records must preserve validity metadata and remain inactive without deactivating current currencies.');
             }
+            $currencyMetadata = new CurrencyMetadataService($pdo);
+            $ngn = $currencyMetadata->activeCurrency('NGN', new DateTimeImmutable('now', new DateTimeZone('UTC')));
+            if (!is_array($ngn) || $ngn['display_name'] !== 'Naira' || $ngn['currency_symbol'] !== '₦'
+                || $ngn['cash_rounding_increment_minor'] !== 5 || $ngn['cash_rounding_mode'] !== 'HALF_UP'
+                || $currencyMetadata->roundCash('NGN', 103) !== 105
+                || $currencyMetadata->format('NGN', 12345) !== '123.45'
+                || $currencyMetadata->activeCurrency('EUR') !== null
+                || $currencyMetadata->activeCurrency('XXX') !== null) {
+                throw new RuntimeException('Current currency display, cash-rounding, formatting, historic and withdrawn currency behavior must be deterministic.');
+            }
             $run('LOCALE', [[
                 'locale_tag' => 'en-NG', 'language_tag' => 'en', 'territory_code' => 'NG',
             ]], 'locale-fixture-v1');
