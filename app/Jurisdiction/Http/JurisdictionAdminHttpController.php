@@ -35,6 +35,7 @@ final class JurisdictionAdminHttpController
         $router->post('/admin/jurisdiction/policies/{policy_id}/submit', fn (Request $request): Response => $this->submitPolicy($request->routeParameter('policy_id') ?? ''));
         $router->post('/admin/jurisdiction/policies/{policy_id}/approve', fn (Request $request): Response => $this->approvePolicy($request->routeParameter('policy_id') ?? ''));
         $router->post('/admin/jurisdiction/policies/{policy_id}/suspend', fn (Request $request): Response => $this->suspendPolicy($request->routeParameter('policy_id') ?? ''));
+        $router->post('/admin/jurisdiction/policies/{policy_id}/expire', fn (Request $request): Response => $this->expirePolicy($request->routeParameter('policy_id') ?? ''));
         $router->post('/admin/reference-data/imports', fn (Request $request): Response => $this->stageImport());
         $router->post('/admin/reference-data/imports/{import_id}/approve', fn (Request $request): Response => $this->approveImport($request->routeParameter('import_id') ?? ''));
         $router->post('/admin/reference-data/imports/{import_id}/promote', fn (Request $request): Response => $this->promoteImport($request->routeParameter('import_id') ?? ''));
@@ -107,6 +108,17 @@ final class JurisdictionAdminHttpController
         try {
             $this->policies->suspend($this->sessionToken(), $id, $this->postString('reason'));
             return $this->json(['status' => 'POLICY_SUSPENDED']);
+        } catch (DomainException $exception) {
+            return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
+        }
+    }
+
+    private function expirePolicy(string $id): Response
+    {
+        if (!$this->validPost()) return $this->json(['status' => 'REQUEST_REJECTED'], 403);
+        try {
+            $this->policies->expire($this->sessionToken(), $id, $this->postString('reason'));
+            return $this->json(['status' => 'POLICY_EXPIRED']);
         } catch (DomainException $exception) {
             return $this->json(['status' => 'REQUEST_REJECTED', 'message' => $exception->getMessage()], 403);
         }
