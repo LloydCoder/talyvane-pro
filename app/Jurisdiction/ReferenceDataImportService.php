@@ -15,7 +15,7 @@ use Talyvane\Identity\Session\SessionService;
 
 final class ReferenceDataImportService
 {
-    private const DATASETS = ['COUNTRY', 'SUBDIVISION', 'CURRENCY', 'LOCALE', 'TIMEZONE', 'PHONE'];
+    private const DATASETS = ['COUNTRY', 'SUBDIVISION', 'CURRENCY', 'LOCALE', 'LOCALE_LABEL', 'TIMEZONE', 'PHONE'];
 
     public function __construct(
         private readonly PDO $pdo,
@@ -233,6 +233,7 @@ final class ReferenceDataImportService
             'SUBDIVISION' => ['subdivision_code', 'country_code', 'parent_code', 'subdivision_name', 'subdivision_type'],
             'CURRENCY' => ['currency_code', 'numeric_code', 'minor_unit'],
             'LOCALE' => ['locale_tag', 'language_tag', 'territory_code'],
+            'LOCALE_LABEL' => ['display_locale_tag', 'target_type', 'target_code', 'display_name'],
             'TIMEZONE' => ['time_zone_id'],
             'PHONE' => ['country_code', 'calling_code'],
         };
@@ -286,6 +287,19 @@ final class ReferenceDataImportService
                     throw new DomainException('Locale reference record is invalid.');
                 }
                 break;
+            case 'LOCALE_LABEL':
+                $code = $string('display_locale_tag') . '|' . $string('target_type') . '|' . $string('target_code');
+                $targetType = $string('target_type');
+                $targetCode = $string('target_code');
+                if (!self::validLanguageTag($string('display_locale_tag'))
+                    || !in_array($targetType, ['LANGUAGE', 'TERRITORY', 'CURRENCY'], true)
+                    || ($targetType === 'LANGUAGE' && !self::validLanguageTag($targetCode))
+                    || ($targetType === 'TERRITORY' && !preg_match('/\A[A-Z]{2}\z/D', $targetCode))
+                    || ($targetType === 'CURRENCY' && !preg_match('/\A[A-Z]{3}\z/D', $targetCode))
+                    || $string('display_name') === '' || strlen($string('display_name')) > 160) {
+                    throw new DomainException('Localized reference display-name record is invalid.');
+                }
+                break;
             case 'TIMEZONE':
                 $code = $string('time_zone_id');
                 if ($code !== 'UTC' && !in_array($code, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true)) {
@@ -310,6 +324,7 @@ final class ReferenceDataImportService
             'SUBDIVISION' => 'reference_subdivisions',
             'CURRENCY' => 'reference_currencies',
             'LOCALE' => 'reference_locales',
+            'LOCALE_LABEL' => 'reference_locale_display_names',
             'TIMEZONE' => 'reference_timezones',
             'PHONE' => 'reference_phone_metadata',
         };
@@ -324,6 +339,7 @@ final class ReferenceDataImportService
             'SUBDIVISION' => (string) $record['subdivision_code'],
             'CURRENCY' => (string) $record['currency_code'],
             'LOCALE' => (string) $record['locale_tag'],
+            'LOCALE_LABEL' => (string) $record['display_locale_tag'] . '|' . (string) $record['target_type'] . '|' . (string) $record['target_code'],
             'TIMEZONE' => (string) $record['time_zone_id'],
         };
     }
@@ -406,6 +422,21 @@ final class ReferenceDataImportService
                 )->execute([
                     'locale' => $record['locale_tag'], 'language' => $record['language_tag'],
                     'territory' => $record['territory_code'] ?? null, ...$meta,
+                ]);
+                break;
+            case 'LOCALE_LABEL':
+                $this->pdo->prepare(
+                    'INSERT INTO reference_locale_display_names
+                     (display_locale_tag,target_type,target_code,display_name,active_reference,dataset_version,
+                      source_reference,source_checksum,licence_notice,imported_at)
+                     VALUES (:locale,:type,:code,:name,1,:version,:source,:checksum,:licence,:imported)
+                     ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),active_reference=1,
+                      dataset_version=VALUES(dataset_version),source_reference=VALUES(source_reference),
+                      source_checksum=VALUES(source_checksum),licence_notice=VALUES(licence_notice),
+                      imported_at=VALUES(imported_at)'
+                )->execute([
+                    'locale' => $record['display_locale_tag'], 'type' => $record['target_type'],
+                    'code' => $record['target_code'], 'name' => $record['display_name'], ...$meta,
                 ]);
                 break;
             case 'TIMEZONE':
