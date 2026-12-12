@@ -66,3 +66,9 @@ The previous teardown-only fix passed PHP 8.5/8.6 and Security Analysis. The exp
 - Added integration coverage for a reviewed historical-currency import and unit coverage for half-up rounding, zero-minor-unit currencies, formatting and overflow/rejection cases.
 - ISO 4217 precision metadata is not a tax rule, FX quote, cash-rounding increment or permission to transact. These remain separate requirements.
 - PHP CI and Security Analysis are running for the current branch head; do not treat this change as verified until both finish successfully.
+## Follow-up — conservative phone syntax normalization
+
+- Added an explicit international E.164 syntax normalizer that requires a trusted calling code and rejects national-only input, mismatched prefixes, invalid characters, extensions and numbers outside the E.164 digit-count bound.
+- Added unit coverage for Nigeria (+234), NANP (+1), mismatched country prefixes and malformed input.
+- This is intentionally syntax normalization only. Google's libphonenumber documentation distinguishes possible/valid numbering-plan ranges from whether a number is currently assigned or reachable. A pinned PHP numbering-plan implementation and source-specific metadata import remain outstanding.
+- No phone-number normalization is used as proof of identity, age, residency, ownership or consent.
