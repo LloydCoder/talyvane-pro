@@ -105,10 +105,16 @@ final class BookingConfirmationService
                 'BOOKING',
                 new DateTimeImmutable('@' . $now)
             );
+            $ageAssuranceDecision = $jurisdictionPolicies->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'AGE_ASSURANCE',
+                new DateTimeImmutable('@' . $now)
+            );
             $profileJurisdictionApproved = $profile['jurisdiction_status'] === 'APPROVED'
                 && hash_equals((string) $profile['country_code'], (string) $booking['jurisdiction_code'])
                 && $profilePublicationDecision['allowed'] === true
-                && $bookingDecision['allowed'] === true;
+                && $bookingDecision['allowed'] === true
+                && $ageAssuranceDecision['allowed'] === true;
 
             $mediaRightsQuery = $this->pdo->prepare(
                 "SELECT COUNT(*) AS total,
