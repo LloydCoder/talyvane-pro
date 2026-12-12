@@ -38,6 +38,16 @@ return [
             throw new RuntimeException('Minor-unit formatting or rational tax calculation is incorrect.');
         }
     },
+    'private cash rounding uses configured minor-unit increments and deterministic modes' => static function (): void {
+        if (PrivateMoney::roundCashMinor(123, 5, 'HALF_UP') !== 125
+            || PrivateMoney::roundCashMinor(122, 5, 'HALF_UP') !== 120
+            || PrivateMoney::roundCashMinor(125, 10, 'HALF_EVEN') !== 120
+            || PrivateMoney::roundCashMinor(135, 10, 'HALF_EVEN') !== 140
+            || PrivateMoney::roundCashMinor(121, 5, 'DOWN') !== 120
+            || PrivateMoney::roundCashMinor(121, 5, 'UP') !== 125) {
+            throw new RuntimeException('Cash rounding increment or mode was not applied deterministically.');
+        }
+    },
     'private money rejects invalid rates and integer overflow' => static function (): void {
         foreach ([[100, -1, 100], [100, 1, 0], [-1, 1, 100]] as [$amount, $numerator, $denominator]) {
             try {
