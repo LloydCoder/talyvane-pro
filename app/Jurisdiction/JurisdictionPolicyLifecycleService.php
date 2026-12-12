@@ -125,8 +125,9 @@ final class JurisdictionPolicyLifecycleService
     {
         $now ??= time();
         $this->assertReason($reason);
-        $this->withinTransaction(function () use ($sessionToken, $policyId, $reason, $now): void {
-            $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.approve', $now);
+        $this->withPolicyScopeLock($policyId, function () use ($sessionToken, $policyId, $reason, $now): void {
+            $this->withinTransaction(function () use ($sessionToken, $policyId, $reason, $now): void {
+                $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.approve', $now);
             $row = $this->lockPolicy($policyId);
             if ($row['status'] !== 'PENDING_REVIEW'
                 || !is_string($row['created_by'])
@@ -173,7 +174,8 @@ final class JurisdictionPolicyLifecycleService
             if ($update->rowCount() !== 1) {
                 throw new DomainException('Policy approval lost a concurrent state transition.');
             }
-            $this->appendEvent($policyId, (int) $row['policy_version'], 'APPROVED', $actor->userId, trim($reason), $date);
+                $this->appendEvent($policyId, (int) $row['policy_version'], 'APPROVED', $actor->userId, trim($reason), $date);
+            });
         });
     }
 
@@ -181,8 +183,9 @@ final class JurisdictionPolicyLifecycleService
     {
         $now ??= time();
         $this->assertReason($reason);
-        $this->withinTransaction(function () use ($sessionToken, $policyId, $reason, $now): void {
-            $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.suspend', $now);
+        $this->withPolicyScopeLock($policyId, function () use ($sessionToken, $policyId, $reason, $now): void {
+            $this->withinTransaction(function () use ($sessionToken, $policyId, $reason, $now): void {
+                $actor = $this->requireActor($sessionToken, 'jurisdiction.policy.suspend', $now);
             $row = $this->lockPolicy($policyId);
             if ($row['status'] !== 'APPROVED') {
                 throw new DomainException('Only an approved policy can be suspended.');
@@ -196,8 +199,22 @@ final class JurisdictionPolicyLifecycleService
             if ($update->rowCount() !== 1) {
                 throw new DomainException('Policy suspension lost a concurrent state transition.');
             }
-            $this->appendEvent($policyId, (int) $row['policy_version'], 'SUSPENDED', $actor->userId, trim($reason), $date);
+                $this->appendEvent($policyId, (int) $row['policy_version'], 'SUSPENDED', $actor->userId, trim($reason), $date);
+            });
         });
+    }
+
+    private function withPolicyScopeLock(string $policyId, callable $operation): mixed
+    {
+        $query = $this->pdo->prepare(
+            'SELECT jurisdiction_code, service_code FROM jurisdiction_service_policies WHERE id = :id LIMIT 1'
+        );
+        $query->execute(['id' => $policyId]);
+        $scope = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($scope)) {
+            throw new DomainException('Jurisdiction policy was not found.');
+        }
+        return $this->withScopeLock((string) $scope['jurisdiction_code'], (string) $scope['service_code'], $operation);
     }
 
     private function withScopeLock(string $jurisdictionCode, string $serviceCode, callable $operation): mixed
