@@ -14,7 +14,7 @@ final class MoneyNormalizer
 {
     public function toMinorUnits(string $amount, int $minorUnit): int
     {
-        if ($minorUnit < 0 || $minorUnit > 4
+        if ($minorUnit < 0 || $minorUnit > 4 || strlen($amount) > 32
             || preg_match('/\\A(?:0|[1-9][0-9]*)(?:\\.([0-9]+))?\\z/D', $amount, $matches) !== 1) {
             throw new DomainException('Money amount must be a non-negative decimal string with supported currency precision.');
         }
