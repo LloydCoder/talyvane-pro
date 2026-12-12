@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Talyvane\Core\Database\Migration;
 
-return new class implements Migration {
+return new class implements ResumableMigration {
     public function up(PDO $pdo): void
     {
         $columns = [
@@ -37,8 +37,25 @@ return new class implements Migration {
 
     public function down(PDO $pdo): void
     {
-        $pdo->exec('ALTER TABLE reference_currencies DROP CHECK chk_reference_currency_status');
-        $pdo->exec('ALTER TABLE reference_currencies DROP COLUMN valid_until, DROP COLUMN valid_from, DROP COLUMN currency_status');
+        $constraint = $pdo->prepare(
+            "SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='reference_currencies'
+               AND CONSTRAINT_NAME='chk_reference_currency_status' LIMIT 1"
+        );
+        $constraint->execute();
+        if ($constraint->fetchColumn() !== false) {
+            $pdo->exec('ALTER TABLE reference_currencies DROP CHECK chk_reference_currency_status');
+        }
+        foreach (['valid_until', 'valid_from', 'currency_status'] as $column) {
+            $check = $pdo->prepare(
+                'SELECT 1 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=\'reference_currencies\' AND COLUMN_NAME=:column LIMIT 1'
+            );
+            $check->execute(['column' => $column]);
+            if ($check->fetchColumn() !== false) {
+                $pdo->exec('ALTER TABLE reference_currencies DROP COLUMN ' . $column);
+            }
+        }
     }
 
     public function isTransactional(): bool
