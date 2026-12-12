@@ -32,6 +32,14 @@ final class PublicProfileQueryService
                AND p.published_at IS NOT NULL AND JSON_VALID(r.snapshot_json)=1
                AND r.content_hash=SHA2(r.snapshot_json,256)
                AND p.jurisdiction_status='APPROVED'
+               AND EXISTS (SELECT 1 FROM jurisdiction_service_policies jp
+                   WHERE jp.jurisdiction_code=p.country_code AND jp.jurisdiction_level='COUNTRY'
+                     AND jp.service_code='PROFILE_PUBLICATION' AND jp.status='APPROVED'
+                     AND jp.approved_by IS NOT NULL AND jp.approved_by<>jp.created_by
+                     AND jp.legal_evidence_reference IS NOT NULL AND jp.legal_evidence_reference<>''
+                     AND jp.effective_from <= :jurisdiction_effective_now
+                     AND (jp.effective_until IS NULL OR jp.effective_until > :jurisdiction_until_now)
+                     AND jp.evidence_expires_at > :jurisdiction_evidence_now)
                AND p.publication_consent_at IS NOT NULL
                AND p.publication_consent_revoked_at IS NULL
                AND u.status='ACTIVE' AND u.email_verified_at IS NOT NULL
@@ -46,7 +54,7 @@ final class PublicProfileQueryService
                      AND v.status='PASSED' AND v.expires_at > :identity_now)
              LIMIT 1"
         );
-        $query->execute(['slug' => $slug, 'age_now' => $timestamp, 'identity_now' => $timestamp]);
+        $query->execute(['slug' => $slug, 'age_now' => $timestamp, 'identity_now' => $timestamp, 'jurisdiction_effective_now' => $timestamp, 'jurisdiction_until_now' => $timestamp, 'jurisdiction_evidence_now' => $timestamp]);
         $row = $query->fetch();
         if (!is_array($row) || !is_string($row['snapshot_json'])
             || !is_string($row['content_hash'])
