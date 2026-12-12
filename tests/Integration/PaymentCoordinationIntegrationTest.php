@@ -425,6 +425,17 @@ return [
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212110000_extend_currency_lifecycle_metadata',
+            ] as $migrationName) {
+                $migration = require $directory . $migrationName . '.php';
+                $migration->down($pdo);
+            }
+            foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
                 '20261212110000_extend_currency_lifecycle_metadata',
                 '20261212100000_create_reference_locale_display_names',
                 '20261212100000_add_private_globalisation_financial_primitives',
