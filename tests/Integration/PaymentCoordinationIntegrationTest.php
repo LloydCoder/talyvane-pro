@@ -104,7 +104,7 @@ return [
         $now = time();
         $adminIds = [$uuid(), $uuid()];
         $approvalId = null;
-        $jurisdictionPolicyId = null;
+        $jurisdictionPolicyIds = [];
         $lifecycleApprovalId = null;
         $bookingId = null;
         $clientId = null;
@@ -158,7 +158,8 @@ return [
                          'Integration fixture',:created,:submitted,:approved)"
             );
             foreach (['PAYMENTS', 'BOOKING'] as $serviceCode) {
-                $policyId = $serviceCode === 'PAYMENTS' ? $jurisdictionPolicyId : $uuid();
+                $policyId = $serviceCode === 'PAYMENTS' ? $uuid() : $uuid();
+                $jurisdictionPolicyIds[] = $policyId;
                 $insertJurisdictionPolicy->execute([
                     'id' => $policyId, 'service' => $serviceCode,
                     'effective' => gmdate('Y-m-d H:i:s', $now - 60),
@@ -402,9 +403,13 @@ return [
             if (is_string($approvalId)) {
                 $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $approvalId]);
             }
-            if (is_string($jurisdictionPolicyId)) {
-                $pdo->prepare('DELETE FROM jurisdiction_policy_events WHERE policy_id=:id')->execute(['id' => $jurisdictionPolicyId]);
-                $pdo->prepare('DELETE FROM jurisdiction_service_policies WHERE id=:id')->execute(['id' => $jurisdictionPolicyId]);
+            if ($jurisdictionPolicyIds !== []) {
+                $deletePolicyEvents = $pdo->prepare('DELETE FROM jurisdiction_policy_events WHERE policy_id=:id');
+                $deletePolicy = $pdo->prepare('DELETE FROM jurisdiction_service_policies WHERE id=:id');
+                foreach ($jurisdictionPolicyIds as $policyId) {
+                    $deletePolicyEvents->execute(['id' => $policyId]);
+                    $deletePolicy->execute(['id' => $policyId]);
+                }
             }
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
             foreach ($adminIds as $adminId) $deleteUser->execute(['id' => $adminId]);
