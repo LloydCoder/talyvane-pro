@@ -120,7 +120,7 @@ return [
             $country->execute(['code' => 'NG']);
             $countryRow = $country->fetch(PDO::FETCH_ASSOC);
             if (!is_array($countryRow) || $countryRow['alpha3_code'] !== 'NGA'
-                || $countryRow['numeric_code'] !== '566' || $countryRow['dataset_version'] !== 'country-fixture-v1') {
+                || $countryRow['numeric_code'] !== '566' || $countryRow['dataset_version'] !== 'country-fixture-v2') {
                 throw new RuntimeException('Country reference promotion must persist the versioned normalized code elements.');
             }
             if ($pdo->query("SELECT subdivision_name FROM reference_subdivisions WHERE subdivision_code='NG-RI'")->fetchColumn() !== 'Rivers'
