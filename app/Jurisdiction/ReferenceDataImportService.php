@@ -330,7 +330,7 @@ final class ReferenceDataImportService
             case 'PHONE':
                 $code = $string('country_code');
                 if (!preg_match('/\A[A-Z]{2}\z/D', $code)
-                    || !preg_match('/\A[0-9]{1,3}\z/D', $string('calling_code'))) {
+                    || !preg_match('/\A[1-9][0-9]{0,2}\z/D', $string('calling_code'))) {
                     throw new DomainException('Phone calling-code reference record is invalid.');
                 }
                 break;
