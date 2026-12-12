@@ -35,7 +35,7 @@ return [
         ], 'csrf<&token');
         foreach ([
             'Jurisdiction policy registry',
-            'Reference data imports',
+            'Reference-data import history',
             '/admin/jurisdiction/policies',
             '/admin/reference-data/imports',
             'policy-1',
