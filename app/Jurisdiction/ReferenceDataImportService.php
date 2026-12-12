@@ -31,7 +31,7 @@ final class ReferenceDataImportService
         $this->requireActor($sessionToken, 'reference.data.manage', $now);
         $query = $this->pdo->query(
             'SELECT id,dataset_key,dataset_mode,schema_version,source_url,source_publisher,upstream_release,retrieved_at,
-                    source_sha256,license_id,license_url,attribution_text,importer_version,source_revision,status,records_read,records_accepted,records_rejected,created_by,
+                    source_sha256,normalized_records_sha256,license_id,license_url,attribution_text,importer_version,source_revision,status,records_read,records_accepted,records_rejected,created_by,
                     reviewed_by,reviewed_at,promoted_at,created_at
              FROM reference_dataset_imports ORDER BY created_at DESC,id DESC LIMIT 100'
         );
@@ -60,7 +60,7 @@ final class ReferenceDataImportService
         }
         $required = [
             'dataset_mode', 'schema_version', 'source_url', 'source_publisher', 'upstream_release',
-            'retrieved_at', 'source_sha256', 'license_id', 'license_url',
+            'retrieved_at', 'source_sha256', 'normalized_records_sha256', 'license_id', 'license_url',
             'attribution_text', 'importer_version', 'source_revision',
         ];
         foreach ($required as $field) {
@@ -110,22 +110,29 @@ final class ReferenceDataImportService
             $normalized[] = [$key, $validated];
         }
 
-        return $this->withinTransaction(function () use ($manifest, $dataset, $normalized, $actor, $now): string {
+        $normalizedPayload = array_map(static fn (array $item): array => $item[1], $normalized);
+        $normalizedChecksum = hash('sha256', json_encode($normalizedPayload, JSON_THROW_ON_ERROR));
+        if (preg_match('/\\A[a-f0-9]{64}\\z/D', strtolower($manifest['normalized_records_sha256'])) !== 1
+            || !hash_equals(strtolower($manifest['normalized_records_sha256']), $normalizedChecksum)) {
+            throw new DomainException('Normalized reference records checksum does not match the validated payload.');
+        }
+
+        return $this->withinTransaction(function () use ($manifest, $dataset, $normalized, $normalizedChecksum, $actor, $now): string {
             $id = self::uuid();
             $date = gmdate('Y-m-d H:i:s', $now);
             $insert = $this->pdo->prepare(
                 "INSERT INTO reference_dataset_imports
                  (id,dataset_key,dataset_mode,schema_version,source_url,source_publisher,upstream_release,retrieved_at,
-                  source_sha256,license_id,license_url,attribution_text,importer_version,source_revision,
+                  source_sha256,normalized_records_sha256,license_id,license_url,attribution_text,importer_version,source_revision,
                   status,records_read,records_accepted,records_rejected,created_by,created_at)
-                 VALUES (:id,:dataset,:mode,:schema,:source,:publisher,:release,:retrieved,:checksum,:license,
+                 VALUES (:id,:dataset,:mode,:schema,:source,:publisher,:release,:retrieved,:checksum,:normalized_checksum,:license,
                          :license_url,:attribution,:importer,:revision,'STAGED',:read_count,:accepted,0,:actor,:created)"
             );
             $insert->execute([
                 'id' => $id, 'dataset' => $dataset, 'mode' => strtoupper(trim($manifest['dataset_mode'])), 'schema' => $manifest['schema_version'],
                 'source' => $manifest['source_url'], 'publisher' => $manifest['source_publisher'],
                 'release' => $manifest['upstream_release'], 'retrieved' => $manifest['retrieved_at'],
-                'checksum' => strtolower($manifest['source_sha256']), 'license' => $manifest['license_id'],
+                'checksum' => strtolower($manifest['source_sha256']), 'normalized_checksum' => $normalizedChecksum, 'license' => $manifest['license_id'],
                 'license_url' => $manifest['license_url'], 'attribution' => $manifest['attribution_text'],
                 'importer' => $manifest['importer_version'], 'revision' => $manifest['source_revision'],
                 'read_count' => count($normalized), 'accepted' => count($normalized),
