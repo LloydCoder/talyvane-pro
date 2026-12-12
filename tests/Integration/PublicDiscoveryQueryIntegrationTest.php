@@ -31,6 +31,7 @@ return [
         $timestamp = gmdate('Y-m-d H:i:s', $now);
         $expiry = gmdate('Y-m-d H:i:s', $now + 86400);
         $userId = $uuid();
+        $reviewerId = $uuid();
         $profileId = $uuid();
         $revisionId = $uuid();
         $ageCaseId = $uuid();
@@ -67,6 +68,33 @@ return [
                 'password' => password_hash('integration-test-only', PASSWORD_DEFAULT),
                 'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
             ]);
+            $pdo->prepare(
+                "INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES ('NG','NGA','566',1,'test-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+            )->execute(['checksum' => str_repeat('a', 64), 'imported' => $timestamp]);
+            $reviewerEmail = 'reviewer-' . bin2hex(random_bytes(5)) . '@example.test';
+            $user->execute([
+                'id' => $reviewerId, 'email' => $reviewerEmail, 'normalized' => $reviewerEmail,
+                'password' => password_hash('integration-test-only', PASSWORD_DEFAULT),
+                'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
+            ]);
+            $policyInsert = $pdo->prepare(
+                "INSERT INTO jurisdiction_service_policies
+                 (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
+                  legal_evidence_reference,evidence_expires_at,created_by,approved_by,approval_reason,
+                  created_at,submitted_at,approved_at)
+                 VALUES (:id,'NG','COUNTRY',:service,1,'APPROVED',:effective,
+                         'controlled://phase8/public-discovery-test',:expires,:creator,:approver,
+                         'Integration fixture',:created,:submitted,:approved)"
+            );
+            foreach (['PROFILE_PUBLICATION', 'MEDIA_PUBLICATION'] as $serviceCode) {
+                $policyInsert->execute([
+                    'id' => $uuid(), 'service' => $serviceCode, 'effective' => $timestamp, 'expires' => $expiry,
+                    'creator' => $userId, 'approver' => $reviewerId,
+                    'created' => $timestamp, 'submitted' => $timestamp, 'approved' => $timestamp,
+                ]);
+            }
 
             $verification = $pdo->prepare(
                 "INSERT INTO verification_cases (id,user_id,verification_type,status,provider,assurance_level,expires_at,created_at,updated_at)

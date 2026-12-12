@@ -10,6 +10,7 @@ use DomainException;
 use PDO;
 use Throwable;
 use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class BookingAvailabilityWindowService
 {
@@ -58,8 +59,16 @@ final class BookingAvailabilityWindowService
                 throw new DomainException('Only the eligible owner of a published profile may manage availability.');
             }
             $eligibility = new BookingParticipantEligibility($this->pdo);
-            $eligibility->assertVerifiedAdult($identity->userId);
+            $eligibility->assertVerifiedAdult($identity->userId, (string) $profile['country_code'], $current->getTimestamp());
             $eligibility->assertJurisdiction((string) $profile['country_code'], $this->approvedJurisdictions);
+            $bookingDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+                (string) $profile['country_code'],
+                'BOOKING',
+                $current
+            );
+            if ($bookingDecision['allowed'] !== true) {
+                throw new DomainException('Availability cannot be published without a current exact-jurisdiction BOOKING approval.');
+            }
 
             $overlap = $this->pdo->prepare(
                 "SELECT id FROM booking_availability_windows

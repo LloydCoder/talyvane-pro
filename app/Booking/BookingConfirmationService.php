@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Talyvane\Booking;
 
+use DateTimeImmutable;
 use DomainException;
 use PDO;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class BookingConfirmationService
 {
@@ -25,6 +27,7 @@ final class BookingConfirmationService
             throw new DomainException('An MFA-authenticated concierge and booking are required.');
         }
 
+        $now = time();
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
@@ -91,8 +94,27 @@ final class BookingConfirmationService
                 && $revisionHashValid;
             $profileConsentCurrent = $profile['publication_consent_at'] !== null
                 && $profile['publication_consent_revoked_at'] === null;
+            $jurisdictionPolicies = new JurisdictionPolicyService($this->pdo);
+            $profilePublicationDecision = $jurisdictionPolicies->evaluate(
+                (string) $profile['country_code'],
+                'PROFILE_PUBLICATION',
+                new DateTimeImmutable('@' . $now)
+            );
+            $bookingDecision = $jurisdictionPolicies->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'BOOKING',
+                new DateTimeImmutable('@' . $now)
+            );
+            $ageAssuranceDecision = $jurisdictionPolicies->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'AGE_ASSURANCE',
+                new DateTimeImmutable('@' . $now)
+            );
             $profileJurisdictionApproved = $profile['jurisdiction_status'] === 'APPROVED'
-                && hash_equals((string) $profile['country_code'], (string) $booking['jurisdiction_code']);
+                && hash_equals((string) $profile['country_code'], (string) $booking['jurisdiction_code'])
+                && $profilePublicationDecision['allowed'] === true
+                && $bookingDecision['allowed'] === true
+                && $ageAssuranceDecision['allowed'] === true;
 
             $mediaRightsQuery = $this->pdo->prepare(
                 "SELECT COUNT(*) AS total,

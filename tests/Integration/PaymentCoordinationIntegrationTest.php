@@ -104,6 +104,7 @@ return [
         $now = time();
         $adminIds = [$uuid(), $uuid()];
         $approvalId = null;
+        $jurisdictionPolicyIds = [];
         $lifecycleApprovalId = null;
         $bookingId = null;
         $clientId = null;
@@ -145,6 +146,34 @@ return [
                 new PaymentPayloadCipher(['test-v1' => random_bytes(32)], 'test-v1'),
                 new PaymentCoordinationPolicy()
             );
+            $jurisdictionPolicyId = $uuid();
+            $policyDate = gmdate('Y-m-d H:i:s', $now);
+            $policyDate = gmdate('Y-m-d H:i:s', $now);
+            $pdo->prepare(
+                "INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES ('NG','NGA','566',1,'test-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+            )->execute(['checksum' => str_repeat('a', 64), 'imported' => $policyDate]);
+            $insertJurisdictionPolicy = $pdo->prepare(
+                "INSERT INTO jurisdiction_service_policies
+                 (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
+                  legal_evidence_reference,evidence_expires_at,created_by,approved_by,approval_reason,
+                  created_at,submitted_at,approved_at)
+                 VALUES (:id,'NG','COUNTRY',:service,1,'APPROVED',:effective,
+                         'controlled://phase8/payment-test',:expires,:creator,:approver,
+                         'Integration fixture',:created,:submitted,:approved)"
+            );
+            foreach (['PAYMENTS', 'BOOKING'] as $serviceCode) {
+                $policyId = $serviceCode === 'PAYMENTS' ? $uuid() : $uuid();
+                $jurisdictionPolicyIds[] = $policyId;
+                $insertJurisdictionPolicy->execute([
+                    'id' => $policyId, 'service' => $serviceCode,
+                    'effective' => gmdate('Y-m-d H:i:s', $now - 60),
+                    'expires' => gmdate('Y-m-d H:i:s', $now + 86400),
+                    'creator' => $adminIds[0], 'approver' => $adminIds[1],
+                    'created' => $policyDate, 'submitted' => $policyDate, 'approved' => $policyDate,
+                ]);
+            }
             $input = [
                 'method_code' => 'BANK_TRANSFER',
                 'provider_name' => 'Test Bank',
@@ -251,6 +280,26 @@ return [
                 || $service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] !== null) {
                 throw new RuntimeException('A client must only see their own private terms before acknowledgement.');
             }
+            $setJurisdictionPolicies = static function (string $status) use ($pdo, $jurisdictionPolicyIds): void {
+                $update = $pdo->prepare('UPDATE jurisdiction_service_policies SET status=:status WHERE id IN (:payments,:booking)');
+                $update->execute(['status' => $status, 'payments' => $jurisdictionPolicyIds[0], 'booking' => $jurisdictionPolicyIds[1]]);
+            };
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->clientPaymentTermsList($clientToken, $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide private payment terms.');
+            }
+            foreach ([
+                static fn () => $service->clientPaymentTerms($clientToken, $termsId, $now),
+                static fn () => $service->acknowledgeTerms($clientToken, $termsId, $now),
+            ] as $operation) {
+                try {
+                    $operation();
+                    throw new RuntimeException('Private payment terms must fail closed after jurisdiction policy suspension.');
+                } catch (DomainException) {
+                    // Exact-scope policy denial is expected.
+                }
+            }
+            $setJurisdictionPolicies('APPROVED');
             $service->acknowledgeTerms($clientToken, $termsId, $now);
             if ($service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] === null) {
                 throw new RuntimeException('Client acknowledgement must be recorded before instructions can be issued.');
@@ -272,6 +321,22 @@ return [
             if (!str_contains($private['instructions'], 'verified business payment details')) {
                 throw new RuntimeException('The authorized recipient must be able to retrieve decrypted private instructions.');
             }
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->clientInstructionsList($clientToken, $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide private payment instructions.');
+            }
+            foreach ([
+                static fn () => $service->clientInstructions($clientToken, $instructionId, $now),
+                static fn () => $service->submitReceipt($clientToken, $instructionId, 1, 'NGN', 'BLOCKED-BY-JURISDICTION', $now),
+            ] as $operation) {
+                try {
+                    $operation();
+                    throw new RuntimeException('Private payment instruction access and receipt submission must fail closed after policy suspension.');
+                } catch (DomainException) {
+                    // Exact-scope policy denial is expected.
+                }
+            }
+            $setJurisdictionPolicies('APPROVED');
             $otherClientId = $uuid();
             $otherEmail = 'phase7-other-client-' . bin2hex(random_bytes(6)) . '@example.test';
             $insertUser->execute([
@@ -316,6 +381,23 @@ return [
             } catch (DomainException) {
                 // Independent review is enforced.
             }
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->adminPendingReceipts($sessionTokens[1], $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide pending receipts from administration.');
+            }
+            try {
+                $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now);
+                throw new RuntimeException('Receipt detail must be unavailable after jurisdiction policy suspension.');
+            } catch (DomainException) {
+                // Exact-scope policy denial is expected.
+            }
+            try {
+                $service->reviewReceipt($sessionTokens[1], $receiptId, true, 'POLICY_SUSPENDED', $now);
+                throw new RuntimeException('Receipt review must fail closed after jurisdiction policy suspension.');
+            } catch (DomainException) {
+                // Exact-scope policy denial is expected.
+            }
+            $setJurisdictionPolicies('APPROVED');
             if (count($service->adminPendingReceipts($sessionTokens[1], $now)) !== 1
                 || $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now)['reference'] !== 'BANK-REF-TEST-001') {
                 throw new RuntimeException('Only an MFA administrator may access the manual receipt review queue and decrypted reference.');
@@ -380,6 +462,14 @@ return [
             if (is_string($approvalId)) {
                 $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $approvalId]);
             }
+            if ($jurisdictionPolicyIds !== []) {
+                $deletePolicyEvents = $pdo->prepare('DELETE FROM jurisdiction_policy_events WHERE policy_id=:id');
+                $deletePolicy = $pdo->prepare('DELETE FROM jurisdiction_service_policies WHERE id=:id');
+                foreach ($jurisdictionPolicyIds as $policyId) {
+                    $deletePolicyEvents->execute(['id' => $policyId]);
+                    $deletePolicy->execute(['id' => $policyId]);
+                }
+            }
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
             foreach ($adminIds as $adminId) $deleteUser->execute(['id' => $adminId]);
             if (is_string($clientId)) $deleteUser->execute(['id' => $clientId]);
@@ -388,6 +478,24 @@ return [
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212110000_extend_currency_lifecycle_metadata',
+            ] as $migrationName) {
+                $migration = require $directory . $migrationName . '.php';
+                $migration->down($pdo);
+            }
+            foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261211150000_add_reference_data_permissions',
+                '20261211140000_create_reference_dataset_imports',
+                '20261211130000_add_jurisdiction_policy_permissions',
+                '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
@@ -409,6 +517,13 @@ return [
             }
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261211150000_add_reference_data_permissions',
+                '20261211140000_create_reference_dataset_imports',
+                '20261211130000_add_jurisdiction_policy_permissions',
+                '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',

@@ -10,6 +10,7 @@ use DomainException;
 use PDO;
 use Throwable;
 use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class AvailabilityReservationService
 {
@@ -44,7 +45,7 @@ final class AvailabilityReservationService
         $this->pdo->beginTransaction();
         try {
             $bookingQuery = $this->pdo->prepare(
-                'SELECT id, client_user_id, companion_profile_id, assigned_concierge_user_id, status
+                'SELECT id, client_user_id, companion_profile_id, assigned_concierge_user_id, status, jurisdiction_code
                  FROM booking_requests WHERE id = :id FOR UPDATE'
             );
             $bookingQuery->execute(['id' => $bookingId]);
@@ -52,6 +53,14 @@ final class AvailabilityReservationService
             if (!is_array($booking) || $booking['status'] !== 'ACCEPTED'
                 || !is_string($booking['companion_profile_id'])) {
                 throw new DomainException('Only an accepted request with a selected companion can reserve availability.');
+            }
+            $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+                (string) $booking['jurisdiction_code'],
+                'BOOKING',
+                $now
+            );
+            if ($jurisdictionDecision['allowed'] !== true) {
+                throw new DomainException('Availability reservation is unavailable without a current exact-jurisdiction BOOKING approval.');
             }
             (new BookingParticipantEligibility($this->pdo))->assertNotBookingParticipant($bookingId, $conciergeUserId);
             if (!$this->authorization->allows(

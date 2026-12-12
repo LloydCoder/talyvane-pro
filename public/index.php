@@ -72,6 +72,9 @@ use Talyvane\Payments\PaymentCoordinationService;
 use Talyvane\Payments\PublicPaymentMethodLogoQuery;
 use Talyvane\Payments\PaymentPayloadCipher;
 use Talyvane\Payments\Http\PaymentCoordinationHttpController;
+use Talyvane\Jurisdiction\JurisdictionPolicyLifecycleService;
+use Talyvane\Jurisdiction\ReferenceDataImportService;
+use Talyvane\Jurisdiction\Http\JurisdictionAdminHttpController;
 
 $composerAutoload = dirname(__DIR__) . '/vendor/autoload.php';
 if (is_file($composerAutoload)) {
@@ -270,6 +273,14 @@ try {
         }
 
         if (Config::bool('ADMIN_CONSOLE_ENABLED', false)) {
+            $jurisdictionAdmin = new JurisdictionAdminHttpController(
+                new JurisdictionPolicyLifecycleService($pdo, $sessions, $authorization),
+                new ReferenceDataImportService($pdo, $sessions, $authorization),
+                $sessions,
+                $applicationUrl
+            );
+            $jurisdictionAdmin->register($router);
+
             $dashboard = new AdminDashboardService($pdo, $sessions, $authorization);
             (new AdminHttpController($dashboard, $applicationUrl, paymentCoordinationEnabled: $paymentDisplayEnabled))->register($router);
 

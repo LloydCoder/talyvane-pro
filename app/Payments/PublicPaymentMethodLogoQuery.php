@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Talyvane\Payments;
 
+use DateTimeImmutable;
 use PDO;
+use Talyvane\Jurisdiction\JurisdictionPolicyService;
 
 final class PublicPaymentMethodLogoQuery
 {
@@ -24,6 +26,14 @@ final class PublicPaymentMethodLogoQuery
             return [];
         }
         $timestamp = gmdate('Y-m-d H:i:s', $now);
+        $jurisdictionDecision = (new JurisdictionPolicyService($this->pdo))->evaluate(
+            $jurisdiction,
+            'PAYMENTS',
+            new DateTimeImmutable('@' . $now)
+        );
+        if ($jurisdictionDecision['allowed'] !== true) {
+            return [];
+        }
         $query = $this->pdo->prepare(
             "SELECT method_code, provider_name, logo_asset_path, logo_alt_text, logo_asset_sha256
              FROM payment_method_approvals

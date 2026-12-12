@@ -41,3 +41,27 @@ a{color:inherit;text-decoration:none}:focus-visible{outline:3px solid var(--gold
   background: #0d0e10;
 }
 .media-case { max-width: 54rem; }
+
+
+/* Phase 8 jurisdiction and reference-data administration */
+.jurisdiction-admin-page{margin-left:0;min-height:100vh}
+.jurisdiction-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:20px;border:1px solid var(--line);background:var(--panel)}
+.jurisdiction-form label{display:grid;gap:6px;color:#c5c1b9;font-size:12px}
+.jurisdiction-form input,.jurisdiction-form select,.jurisdiction-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #45484d;border-radius:3px;background:#101113;color:var(--text);font:inherit}
+.jurisdiction-form input:focus-visible,.jurisdiction-form select:focus-visible,.jurisdiction-form textarea:focus-visible{outline:2px solid var(--gold-soft);outline-offset:2px}
+.jurisdiction-form-wide{grid-column:1/-1}
+.jurisdiction-form button,.jurisdiction-record-actions button{width:max-content;max-width:100%;padding:9px 14px;border:1px solid var(--gold);border-radius:3px;background:rgba(197,163,109,.12);color:var(--gold-soft);font:600 11px/1.4 "Segoe UI",sans-serif;cursor:pointer}
+.jurisdiction-form button:disabled,.jurisdiction-record-actions button:disabled{opacity:.5;cursor:wait}
+.jurisdiction-record-list{display:grid;gap:10px}
+.jurisdiction-record{display:flex;justify-content:space-between;gap:20px;padding:16px;border:1px solid var(--line);background:var(--panel)}
+.jurisdiction-record-main{display:grid;gap:5px;min-width:0}
+.jurisdiction-record-main strong{font:400 17px/1.3 Georgia,serif;color:var(--text);overflow-wrap:anywhere}
+.jurisdiction-record-main span,.jurisdiction-record-main small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.jurisdiction-record-main .jurisdiction-status{color:var(--gold-soft);font-size:10px;font-weight:700;letter-spacing:.1em}
+.jurisdiction-record-actions{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.jurisdiction-record-actions form{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.jurisdiction-reason{display:grid;gap:3px;color:var(--muted);font-size:10px}
+.jurisdiction-reason input{width:180px;max-width:100%;padding:7px;border:1px solid #45484d;background:#101113;color:var(--text)}
+.jurisdiction-empty,.jurisdiction-help{padding:14px 16px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:12px}
+.jurisdiction-status-message{min-height:24px;margin:-25px 0 24px;color:var(--gold-soft);font-size:12px}
+@media(max-width:700px){.jurisdiction-form{grid-template-columns:1fr;padding:14px}.jurisdiction-form-wide{grid-column:auto}.jurisdiction-record{flex-direction:column}.jurisdiction-record-actions{align-items:flex-start}.jurisdiction-record-actions form{justify-content:flex-start}.jurisdiction-reason input{width:min(180px,100%)}}

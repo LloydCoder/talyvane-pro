@@ -83,7 +83,7 @@ final class BookingConciergeOperationsService
                 throw new DomainException('Booking is not available for this concierge to triage.');
             }
             (new BookingParticipantEligibility($this->pdo))->assertJurisdiction((string) $booking['jurisdiction_code'], $this->approvedJurisdictions);
-            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id']);
+            (new BookingParticipantEligibility($this->pdo))->assertVerifiedAdult((string) $booking['client_user_id'], (string) $booking['jurisdiction_code']);
             $this->stateMachine->transition('SUBMITTED', 'TRIAGED', 'CONCIERGE');
             $now = gmdate('Y-m-d H:i:s');
             $update = $this->pdo->prepare(

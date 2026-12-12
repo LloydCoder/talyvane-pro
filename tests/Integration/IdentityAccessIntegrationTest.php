@@ -646,6 +646,13 @@ return [
             putenv('APP_KEY');
             $migrationDirectory = dirname(__DIR__, 2) . '/database/migrations/';
             // Reverse dependent migrations before deleting users or profiles referenced by foreign keys.
+            // Phase 8 private financial and locale tables must be removed before their referenced domains.
+            $privateGlobalisationMigration = require $migrationDirectory . '20261212100000_add_private_globalisation_financial_primitives.php';
+            $privateGlobalisationMigration->down($pdo);
+            $localeDisplayNamesMigration = require $migrationDirectory . '20261212100000_create_reference_locale_display_names.php';
+            $localeDisplayNamesMigration->down($pdo);
+            $currencyLifecycleMigration = require $migrationDirectory . '20261212110000_extend_currency_lifecycle_metadata.php';
+            $currencyLifecycleMigration->down($pdo);
             $paymentCoordinationMigration = require $migrationDirectory . '20261211060000_create_payment_coordination.php';
             $paymentCoordinationMigration->down($pdo);
             // Phase 7 payment tables reference booking_requests and users, so remove them first.
@@ -667,12 +674,35 @@ return [
             $activityConsentMigration->down($pdo);
             $privacyHoldMigration = require $migrationDirectory . '20261210310000_create_booking_privacy_hold_events.php';
             $privacyHoldMigration->down($pdo);
+            $currencyLifecycleMigration = require $migrationDirectory . '20261212110000_extend_currency_lifecycle_metadata.php';
+            $currencyLifecycleMigration->down($pdo);
+            $localeDisplayNamesMigration = require $migrationDirectory . '20261212100000_create_reference_locale_display_names.php';
+            $localeDisplayNamesMigration->down($pdo);
+            $privateGlobalisationMigration = require $migrationDirectory . '20261212100000_add_private_globalisation_financial_primitives.php';
+            $privateGlobalisationMigration->down($pdo);
+
             $bookingMigration = require $migrationDirectory . '20261210160000_create_private_booking_domain.php';
             $bookingMigration->down($pdo);
             $verificationOperationsMigration = require $migrationDirectory . '20261210140000_verification_operations.php';
             $verificationOperationsMigration->down($pdo);
             $profileMigration = require $migrationDirectory . '20261210130000_create_companion_profile_domain.php';
             $profileMigration->down($pdo);
+
+            // Remove reference-data permissions before the identity schema is reset.
+            $referencePermissionsMigration = require $migrationDirectory . '20261211150000_add_reference_data_permissions.php';
+            $referencePermissionsMigration->down($pdo);
+
+            // Phase 8 permission rows depend on the identity schema; remove them before identity teardown.
+            $jurisdictionPermissionsMigration = require $migrationDirectory . '20261211130000_add_jurisdiction_policy_permissions.php';
+            $jurisdictionPermissionsMigration->down($pdo);
+
+            // Reference metadata has foreign keys to country reference rows; remove it first.
+            $referenceDataMigration = require $migrationDirectory . '20261211140000_create_reference_dataset_imports.php';
+            $referenceDataMigration->down($pdo);
+
+            // Phase 8 policy tables hold RESTRICT foreign keys to users; remove them before user fixtures.
+            $jurisdictionMigration = require $migrationDirectory . '20261211120000_create_jurisdiction_policy_registry.php';
+            $jurisdictionMigration->down($pdo);
 
             if (is_string($otherUserId)) {
                 $deleteOther = $pdo->prepare('DELETE FROM users WHERE id = :id');
@@ -694,6 +724,16 @@ return [
             $identityMigration->down($pdo);
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
+                '20261211150000_add_reference_data_permissions',
+                '20261211140000_create_reference_dataset_imports',
+                '20261211130000_add_jurisdiction_policy_permissions',
+                '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
                 '20261210290000_create_session_csrf_tokens',
