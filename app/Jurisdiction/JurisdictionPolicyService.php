@@ -91,8 +91,12 @@ final class JurisdictionPolicyService
                 'SELECT 1 FROM reference_countries WHERE country_code=:code AND active_reference=1 LIMIT 1'
             );
         }
-        $query->execute(['code' => $code]);
-        return $query->fetchColumn() !== false;
+        try {
+            $query->execute(['code' => $code]);
+            return $query->fetchColumn() !== false;
+        } catch (\\PDOException) {
+            return false;
+        }
     }
 
     public static function validJurisdictionCode(string $code): bool
