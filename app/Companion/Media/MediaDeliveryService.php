@@ -68,12 +68,11 @@ final class MediaDeliveryService
             return null;
         }
 
-        $jurisdiction = (new JurisdictionPolicyService($this->pdo))->evaluate(
-            (string) $row['country_code'],
-            'PROFILE_PUBLICATION',
-            new DateTimeImmutable('@' . $now)
-        );
-        if ($jurisdiction['allowed'] !== true) {
+        $policyEvaluator = new JurisdictionPolicyService($this->pdo);
+        $decisionAt = new DateTimeImmutable('@' . $now);
+        $profilePublication = $policyEvaluator->evaluate((string) $row['country_code'], 'PROFILE_PUBLICATION', $decisionAt);
+        $mediaPublication = $policyEvaluator->evaluate((string) $row['country_code'], 'MEDIA_PUBLICATION', $decisionAt);
+        if ($profilePublication['allowed'] !== true || $mediaPublication['allowed'] !== true) {
             return null;
         }
 
