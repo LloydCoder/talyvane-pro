@@ -68,6 +68,11 @@ return [
                 'password' => password_hash('integration-test-only', PASSWORD_DEFAULT),
                 'verified' => $timestamp, 'created' => $timestamp, 'updated' => $timestamp,
             ]);
+            $pdo->prepare(
+                "INSERT INTO reference_countries
+                 (country_code,alpha3_code,numeric_code,active_reference,dataset_version,source_reference,source_checksum,licence_notice,imported_at)
+                 VALUES ('NG','NGA','566',1,'test-fixture','https://example.test/countries',:checksum,'Synthetic fixture only',:imported)"
+            )->execute(['checksum' => str_repeat('a', 64), 'imported' => $timestamp]);
             $reviewerEmail = 'reviewer-' . bin2hex(random_bytes(5)) . '@example.test';
             $user->execute([
                 'id' => $reviewerId, 'email' => $reviewerEmail, 'normalized' => $reviewerEmail,
