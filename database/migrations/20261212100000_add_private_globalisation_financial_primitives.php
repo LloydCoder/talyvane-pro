@@ -98,6 +98,9 @@ return new class implements ResumableMigration {
         foreach (['private_quote_snapshots','private_fx_rate_snapshots','private_tax_rules','private_price_items','private_price_lists'] as $table) {
             $pdo->exec('DROP TABLE IF EXISTS ' . $table);
         }
+        if ($this->hasConstraint($pdo, 'reference_currencies', 'chk_reference_currency_cash_rounding')) {
+            $pdo->exec('ALTER TABLE reference_currencies DROP CHECK chk_reference_currency_cash_rounding');
+        }
         foreach ([
             'reference_locales' => ['localized_names_json','native_display_name','display_name'],
             'reference_currencies' => ['withdrawn_at','cash_rounding_mode','cash_rounding_increment_minor','currency_symbol','display_name'],
