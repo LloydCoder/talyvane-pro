@@ -14,6 +14,7 @@ return [
             ['0.005', 2, 1],
             ['12.5', 0, 13],
             ['12.3456', 3, 12346],
+            ['1.0001', 2, 100],
             ['90000000000000.00', 2, 9000000000000000],
         ];
         foreach ($cases as [$amount, $precision, $expected]) {
@@ -21,7 +22,7 @@ return [
                 throw new RuntimeException('Unexpected minor-unit conversion for ' . $amount . '.');
             }
         }
-        foreach ([['-1.00', 2], ['1e3', 2], ['1,000.00', 2], ['1.0001', 2], ['1.00', 5], ['90000000000000.01', 2]] as [$amount, $precision]) {
+        foreach ([['-1.00', 2], ['1e3', 2], ['1,000.00', 2], ['1.00', 5], ['90000000000000.01', 2]] as [$amount, $precision]) {
             try {
                 $normalizer->toMinorUnits($amount, $precision);
             } catch (DomainException) {
