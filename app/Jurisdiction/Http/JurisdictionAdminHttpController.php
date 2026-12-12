@@ -12,6 +12,7 @@ use Talyvane\Identity\Session\SessionCookie;
 use Talyvane\Identity\Session\SessionService;
 use Talyvane\Jurisdiction\JurisdictionPolicyLifecycleService;
 use Talyvane\Jurisdiction\ReferenceDataImportService;
+use Talyvane\Jurisdiction\Presentation\JurisdictionAdminRenderer;
 
 final class JurisdictionAdminHttpController
 {
@@ -29,6 +30,7 @@ final class JurisdictionAdminHttpController
 
     public function register(Router $router): void
     {
+        $router->get('/admin/jurisdiction', fn (Request $request): Response => $this->workspace());
         $router->get('/admin/jurisdiction/policies', fn (Request $request): Response => $this->listPolicies());
         $router->get('/admin/reference-data/imports', fn (Request $request): Response => $this->listImports());
         $router->post('/admin/jurisdiction/policies', fn (Request $request): Response => $this->createPolicy());
@@ -39,6 +41,39 @@ final class JurisdictionAdminHttpController
         $router->post('/admin/reference-data/imports', fn (Request $request): Response => $this->stageImport());
         $router->post('/admin/reference-data/imports/{import_id}/approve', fn (Request $request): Response => $this->approveImport($request->routeParameter('import_id') ?? ''));
         $router->post('/admin/reference-data/imports/{import_id}/promote', fn (Request $request): Response => $this->promoteImport($request->routeParameter('import_id') ?? ''));
+    }
+
+    private function workspace(): Response
+    {
+        $token = $this->sessionToken();
+        if ($token === '') {
+            return Response::text('Authentication required.', 401, $this->privateHeaders());
+        }
+        try {
+            $policies = $this->policies->adminList($token);
+            $imports = $this->imports->adminList($token);
+            $csrf = $this->sessions->issueCsrfToken($token);
+            if (!is_string($csrf) || $csrf === '') {
+                return Response::text('A fresh session CSRF token is required.', 403, $this->privateHeaders());
+            }
+            return Response::html(
+                (new JurisdictionAdminRenderer())->render($policies, $imports, $csrf),
+                200,
+                $this->privateHeaders()
+            );
+        } catch (DomainException) {
+            return Response::text('Access denied.', 403, $this->privateHeaders());
+        }
+    }
+
+    /** @return array<string, string> */
+    private function privateHeaders(): array
+    {
+        return [
+            'Cache-Control' => 'no-store, private',
+            'Pragma' => 'no-cache',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ];
     }
 
     private function listPolicies(): Response
