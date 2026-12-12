@@ -280,6 +280,26 @@ return [
                 || $service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] !== null) {
                 throw new RuntimeException('A client must only see their own private terms before acknowledgement.');
             }
+            $setJurisdictionPolicies = static function (string $status) use ($pdo, $jurisdictionPolicyIds): void {
+                $update = $pdo->prepare('UPDATE jurisdiction_service_policies SET status=:status WHERE id IN (:payments,:booking)');
+                $update->execute(['status' => $status, 'payments' => $jurisdictionPolicyIds[0], 'booking' => $jurisdictionPolicyIds[1]]);
+            };
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->clientPaymentTermsList($clientToken, $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide private payment terms.');
+            }
+            foreach ([
+                static fn () => $service->clientPaymentTerms($clientToken, $termsId, $now),
+                static fn () => $service->acknowledgeTerms($clientToken, $termsId, $now),
+            ] as $operation) {
+                try {
+                    $operation();
+                    throw new RuntimeException('Private payment terms must fail closed after jurisdiction policy suspension.');
+                } catch (DomainException) {
+                    // Exact-scope policy denial is expected.
+                }
+            }
+            $setJurisdictionPolicies('APPROVED');
             $service->acknowledgeTerms($clientToken, $termsId, $now);
             if ($service->clientPaymentTerms($clientToken, $termsId, $now)['acknowledged_at'] === null) {
                 throw new RuntimeException('Client acknowledgement must be recorded before instructions can be issued.');
@@ -301,6 +321,22 @@ return [
             if (!str_contains($private['instructions'], 'verified business payment details')) {
                 throw new RuntimeException('The authorized recipient must be able to retrieve decrypted private instructions.');
             }
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->clientInstructionsList($clientToken, $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide private payment instructions.');
+            }
+            foreach ([
+                static fn () => $service->clientInstructions($clientToken, $instructionId, $now),
+                static fn () => $service->submitReceipt($clientToken, $instructionId, 1, 'NGN', 'BLOCKED-BY-JURISDICTION', $now),
+            ] as $operation) {
+                try {
+                    $operation();
+                    throw new RuntimeException('Private payment instruction access and receipt submission must fail closed after policy suspension.');
+                } catch (DomainException) {
+                    // Exact-scope policy denial is expected.
+                }
+            }
+            $setJurisdictionPolicies('APPROVED');
             $otherClientId = $uuid();
             $otherEmail = 'phase7-other-client-' . bin2hex(random_bytes(6)) . '@example.test';
             $insertUser->execute([
@@ -345,6 +381,23 @@ return [
             } catch (DomainException) {
                 // Independent review is enforced.
             }
+            $setJurisdictionPolicies('SUSPENDED');
+            if ($service->adminPendingReceipts($sessionTokens[1], $now) !== []) {
+                throw new RuntimeException('Suspended jurisdiction policy must hide pending receipts from administration.');
+            }
+            try {
+                $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now);
+                throw new RuntimeException('Receipt detail must be unavailable after jurisdiction policy suspension.');
+            } catch (DomainException) {
+                // Exact-scope policy denial is expected.
+            }
+            try {
+                $service->reviewReceipt($sessionTokens[1], $receiptId, true, 'POLICY_SUSPENDED', $now);
+                throw new RuntimeException('Receipt review must fail closed after jurisdiction policy suspension.');
+            } catch (DomainException) {
+                // Exact-scope policy denial is expected.
+            }
+            $setJurisdictionPolicies('APPROVED');
             if (count($service->adminPendingReceipts($sessionTokens[1], $now)) !== 1
                 || $service->adminReceiptDetail($sessionTokens[1], $receiptId, $now)['reference'] !== 'BANK-REF-TEST-001') {
                 throw new RuntimeException('Only an MFA administrator may access the manual receipt review queue and decrypted reference.');
