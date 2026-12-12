@@ -425,6 +425,9 @@ return [
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
                 '20261211150000_add_reference_data_permissions',
                 '20261211140000_create_reference_dataset_imports',
                 '20261211130000_add_jurisdiction_policy_permissions',
@@ -450,6 +453,9 @@ return [
             }
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261212110000_extend_currency_lifecycle_metadata',
+                '20261212100000_create_reference_locale_display_names',
+                '20261212100000_add_private_globalisation_financial_primitives',
                 '20261211150000_add_reference_data_permissions',
                 '20261211140000_create_reference_dataset_imports',
                 '20261211130000_add_jurisdiction_policy_permissions',
