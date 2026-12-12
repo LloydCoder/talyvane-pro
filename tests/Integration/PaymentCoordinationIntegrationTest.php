@@ -104,6 +104,7 @@ return [
         $now = time();
         $adminIds = [$uuid(), $uuid()];
         $approvalId = null;
+        $jurisdictionPolicyId = null;
         $lifecycleApprovalId = null;
         $bookingId = null;
         $clientId = null;
@@ -145,6 +146,22 @@ return [
                 new PaymentPayloadCipher(['test-v1' => random_bytes(32)], 'test-v1'),
                 new PaymentCoordinationPolicy()
             );
+            $jurisdictionPolicyId = $uuid();
+            $policyDate = gmdate('Y-m-d H:i:s', $now);
+            $pdo->prepare(
+                "INSERT INTO jurisdiction_service_policies
+                 (id,jurisdiction_code,jurisdiction_level,service_code,policy_version,status,effective_from,
+                  legal_evidence_reference,evidence_expires_at,created_by,approved_by,approval_reason,
+                  created_at,submitted_at,approved_at)
+                 VALUES (:id,'NG','COUNTRY','PAYMENTS',1,'APPROVED',:effective,
+                         'controlled://phase8/payment-test',:expires,:creator,:approver,
+                         'Integration fixture',:created,:submitted,:approved)"
+            )->execute([
+                'id' => $jurisdictionPolicyId, 'effective' => gmdate('Y-m-d H:i:s', $now - 60),
+                'expires' => gmdate('Y-m-d H:i:s', $now + 86400),
+                'creator' => $adminIds[0], 'approver' => $adminIds[1],
+                'created' => $policyDate, 'submitted' => $policyDate, 'approved' => $policyDate,
+            ]);
             $input = [
                 'method_code' => 'BANK_TRANSFER',
                 'provider_name' => 'Test Bank',
@@ -380,6 +397,10 @@ return [
             if (is_string($approvalId)) {
                 $pdo->prepare('DELETE FROM payment_method_approvals WHERE id=:id')->execute(['id' => $approvalId]);
             }
+            if (is_string($jurisdictionPolicyId)) {
+                $pdo->prepare('DELETE FROM jurisdiction_policy_events WHERE policy_id=:id')->execute(['id' => $jurisdictionPolicyId]);
+                $pdo->prepare('DELETE FROM jurisdiction_service_policies WHERE id=:id')->execute(['id' => $jurisdictionPolicyId]);
+            }
             $deleteUser = $pdo->prepare('DELETE FROM users WHERE id=:id');
             foreach ($adminIds as $adminId) $deleteUser->execute(['id' => $adminId]);
             if (is_string($clientId)) $deleteUser->execute(['id' => $clientId]);
@@ -388,6 +409,7 @@ return [
         } finally {
             $directory = dirname(__DIR__, 2) . '/database/migrations/';
             foreach ([
+                '20261211130000_add_jurisdiction_policy_permissions',
                 '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
@@ -410,6 +432,7 @@ return [
             }
             $removeLedger = $pdo->prepare('DELETE FROM app_migrations WHERE migration = :migration');
             foreach ([
+                '20261211130000_add_jurisdiction_policy_permissions',
                 '20261211120000_create_jurisdiction_policy_registry',
                 '20261211080000_create_webauthn_credentials',
                 '20261211060000_create_payment_coordination',
