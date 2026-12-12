@@ -104,9 +104,14 @@ return [
                      'controlled://phase8/booking-test',:expires,:creator,:approver,
                      'Integration fixture',:created,:submitted,:approved)"
         );
-        foreach (['BOOKING', 'PROFILE_PUBLICATION'] as $serviceCode) {
+        $ageAssurancePolicyId = null;
+        foreach (['BOOKING', 'PROFILE_PUBLICATION', 'AGE_ASSURANCE'] as $serviceCode) {
+            $policyId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
+            if ($serviceCode === 'AGE_ASSURANCE') {
+                $ageAssurancePolicyId = $policyId;
+            }
             $insertJurisdictionPolicy->execute([
-                'id' => sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6))),
+                'id' => $policyId,
                 'service' => $serviceCode, 'effective' => gmdate('Y-m-d H:i:s', time() - 60),
                 'expires' => $jurisdictionExpiry, 'creator' => $safetyReviewerId,
                 'approver' => $secondSafetyReviewerId, 'created' => $jurisdictionDate,
@@ -169,6 +174,24 @@ return [
         };
         $verifyParticipant($clientId);
         $verifyParticipant($companionId);
+        $eligibility = new BookingParticipantEligibility($pdo);
+        if (!is_string($ageAssurancePolicyId)) {
+            throw new RuntimeException('Age-assurance policy fixture was not created.');
+        }
+        $pdo->prepare("UPDATE jurisdiction_service_policies SET status='SUSPENDED' WHERE id=:id")
+            ->execute(['id' => $ageAssurancePolicyId]);
+        $ageAssuranceDenied = false;
+        try {
+            $eligibility->assertVerifiedAdult($clientId, 'NG');
+        } catch (DomainException) {
+            $ageAssuranceDenied = true;
+        }
+        if (!$ageAssuranceDenied) {
+            throw new RuntimeException('Valid identity evidence must not bypass a suspended exact-jurisdiction AGE_ASSURANCE policy.');
+        }
+        $pdo->prepare("UPDATE jurisdiction_service_policies SET status='APPROVED' WHERE id=:id")
+            ->execute(['id' => $ageAssurancePolicyId]);
+        $eligibility->assertVerifiedAdult($clientId, 'NG');
         $profileId = sprintf('%s-%s-%s-%s-%s', bin2hex(random_bytes(4)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(2)), bin2hex(random_bytes(6)));
         $profile = $pdo->prepare(
             "INSERT INTO companion_profiles
