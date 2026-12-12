@@ -131,15 +131,40 @@ return [
                 throw new RuntimeException('Subdivision, currency, locale, time-zone and phone metadata promotion must be supported.');
             }
 
+            $pendingArtifact = json_encode(['dataset' => 'CURRENCY', 'release' => 'pending-review'], JSON_THROW_ON_ERROR);
+            $pendingManifest = [
+                'dataset_key' => 'CURRENCY', 'dataset_mode' => 'DELTA', 'schema_version' => '1.0',
+                'source_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
+                'source_publisher' => 'Synthetic integration fixture', 'upstream_release' => 'currency-pending-v1',
+                'retrieved_at' => $timestamp, 'source_sha256' => hash('sha256', $pendingArtifact),
+                'license_id' => 'TEST_FIXTURE_ONLY', 'license_url' => 'https://www.iso.org/iso-4217-currency-codes.html',
+                'attribution_text' => 'Synthetic test record only.', 'importer_version' => 'test-importer/1.0',
+                'source_revision' => 'fixture:pending-review',
+            ];
+            $pendingImport = $service->stage($tokens[0], $pendingManifest, $pendingArtifact, [[
+                'currency_code' => 'EUR', 'numeric_code' => '978', 'minor_unit' => 2,
+            ]], $now + 3);
+            $importIds[] = $pendingImport;
             $creatorApprovalRejected = false;
             try {
-                $service->approve($tokens[0], $countryImport, 'Self review attempt', $now + 3);
+                $service->approve($tokens[0], $pendingImport, 'Self review attempt', $now + 4);
             } catch (DomainException) {
                 $creatorApprovalRejected = true;
             }
             if (!$creatorApprovalRejected) {
                 throw new RuntimeException('A reference dataset creator must not approve their own import.');
             }
+            $service->approve($tokens[1], $pendingImport, 'Independent review', $now + 5);
+            $reviewerPromotionRejected = false;
+            try {
+                $service->promote($tokens[1], $pendingImport, 'Reviewer promotion attempt', $now + 6);
+            } catch (DomainException) {
+                $reviewerPromotionRejected = true;
+            }
+            if (!$reviewerPromotionRejected) {
+                throw new RuntimeException('The independent reviewer must not also promote the same dataset.');
+            }
+            $service->promote($tokens[2], $pendingImport, 'Third-party promotion', $now + 7);
 
             $badArtifactRejected = false;
             try {
