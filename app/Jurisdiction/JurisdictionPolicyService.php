@@ -80,18 +80,18 @@ final class JurisdictionPolicyService
 
     public static function isKnownActiveJurisdiction(PDO $pdo, string $code): bool
     {
-        if (str_contains($code, '-')) {
-            $query = $pdo->prepare(
-                'SELECT 1 FROM reference_subdivisions s
-                 INNER JOIN reference_countries c ON c.country_code=s.country_code
-                 WHERE s.subdivision_code=:code AND s.active_reference=1 AND c.active_reference=1 LIMIT 1'
-            );
-        } else {
-            $query = $pdo->prepare(
-                'SELECT 1 FROM reference_countries WHERE country_code=:code AND active_reference=1 LIMIT 1'
-            );
-        }
         try {
+            if (str_contains($code, '-')) {
+                $query = $pdo->prepare(
+                    'SELECT 1 FROM reference_subdivisions s
+                     INNER JOIN reference_countries c ON c.country_code=s.country_code
+                     WHERE s.subdivision_code=:code AND s.active_reference=1 AND c.active_reference=1 LIMIT 1'
+                );
+            } else {
+                $query = $pdo->prepare(
+                    'SELECT 1 FROM reference_countries WHERE country_code=:code AND active_reference=1 LIMIT 1'
+                );
+            }
             $query->execute(['code' => $code]);
             return $query->fetchColumn() !== false;
         } catch (\PDOException) {
