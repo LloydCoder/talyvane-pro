@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Talyvane\\Payments;
+namespace Talyvane\Payments;
 
 use DomainException;
 
