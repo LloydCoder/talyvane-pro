@@ -94,7 +94,7 @@ final class JurisdictionPolicyService
         try {
             $query->execute(['code' => $code]);
             return $query->fetchColumn() !== false;
-        } catch (\\PDOException) {
+        } catch (\PDOException) {
             return false;
         }
     }
