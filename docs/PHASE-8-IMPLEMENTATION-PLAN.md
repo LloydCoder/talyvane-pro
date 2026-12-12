@@ -53,7 +53,8 @@ The authoritative source-selection, licensing, import-manifest, staging, review 
 - [ ] Time-zone alias canonicalization and release-pinned tzdb import/validation.
 - [ ] Private pricing/tax/FX/quote snapshots.
 - [x] MFA/CSRF-protected administration APIs, import/policy inventories and operations runbook.
-- [ ] Human-facing Super Admin UI for these administration APIs.
+- [x] Human-facing Super Admin UI for jurisdiction policies and reference-data imports, linked from the admin dashboard and protected by MFA authorization, CSRF, no-store/noindex headers and audited service actions.
+- [ ] Super Admin workflows/UI for private price lists, tax rules, FX snapshots and quote issuance.
 
 ## Security and privacy
 Do not store full legal opinions or sensitive personal data in the policy registry. Store controlled evidence references and metadata. Do not treat an uploaded document or reference dataset as legal approval without review. Public APIs and serializers must omit private commercial data.
