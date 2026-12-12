@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Payments\\MoneyNormalizer;
+use Talyvane\Payments\MoneyNormalizer;
 
 return [
     'money normalization uses decimal strings and deterministic half-up minor-unit rounding' => static function (): void {
