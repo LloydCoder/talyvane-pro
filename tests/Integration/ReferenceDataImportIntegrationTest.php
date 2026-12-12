@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Talyvane\\Core\\Database\\MigrationRunner;
-use Talyvane\\Identity\\Authorization\\AuthorizationService;
-use Talyvane\\Identity\\Session\\SessionService;
-use Talyvane\\Jurisdiction\\ReferenceDataImportService;
+use Talyvane\Core\Database\MigrationRunner;
+use Talyvane\Identity\Authorization\AuthorizationService;
+use Talyvane\Identity\Session\SessionService;
+use Talyvane\Jurisdiction\ReferenceDataImportService;
 
 if (getenv('DB_HOST') === false) {
     return [];
